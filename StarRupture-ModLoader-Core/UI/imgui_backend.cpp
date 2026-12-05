@@ -844,7 +844,7 @@ namespace UiPass
 	// The RHI thread records overlay draws with the backend's device objects
 	// and buffers (Submit); this keeps it off them while they change.
 	static std::mutex g_submitMutex;
-	static void WaitForDraws();
+	static bool Idle();
 }
 
 // ---------------------------------------------------------------------------
@@ -856,30 +856,14 @@ namespace UiPass
 // GPU-idle wait and InvalidateDeviceObjects -- the backend is freshly inited
 // so no old texture exists to destroy.
 //
-// When called mid-session (g_pendingFontRebuild flag): waits for GPU idle,
-// invalidates the existing texture, rebuilds, and recreates.
+// When called mid-session (ApplyPendingFontRebuild, once the GPU has finished
+// every overlay draw): invalidates the existing texture, rebuilds, and recreates.
 // ---------------------------------------------------------------------------
 static void RebuildFontAtlas(bool initialSetup)
 {
 	std::unique_lock<std::mutex> drawLock(UiPass::g_submitMutex, std::defer_lock);
 	if (!initialSetup)
 	{
-		// Wait for the GPU to finish all pending work before destroying resources.
-		UINT64 signalVal = ++g_fenceValue;
-		g_cmdQueue->Signal(g_fence, signalVal);
-		if (g_fence->GetCompletedValue() < signalVal)
-		{
-			g_fence->SetEventOnCompletion(signalVal, g_fenceEvent);
-			WaitForSingleObject(g_fenceEvent, 1000);
-		}
-		// The event can carry an earlier wait's late signal, so the fence decides.
-		if (g_fence->GetCompletedValue() < signalVal)
-		{
-			g_pendingFontRebuild = true;  // GPU still busy: try again next frame
-			return;
-		}
-		// Overlay draws submitted at Slate's present step run on their own queue.
-		UiPass::WaitForDraws();
 		// Held until the device objects exist again.
 		drawLock.lock();
 		ImGui_ImplDX12_InvalidateDeviceObjects();
@@ -1025,6 +1009,39 @@ static void RebuildFontAtlas(bool initialSetup)
 	ImGui::GetStyle().FontScaleMain = (g_callbacks.GetFontScale ? g_callbacks.GetFontScale() : 1.0f);
 
 	IMGUI_LOG_INFO("[ImGuiBackend] Font atlas rebuilt: family='%s'", family);
+}
+
+// How long a font rebuild may hold the overlay back for the GPU before it is dropped.
+static constexpr ULONGLONG kFontRebuildWaitMs = 2000;
+
+// Under g_imguiMutex, on the thread that owns the overlay draw. Rebuilds a
+// requested font atlas once the GPU has finished every overlay draw, without
+// waiting for it. False while it has not: the caller submits nothing for this
+// frame, so the draws in flight run out.
+static bool ApplyPendingFontRebuild()
+{
+	static ULONGLONG s_giveUpAt = 0;
+	if (!g_pendingFontRebuild.load())
+		return true;
+
+	// Both queues: Present's own draws and those at Slate's present step.
+	const bool idle = g_fence->GetCompletedValue() >= g_lastPresentValue && UiPass::Idle();
+	if (!idle)
+	{
+		const ULONGLONG now = GetTickCount64();
+		if (!s_giveUpAt)
+			s_giveUpAt = now + kFontRebuildWaitMs;
+		if (now < s_giveUpAt)
+			return false;
+	}
+	s_giveUpAt = 0;
+	// Cleared before the font choice is read, so a later request is kept.
+	g_pendingFontRebuild = false;
+	if (idle)
+		RebuildFontAtlas(/*initialSetup=*/false);
+	else
+		IMGUI_LOG_WARN("[ImGuiBackend] The GPU did not finish the overlay's draws -- the font stays as it is");
+	return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -1388,7 +1405,8 @@ static void STDMETHODCALLTYPE HookedECL(ID3D12CommandQueue* pQueue,
 
 // ---------------------------------------------------------------------------
 // BuildImGuiFrame -- one ImGui frame: cursor ownership, font rebuild, every
-// RenderFrame callback, ImGui::Render. Caller holds g_imguiMutex.
+// RenderFrame callback, ImGui::Render. Caller holds g_imguiMutex. False when
+// the frame must not be submitted (ApplyPendingFontRebuild).
 //
 // Cursor management: hand control to ImGui whenever any modloader UI
 // surface is visible (main window OR any open plugin panel).
@@ -1396,7 +1414,7 @@ static void STDMETHODCALLTYPE HookedECL(ID3D12CommandQueue* pQueue,
 // SetCursor() every frame -- without it, it fights UE5's cursor management
 // and causes visible flickering whenever our window is closed.
 // ---------------------------------------------------------------------------
-static void BuildImGuiFrame()
+static bool BuildImGuiFrame()
 {
 	// Cursor ownership follows EXCLUSIVE capture only.
 	//
@@ -1460,8 +1478,7 @@ static void BuildImGuiFrame()
 
 	// Rebuild font atlas if the user changed the font family.
 	// Must happen before NewFrame to avoid using a destroyed font texture.
-	if (g_pendingFontRebuild.exchange(false))
-		RebuildFontAtlas(/*initialSetup=*/false);
+	const bool mayDraw = ApplyPendingFontRebuild();
 
 	ImGui_ImplDX12_NewFrame();
 	ImGui_ImplWin32_NewFrame();
@@ -1471,6 +1488,7 @@ static void BuildImGuiFrame()
 		g_callbacks.RenderFrame(&g_imguiAPI);
 
 	ImGui::Render();
+	return mayDraw;
 }
 
 // ---------------------------------------------------------------------------
@@ -1625,6 +1643,12 @@ namespace UiPass
 	static bool DrawsDone(UINT64 value)
 	{
 		return !g_doneFence || g_doneFence->GetCompletedValue() >= value;
+	}
+
+	// True when no draw recorded here is waiting for Submit or still running.
+	static bool Idle()
+	{
+		return DrawsDone(g_lastDoneValue.load());
 	}
 
 	// HookedPresent: true while the overlay is drawn at Slate's present step,
@@ -1793,9 +1817,9 @@ namespace UiPass
 			std::lock_guard<std::recursive_mutex> imguiLock(g_imguiMutex);
 			// Before RenderFrame, as in HookedPresent.
 			ReclaimRetiredTextures();
-			BuildImGuiFrame();
+			const bool mayDraw = BuildImGuiFrame();
 			const ImDrawData& drawData = *ImGui::GetDrawData();
-			empty = drawData.TotalVtxCount == 0;
+			empty = !mayDraw || drawData.TotalVtxCount == 0;
 			if (empty)
 				UpdateTextures(drawData, DrawsDone(g_lastDoneValue.load()));
 			else
@@ -2174,10 +2198,10 @@ static HRESULT STDMETHODCALLTYPE HookedPresent(IDXGISwapChain* swapChain, UINT s
 	bool empty = false;
 	{
 		std::lock_guard<std::recursive_mutex> imguiLock(g_imguiMutex);
-		BuildImGuiFrame();
+		const bool mayDraw = BuildImGuiFrame();
 
 		ImDrawData* const drawData = ImGui::GetDrawData();
-		empty = drawData->TotalVtxCount == 0;
+		empty = !mayDraw || drawData->TotalVtxCount == 0;
 		if (empty)
 			UiPass::UpdateTextures(*drawData, UiPass::DrawsDone(UiPass::g_lastDoneValue.load()));
 		else

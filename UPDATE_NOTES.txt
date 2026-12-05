@@ -1,2 +1,3 @@
 - Less overhead while you play: when the mod loader has nothing to draw on screen, it no longer sends the graphics card any overlay work.
 - The Plugins tab has a new ms/frame column that shows how much frame time each running plugin takes.
+- Changing the overlay font is safer: the old font is only replaced once the graphics card has finished with it, and the game no longer pauses to wait for that. The menu may blink for a moment.
