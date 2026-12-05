@@ -438,6 +438,9 @@
     <ClInclude Include="hooks\game\gobject_walk\gobject_walk.h">
       <Filter>Source Files\hooks\game\gobject_walk</Filter>
     </ClInclude>
+    <ClInclude Include="hooks\game\gobject_walk\object_liveness.h">
+      <Filter>Source Files\hooks\game\gobject_walk</Filter>
+    </ClInclude>
     <ClInclude Include="hooks\game\text_input_focus\text_input_focus.h">
       <Filter>Source Files\hooks\game\text_input_focus</Filter>
     </ClInclude>
