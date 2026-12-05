@@ -107,9 +107,11 @@ namespace
 	ID3D12DescriptorHeap* g_rtvHeap = nullptr;
 	ID3D12Fence* g_fence = nullptr;
 	HANDLE                     g_fenceEvent = nullptr;
-	// Atomic because TextureFreeTexture reads it from the game thread to decide
-	// which signal a retiring texture must wait for (see ReclaimRetiredTextures).
+	// g_fence is signalled on g_cmdQueue only, so its completed value never falls.
+	// Draws at Slate's present step have their own queue and fence (UiPass).
 	std::atomic<UINT64>        g_fenceValue = 0;
+	// The value of the last overlay draw at Present. Draw owner only.
+	UINT64                     g_lastPresentValue = 0;
 	FrameContext               g_frames[MAX_FRAMES];
 	UINT                       g_frameCount = 0;
 	UINT                       g_rtvDescSize = 0;
@@ -140,11 +142,14 @@ namespace
 
 		// v70: set when the last FreeTexture drops the refcount to zero. The slot
 		// stays occupied (inUse) and the resource and SRV stay alive until the
-		// render thread sees g_fence complete retireFence -- see
+		// GPU is past the draws that were issued before it -- see
 		// ReclaimRetiredTextures. Read through std::atomic_ref: the render thread
 		// tests it in ValidateHandle while the game thread sets it.
 		bool                         retiring    = false;
-		UINT64                       retireFence = 0;
+		// The last draw on each path when ReclaimRetiredTextures first saw it.
+		bool                         retireMarked = false;
+		UINT64                       retirePresent = 0;
+		UINT64                       retireSlate = 0;
 
 		// A copy of an engine texture: the icon copy fence value that marks the
 		// copy done. Not drawn before then (CopyDone). 0 for uploads, which
@@ -1327,6 +1332,7 @@ static void CleanupD3D12Resources()
 	g_capturedQueue = nullptr;   // weak ref -- do NOT Release
 	g_swapChain = nullptr;
 	g_fenceValue = 0;
+	g_lastPresentValue = 0;
 	g_rtvFormat = DXGI_FORMAT_UNKNOWN;
 	g_srvDescSize = 0;
 }
@@ -1507,7 +1513,7 @@ namespace UiPass
 	{
 		ID3D12CommandAllocator*    allocator = nullptr;
 		ID3D12GraphicsCommandList* list = nullptr;
-		UINT64                     fenceValue = 0;      // g_fence value this slot's draw signals
+		UINT64                     fenceValue = 0;      // g_doneFence value this slot's draw signals
 		std::atomic<bool>          pending{ false };    // recorded, not yet submitted
 		// Set by Record, read by Submit once pending is seen.
 		void*                      rhiBackBuffer = nullptr; // the FRHITexture* Slate drew into
@@ -1519,7 +1525,8 @@ namespace UiPass
 
 	static ID3D12CommandQueue*   g_queue = nullptr;
 	static ID3D12Fence*          g_readyFence = nullptr;
-	static ID3D12Fence*          g_doneFence = nullptr; // g_fence, with a reference of our own
+	static ID3D12Fence*          g_doneFence = nullptr; // signalled on g_queue only
+	static UINT64                g_doneValue = 0;       // last one handed to a slot; draw owner only
 	static UINT64                g_readyValue = 0;      // RHI thread only
 	static ID3D12DescriptorHeap* g_uiRtvHeap = nullptr; // one RTV, for the back buffer Slate drew into
 	static HANDLE                g_slotEvent = nullptr;
@@ -1535,7 +1542,7 @@ namespace UiPass
 	static std::atomic<UINT64>    g_lastDoneValue{ 0 };
 
 	// Before anything those draws read is destroyed (font texture, SRV heap):
-	// they run on g_queue, which the g_cmdQueue waits above do not cover.
+	// they run on g_queue, which the g_cmdQueue waits do not cover.
 	static void WaitForDraws()
 	{
 		const UINT64 last = g_lastDoneValue.load();
@@ -1584,6 +1591,7 @@ namespace UiPass
 		heapDesc.NumDescriptors = 1;
 		bool ok = SUCCEEDED(g_device->CreateCommandQueue(&queueDesc, IID_PPV_ARGS(&g_queue))) &&
 			SUCCEEDED(g_device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&g_readyFence))) &&
+			SUCCEEDED(g_device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&g_doneFence))) &&
 			SUCCEEDED(g_device->CreateDescriptorHeap(&heapDesc, IID_PPV_ARGS(&g_uiRtvHeap)));
 		for (UINT i = 0; ok && i < kSlots; ++i)
 		{
@@ -1597,11 +1605,6 @@ namespace UiPass
 			g_slotEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
 			ok = g_slotEvent != nullptr;
 		}
-		if (ok)
-		{
-			g_doneFence = g_fence;
-			g_doneFence->AddRef();
-		}
 		return ok;
 	}
 
@@ -1610,6 +1613,12 @@ namespace UiPass
 	{
 		g_width = width;
 		g_height = height;
+	}
+
+	// True once the GPU has finished every draw here up to value.
+	static bool DrawsDone(UINT64 value)
+	{
+		return !g_doneFence || g_doneFence->GetCompletedValue() >= value;
 	}
 
 	// HookedPresent: true while the overlay is drawn at Slate's present step,
@@ -1758,9 +1767,9 @@ namespace UiPass
 		const int index = static_cast<int>(g_next % kSlots);
 		Slot& slot = g_slots[index];
 		bool free = !slot.pending.load(std::memory_order_acquire);
-		if (free && g_fence->GetCompletedValue() < slot.fenceValue)
+		if (free && !DrawsDone(slot.fenceValue))
 		{
-			g_fence->SetEventOnCompletion(slot.fenceValue, g_slotEvent);
+			g_doneFence->SetEventOnCompletion(slot.fenceValue, g_slotEvent);
 			free = WaitForSingleObject(g_slotEvent, kSlotWaitMs) == WAIT_OBJECT_0;
 		}
 		if (!free)
@@ -1770,41 +1779,38 @@ namespace UiPass
 			return -1;
 		}
 
+		bool empty = false;
 		{
 			std::lock_guard<std::recursive_mutex> imguiLock(g_imguiMutex);
 			// Before RenderFrame, as in HookedPresent.
 			ReclaimRetiredTextures();
 			BuildImGuiFrame();
-			CopyDrawData(*ImGui::GetDrawData(), slot);
-			slot.fenceValue = ++g_fenceValue;
+			const ImDrawData& drawData = *ImGui::GetDrawData();
+			empty = drawData.TotalVtxCount == 0;
+			if (empty)
+				UpdateTextures(drawData);
+			else
+				CopyDrawData(drawData, slot);
 		}
-		// An empty frame with no earlier one still to be submitted: its fence
-		// value goes on our queue here, still in order, and the caller gets
-		// nothing to transition or queue. Otherwise Submit signals it in turn.
-		bool signalHere = slot.drawData.TotalVtxCount == 0;
-		for (const Slot& other : g_slots)
-			signalHere = signalHere && !other.pending.load(std::memory_order_acquire);
-		if (signalHere)
+		// An empty frame takes no slot and no fence value: there is nothing to
+		// submit, signal or wait for.
+		if (!empty)
 		{
-			std::lock_guard<std::mutex> lock(g_submitMutex);
-			g_queue->Signal(g_doneFence, slot.fenceValue);
-		}
-		else
-		{
+			slot.fenceValue = ++g_doneValue;
 			slot.rhiBackBuffer = rhiBackBuffer;
 			slot.width = desc.Width;
 			slot.height = desc.Height;
 			slot.pending.store(true, std::memory_order_release);
+			g_lastDoneValue = slot.fenceValue;
 			++g_next;
 		}
-		g_lastDoneValue = slot.fenceValue;
 		g_lastDrawMs = GetTickCount64();
 		g_drawOwnerThread.store(0, std::memory_order_release);
-		return signalHere ? -1 : index;
+		return empty ? -1 : index;
 	}
 
 	// RHI thread, in command order, so slots arrive in the order recorded and
-	// g_fence values rise. The draw is recorded here, into the buffer Slate's
+	// g_doneFence values rise. The draw is recorded here, into the buffer Slate's
 	// texture names at this point of the frame.
 	static bool Submit(int index, ImGuiUiOverlaySync* sync)
 	{
@@ -1814,15 +1820,6 @@ namespace UiPass
 		Slot& slot = g_slots[index];
 		if (!slot.pending.load(std::memory_order_acquire))
 			return false;
-
-		// An empty frame: no list and no fence pair with UE's queue. The slot's
-		// fence value is still reached, as for a rejected frame below.
-		if (slot.drawData.TotalVtxCount == 0)
-		{
-			g_queue->Signal(g_doneFence, slot.fenceValue);
-			slot.pending.store(false, std::memory_order_release);
-			return false;
-		}
 
 		ID3D12Resource* const backBuffer = g_shutdown ? nullptr : GetNativeBackBuffer(slot.rhiBackBuffer);
 		const D3D12_RESOURCE_DESC desc = backBuffer ? backBuffer->GetDesc() : D3D12_RESOURCE_DESC{};
@@ -2158,7 +2155,7 @@ static HRESULT STDMETHODCALLTYPE HookedPresent(IDXGISwapChain* swapChain, UINT s
 	barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
 	g_cmdList->ResourceBarrier(1, &barrier);
 
-	// An empty frame's list is not submitted or waited for.
+	// An empty frame's list is not submitted, signalled or waited for.
 	bool empty = false;
 	{
 		std::lock_guard<std::recursive_mutex> imguiLock(g_imguiMutex);
@@ -2193,20 +2190,21 @@ static HRESULT STDMETHODCALLTYPE HookedPresent(IDXGISwapChain* swapChain, UINT s
 	// and will not change for the lifetime of this swap chain.
 	ID3D12CommandQueue* submitQueue = g_cmdQueue;
 	ID3D12CommandList* cmdLists[] = { g_cmdList };
-	if (!empty)
-		submitQueue->ExecuteCommandLists(1, cmdLists);
-
 	// Signal fence then CPU-wait: ensures our GPU work is complete before DXGI
 	// presents.  DXGI only implicitly waits on the swap chain's creation queue;
 	// without this wait our RENDER_TARGET->COMMON barrier may still be in flight.
-	// An empty frame still signals, so retired textures are released.
-	UINT64 signalVal = ++g_fenceValue;
-	submitQueue->Signal(g_fence, signalVal);
-	fc.fenceValue = signalVal;
-	if (!empty && g_fence->GetCompletedValue() < signalVal)
+	if (!empty)
 	{
-		g_fence->SetEventOnCompletion(signalVal, g_fenceEvent);
-		WaitForSingleObject(g_fenceEvent, 500);
+		submitQueue->ExecuteCommandLists(1, cmdLists);
+		const UINT64 signalVal = ++g_fenceValue;
+		submitQueue->Signal(g_fence, signalVal);
+		fc.fenceValue = signalVal;
+		g_lastPresentValue = signalVal;
+		if (g_fence->GetCompletedValue() < signalVal)
+		{
+			g_fence->SetEventOnCompletion(signalVal, g_fenceEvent);
+			WaitForSingleObject(g_fenceEvent, 500);
+		}
 	}
 
 	backBuffer->Release();
@@ -3416,7 +3414,7 @@ static PluginTextureRecord* ValidateHandle(PluginTextureHandle h)
 	// A retired handle draws nothing. This is the half of the retirement scheme
 	// that runs on the render thread: once a frame sees retiring == true it can
 	// no longer record the descriptor, so only frames that validated BEFORE the
-	// flag was set can reference it, and retireFence covers exactly those.
+	// flag was set can reference it, and the retire marks cover exactly those.
 	if (std::atomic_ref<bool>(rec->retiring).load()) return nullptr;
 	return rec;
 }
@@ -3441,22 +3439,18 @@ static bool CopyDone(const PluginTextureRecord* rec)
 // slot rewrote the SRV under it. The result was a GPU fault (ReportGPUCrash)
 // for plugins creating and destroying textures at runtime.
 //
-// Now the last FreeTexture only marks the record retiring and notes the fence
-// value it must outlive. Correctness rests on one ordering argument:
+// Now the last FreeTexture only marks the record retiring. A frame that
+// recorded the descriptor saw retiring == false. ReclaimRetiredTextures runs
+// only while it owns the draw, between frames, so by the time it sees the flag
+// that frame has issued its draw. It notes the last draw issued on each path
+// (Present and Slate's present step, each with its own fence) and releases
+// once both fences are past those. Any frame that validates after the flag is
+// seen draws nothing. An empty frame issues no draw, so none is needed for a
+// retired texture to be released.
 //
-//   FreeTexture:  store retiring = true      ; then read g_fenceValue (= V)
-//   Render frame: ++g_fenceValue (font rebuild, if any) ; ValidateHandle reads
-//                 retiring ; ... ; ++g_fenceValue and Signal (frame's value)
-//
-// All seq_cst. A frame that recorded the descriptor saw retiring == false, so
-// its ValidateHandle came before our store, so every increment before that
-// ValidateHandle is visible to our read -- meaning that frame's own Signal is
-// at most V + 1. Any frame that validates after the store draws nothing. So
-// once the fence has completed V + 1, nothing on the GPU can reference it.
-//
-// Reclaim runs on the render thread, at the top of HookedPresent: the same
-// thread that runs ValidateHandle for drawing, so clearing the record cannot
-// race a draw. It uses try_lock because Load* holds g_textureMutex across a
+// Reclaim runs at the top of HookedPresent and of UiPass::Record, the two
+// places that run ValidateHandle for drawing and never at once, so clearing the
+// record cannot race a draw. It uses try_lock because Load* holds g_textureMutex across a
 // blocking GPU upload, and stalling Present behind that is a hitch for no
 // gain -- a reclaim missed this frame happens next frame.
 //
@@ -3481,11 +3475,18 @@ static void ReclaimRetiredTextures()
 	for (int i = 0; i < MAX_PLUGIN_TEXTURES; ++i)
 	{
 		PluginTextureRecord& rec = g_pluginTextures[i];
-		if (!rec.inUse || !rec.retiring || rec.retireFence > completed)
+		if (!rec.inUse || !rec.retiring)
+			continue;
+		if (!rec.retireMarked)
+		{
+			rec.retireMarked = true;
+			rec.retirePresent = g_lastPresentValue;
+			rec.retireSlate = UiPass::g_lastDoneValue.load();
+		}
+		if (completed < rec.retirePresent || !UiPass::DrawsDone(rec.retireSlate))
 			continue;
 
-		IMGUI_LOG_DEBUG("[ImGuiBackend] Texture '%s' retired (fence %llu complete), slot %d released",
-			rec.name, static_cast<unsigned long long>(rec.retireFence), i);
+		IMGUI_LOG_DEBUG("[ImGuiBackend] Texture '%s' retired, slot %d released", rec.name, i);
 		if (rec.owned && rec.resource) rec.resource->Release();
 		rec = {};
 		++reclaimed;
@@ -5021,12 +5022,10 @@ static void TextureFreeTexture(PluginTextureHandle handle)
 
 	// Otherwise retire it: the handle is dead from here on, but the resource and
 	// its SRV slot live until the GPU is past every frame that could have drawn
-	// it. The store must precede the fence read -- see ReclaimRetiredTextures.
+	// it -- see ReclaimRetiredTextures.
 	std::atomic_ref<bool>(rec->retiring).store(true);
-	rec->retireFence = g_fenceValue.load() + 1;
 	g_retiringCount.fetch_add(1);
-	IMGUI_LOG_DEBUG("[ImGuiBackend] FreeTexture '%s': retiring until fence %llu",
-		rec->name, static_cast<unsigned long long>(rec->retireFence));
+	IMGUI_LOG_DEBUG("[ImGuiBackend] FreeTexture '%s': retiring", rec->name);
 }
 
 static void TextureGetSize(PluginTextureHandle handle, int* out_w, int* out_h)

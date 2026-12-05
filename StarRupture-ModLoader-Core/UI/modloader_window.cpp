@@ -498,7 +498,7 @@ namespace UI::ModLoaderWindow
         const int configTotal = PluginManager::GetLoadedPluginInfos(configInfos, 64);
         const int configCount = configTotal < 64 ? configTotal : 64;
 
-        if (ImGui::BeginTable("##plugins", 6, tableFlags))
+        if (ImGui::BeginTable("##plugins_ms", 6, tableFlags))
         {
             // Name and Author are stretch-weighted and give way on a narrow
             // window; the rest fit their content. ImGui persists the user's
