@@ -1778,15 +1778,29 @@ namespace UiPass
 			CopyDrawData(*ImGui::GetDrawData(), slot);
 			slot.fenceValue = ++g_fenceValue;
 		}
-		slot.rhiBackBuffer = rhiBackBuffer;
-		slot.width = desc.Width;
-		slot.height = desc.Height;
-		slot.pending.store(true, std::memory_order_release);
+		// An empty frame with no earlier one still to be submitted: its fence
+		// value goes on our queue here, still in order, and the caller gets
+		// nothing to transition or queue. Otherwise Submit signals it in turn.
+		bool signalHere = slot.drawData.TotalVtxCount == 0;
+		for (const Slot& other : g_slots)
+			signalHere = signalHere && !other.pending.load(std::memory_order_acquire);
+		if (signalHere)
+		{
+			std::lock_guard<std::mutex> lock(g_submitMutex);
+			g_queue->Signal(g_doneFence, slot.fenceValue);
+		}
+		else
+		{
+			slot.rhiBackBuffer = rhiBackBuffer;
+			slot.width = desc.Width;
+			slot.height = desc.Height;
+			slot.pending.store(true, std::memory_order_release);
+			++g_next;
+		}
 		g_lastDoneValue = slot.fenceValue;
 		g_lastDrawMs = GetTickCount64();
-		++g_next;
 		g_drawOwnerThread.store(0, std::memory_order_release);
-		return index;
+		return signalHere ? -1 : index;
 	}
 
 	// RHI thread, in command order, so slots arrive in the order recorded and
