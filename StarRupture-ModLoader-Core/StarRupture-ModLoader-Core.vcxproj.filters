@@ -315,6 +315,9 @@
     <ClInclude Include="plugins\plugin_manage.h">
       <Filter>Source Files\plugins</Filter>
     </ClInclude>
+    <ClInclude Include="plugins\plugin_timing.h">
+      <Filter>Source Files\plugins</Filter>
+    </ClInclude>
     <ClInclude Include="plugins\reload_policy.h">
       <Filter>Source Files\plugins</Filter>
     </ClInclude>
