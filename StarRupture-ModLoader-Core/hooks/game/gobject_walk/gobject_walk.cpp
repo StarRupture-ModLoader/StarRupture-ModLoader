@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "gobject_walk.h"
+#include "object_liveness.h"
 #include "logging/logger.h"
 #include "hooks/game/engine_init/engine_init.h"
 #include "Basic.hpp"
@@ -85,15 +86,7 @@ namespace Hooks::GObjectWalk
 
 	static bool ShouldSkip(SDK::UObject* obj)
 	{
-		if (!obj || !obj->Class)
-			return true;
-
-		if (obj->Flags & SDK::EObjectFlags::BeginDestroyed)
-			return true;
-		if (obj->Flags & SDK::EObjectFlags::FinishDestroyed)
-			return true;
-
-		return false;
+		return !obj || !obj->Class || IsDead(obj->Flags);
 	}
 
 	static bool PassesLookupMode(SDK::UObject* obj, LookupMode mode)
@@ -236,14 +229,14 @@ namespace Hooks::GObjectWalk
 			return nullptr;
 
 		SDK::UClass* cls = SDK::UObject::FindClassFast(className);
-		if (!cls)
+		if (!cls || IsDead(cls->Flags))
 		{
 			ModLoaderLogger::LogWarn(L"[GObjectWalk] ResolveUFunction: class '%S' not found", className);
 			return nullptr;
 		}
 
 		SDK::UFunction* fn = cls->GetFunction(className, funcName);
-		if (!fn)
+		if (!fn || IsDead(fn->Flags))
 		{
 			ModLoaderLogger::LogWarn(L"[GObjectWalk] ResolveUFunction: '%S::%S' not found", className, funcName);
 			return nullptr;
