@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "plugin_guard.h"
+#include "plugin_timing.h"
 #include "logging/logger.h"
 #include "plugins/host_rules.h"
 
@@ -28,6 +29,7 @@ namespace PluginGuard
 
 	// More plugins than this are loaded without the guard (and say so).
 	static constexpr size_t kMaxModules = 128;
+	static_assert(kMaxModules == PluginTiming::kSlots);
 
 	// This plugin keeps its hooks without asking, until a deny that cuts them
 	// has been tried in game with it.
@@ -78,6 +80,12 @@ namespace PluginGuard
 			return true;
 		constexpr DWORD kExecute = PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
 		return (mbi.Protect & kExecute) == 0;
+	}
+
+	int SlotIndex(const void* address)
+	{
+		const Slot* s = SlotFor(reinterpret_cast<uintptr_t>(address));
+		return s ? static_cast<int>(s - s_slots) : -1;
 	}
 
 	void SetReporter(Reporter reporter)
@@ -135,6 +143,7 @@ namespace PluginGuard
 		free->denied.store(denied, std::memory_order_relaxed);
 		if (denied)
 			s_deniedCount.fetch_add(1);
+		PluginTiming::Reset(static_cast<int>(free - s_slots));
 		free->base.store(base, std::memory_order_release);
 	}
 
@@ -148,6 +157,7 @@ namespace PluginGuard
 		{
 			if (s.base.load(std::memory_order_relaxed) != base) continue;
 			s.base.store(0, std::memory_order_release);
+			PluginTiming::Reset(static_cast<int>(&s - s_slots));
 			if (s.off.exchange(false))
 				s_offCount.fetch_sub(1);
 			if (s.denied.exchange(false))

@@ -444,6 +444,27 @@ namespace UI::ModLoaderWindow
         }
     }
 
+    // A plugin's frame time: amber above 0.5 ms a frame on either thread, red above 2 ms.
+    static void DrawPluginTime(const PluginTiming::PluginReading& timing)
+    {
+        const PluginTiming::Reading& game   = timing.thread[PluginTiming::kGame];
+        const PluginTiming::Reading& render = timing.thread[PluginTiming::kRender];
+        const float worst = (std::max)(game.msPerFrame, render.msPerFrame);
+
+        char text[64];
+        snprintf(text, sizeof(text), "game %.2f / render %.2f ms", game.msPerFrame, render.msPerFrame);
+        if (worst > 2.0f)
+            ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "%s", text);
+        else if (worst > 0.5f)
+            ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.1f, 1.0f), "%s", text);
+        else
+            ImGui::TextUnformatted(text);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Time per frame in this plugin's tick and draw callbacks, not in its own engine hooks.\n"
+                              "Longest call in the last second: game %.2f ms, render %.2f ms.",
+                              game.maxMs, render.maxMs);
+    }
+
     static void RenderPluginsTab()
     {
         // The return is the TOTAL record count, not how many were copied --
@@ -476,7 +497,7 @@ namespace UI::ModLoaderWindow
         const int configTotal = PluginManager::GetLoadedPluginInfos(configInfos, 64);
         const int configCount = configTotal < 64 ? configTotal : 64;
 
-        if (ImGui::BeginTable("##plugins", 5, tableFlags))
+        if (ImGui::BeginTable("##plugins", 6, tableFlags))
         {
             // All columns are stretch-weighted (not fixed) so dragging a
             // header divider adjusts the *ratio* between columns, and the
@@ -486,6 +507,7 @@ namespace UI::ModLoaderWindow
             ImGui::TableSetupColumn("Version", ImGuiTableColumnFlags_WidthStretch, 0.8f);
             ImGui::TableSetupColumn("Author",  ImGuiTableColumnFlags_WidthStretch, 1.6f);
             ImGui::TableSetupColumn("Status",  ImGuiTableColumnFlags_WidthStretch, 1.0f);
+            ImGui::TableSetupColumn("Time",    ImGuiTableColumnFlags_WidthStretch, 1.8f);
             ImGui::TableSetupColumn("Actions", ImGuiTableColumnFlags_WidthStretch, 2.4f);
             ImGui::TableHeadersRow();
 
@@ -582,6 +604,10 @@ namespace UI::ModLoaderWindow
                     ImGui::TextDisabled(s.isRemoved ? "Uninstalled" : s.isDisabled ? "Disabled" : "Unloaded");
 
                 ImGui::TableSetColumnIndex(4);
+                if (s.isLoaded)
+                    DrawPluginTime(s.timing);
+
+                ImGui::TableSetColumnIndex(5);
                 ImGui::PushID(i);
 
                 if (!s.isLoaded && !s.awaitingFree && (s.isDisabled || s.isRemoved))

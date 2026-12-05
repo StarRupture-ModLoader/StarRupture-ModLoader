@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 #include "plugins/plugin_interface.h"
+#include "plugins/plugin_timing.h"
 #include "network_channel/wire_compat.h"
 #ifdef MODLOADER_CLIENT_BUILD
 #include "plugins/plugin_manage.h"
@@ -70,6 +71,9 @@ namespace PluginManager
 
         // True while the joined server denies it (plugins/plugin_guard.h).
         bool isDenied;
+
+        // Frame time of its tick and draw callbacks, while loaded.
+        PluginTiming::PluginReading timing;
     };
 
     // Initialize the plugin manager
