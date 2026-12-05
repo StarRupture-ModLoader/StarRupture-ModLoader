@@ -1,10 +1,13 @@
-// Which object flags keep an object from being handed out of GObjects.
+// Which object flags, and which FUObjectItem bit, keep an object from being
+// handed out of GObjects.
 
 #include "hooks/game/gobject_walk/object_liveness.h"
 
 #include <cstdio>
 
 using Hooks::GObjectWalk::IsDead;
+using Hooks::GObjectWalk::IsUnreachable;
+using Hooks::GObjectWalk::UnreachableBit;
 using Flags = SDK::EObjectFlags;
 
 static int s_failed = 0;
@@ -30,6 +33,19 @@ int main()
 	Check(IsDead(Flags::FinishDestroyed), "FinishDestroyed is dead");
 	Check(IsDead(Flags::MirroredGarbage), "marked as garbage is dead");
 	Check(IsDead(Both(Flags::Public, Flags::MirroredGarbage)), "garbage among other flags is dead");
+
+	// The bit as a version map row places it: mask 0x10 of byte 0xB.
+	const UnreachableBit row{ 0xB, 0x10 };
+	const UnreachableBit noRow{};
+	unsigned char item[24] = {};
+	Check(!IsUnreachable(item, row), "a clear bit is reachable");
+	item[0xB] = 0x10;
+	Check(IsUnreachable(item, row), "the row's bit set is unreachable");
+	Check(!IsUnreachable(item, noRow), "with no row nothing is unreachable");
+	item[0xB] = 0xEF;
+	item[0xA] = 0x10;
+	Check(!IsUnreachable(item, row), "no other bit of the byte, and no other byte, counts");
+	Check(!IsUnreachable(nullptr, row), "a missing item is not unreachable");
 
 	std::printf("%d failed\n", s_failed);
 	return s_failed ? 1 : 0;

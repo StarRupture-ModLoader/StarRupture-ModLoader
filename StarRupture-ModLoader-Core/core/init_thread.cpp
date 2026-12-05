@@ -300,6 +300,8 @@ DWORD WINAPI MainInitThreadProc(LPVOID)
     const bool feedAsked = FeedFetch::Stage1(feedConfig, g_mainThreadParked);
 #endif
     VersionFeed::ActivateCached(feedConfig.cachePath);
+    // Needs only the map, so it holds even when the layout check cannot run.
+    Hooks::GObjectWalk::ResolveUnreachableBit();
 #ifdef MODLOADER_CLIENT_BUILD
     PluginCatalog::LoadCache(feedConfig.catalogCachePath, feedConfig.keys);
 #endif
@@ -531,7 +533,6 @@ DWORD WINAPI MainInitThreadProc(LPVOID)
     // Field requests read the game's reflection data from here on, on the
     // dedicated server as on the client.
     VersionMap::SetLiveFieldSource(LayoutCheck::LiveFieldOf);
-    Hooks::GObjectWalk::ResolveUnreachableBit();
 #ifdef MODLOADER_CLIENT_BUILD
     // The loader's own fields are resolved from it. On a build other than the
     // SDK's own, one that does not resolve switches plugins off.

@@ -53,7 +53,8 @@ namespace Hooks::GObjectWalk
 	bool IsReady();
 
 	// Reads the running build's FUObjectItem::Unreachable row. Once, after
-	// VersionMap::SetLiveFieldSource and before any plugin loads.
+	// the version map is fixed (VersionFeed::ActivateCached) and before any
+	// walk or plugin load.
 	void ResolveUnreachableBit();
 
 	// True for an object that must not be handed out or called into: marked as

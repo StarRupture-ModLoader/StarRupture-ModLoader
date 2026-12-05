@@ -353,6 +353,10 @@ namespace VersionMap
 		uint32_t    builtCL     = 0;
 		int32_t     builtOffset = -1;
 		std::vector<FieldCandidate> candidates;
+		// For the loader's own requests: className is a plain C++ type, which no
+		// reflection describes. A native member is then served from the build's
+		// row alone, without asking reflection for the class's size.
+		bool        plainType   = false;
 	};
 
 	struct FieldValue

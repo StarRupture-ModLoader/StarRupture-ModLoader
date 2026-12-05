@@ -91,8 +91,9 @@ namespace Hooks::GObjectWalk
 		// One bit of the native FUObjectItem::Flags, which reflection does not
 		// describe, so only the version object map's row for this build places it.
 		VersionMap::FieldRequest request = VersionMap::LoaderFieldRequest("FUObjectItem::Unreachable", sizeof(uint8_t), -1);
-		request.flags   = PLUGIN_FIELD_NATIVE | PLUGIN_FIELD_BITFIELD;
-		request.builtCL = 0;
+		request.flags     = PLUGIN_FIELD_NATIVE | PLUGIN_FIELD_BITFIELD;
+		request.builtCL   = 0;
+		request.plainType = true;   // the row stands even when reflection cannot be read
 		VersionMap::FieldValue value;
 		std::string error;
 		if (VersionMap::SelectField("ModLoader", request, VersionMap::RunningExe(), value, error))

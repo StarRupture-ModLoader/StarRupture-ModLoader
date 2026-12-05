@@ -1611,6 +1611,25 @@ int main()
 			&& e == "reflection: no parameter Nope in Mod.Widget.Resize", "field: an unknown parameter is refused with the reflection's reason");
 		Check(Field("FPlain::Block", "FPlain", "Block", PLUGIN_FIELD_NATIVE | PLUGIN_FIELD_ANY_SIZE, 0, {}, v, e)
 			&& v.offset == 0x120 && v.size == 0xB0, "field: a native member with the any-size flag is served from the build's own row, with the row's size");
+		// The loader's plainType request: the row stands when reflection cannot answer for the class, and
+		// without a row for the build nothing does.
+		{
+			VersionMap::FieldRequest request;
+			request.key        = "AUnready::Bit";
+			request.className  = "AUnready";
+			request.member     = "Bit";
+			request.flags      = PLUGIN_FIELD_NATIVE | PLUGIN_FIELD_BITFIELD;
+			request.size       = 1;
+			request.candidates = { FieldRow(128786, 0xB, 1) };
+			request.candidates[0].boolMask = 0x10;
+			Check(!VersionMap::SelectField("Test", request, kRunning, v, e),
+				"field: a native member whose class reflection cannot answer for is refused");
+			request.plainType = true;
+			Check(VersionMap::SelectField("Test", request, kRunning, v, e) && v.offset == 0xB && v.boolMask == 0x10,
+				"field: a plainType request is served from the row without reflection");
+			Check(!VersionMap::SelectField("Test", request, VersionMap::Exe{ 130000, 0, 0 }, v, e),
+				"field: a plainType request with no row for the build is refused");
+		}
 		Check(!Field("FPlain::Block", "FPlain", "Block", PLUGIN_FIELD_NATIVE | PLUGIN_FIELD_ANY_SIZE, 0, {}, v, e, VersionMap::Exe{ 130000, 0, 0 })
 			&& e.find("no row for CL-130000") == 0, "field: a native any-size request is refused on a build with only another build's row");
 		Check(!Field("FPlain::Block", "FPlain", "Block", PLUGIN_FIELD_NATIVE, 0x20, {}, v, e)
@@ -2237,6 +2256,17 @@ int main()
 				nativeRows = nativeRows && !fieldRow(n.key, 130046);
 			}
 			Check(nativeRows, "real field rows: the policy map, its key and OuterPrivate on all four builds and on no other");
+		}
+		// The GC's unreachable bit of the native FUObjectItem::Flags: the same byte and mask on all four builds.
+		{
+			bool unreachableRows = true;
+			for (const uint32_t cl : { 127004u, 128786u, 129402u, 130045u })
+			{
+				const Real::VersionMap::FieldRow* row = fieldRow("FUObjectItem::Unreachable", cl);
+				unreachableRows = unreachableRows && row && row->offset == 0xB && row->size == 1 && row->boolMask == 0x10;
+			}
+			Check(unreachableRows && !fieldRow("FUObjectItem::Unreachable", 130046),
+				"real field rows: FUObjectItem::Unreachable on all four builds and on no other");
 		}
 		// The hotbar subsystem exists only on CL-129402: a row there, none on the older builds.
 		const Real::VersionMap::FieldRow* index = fieldRow("UCrHotbarLocalPlayerSubsystem::CurrentHotbarIndex", 129402);
