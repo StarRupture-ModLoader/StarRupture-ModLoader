@@ -23,6 +23,7 @@
 #include <hooks/input/input_hook.h>
 #include "../memory_scanner/pattern_preflight.h"
 #include "sdk_globals.h"
+#include "../hooks/game/gobject_walk/gobject_walk.h"
 #include "layout_check.h"
 #include "../memory_scanner/version_map.h"
 #include "../memory_scanner/version_feed.h"
@@ -530,6 +531,7 @@ DWORD WINAPI MainInitThreadProc(LPVOID)
     // Field requests read the game's reflection data from here on, on the
     // dedicated server as on the client.
     VersionMap::SetLiveFieldSource(LayoutCheck::LiveFieldOf);
+    Hooks::GObjectWalk::ResolveUnreachableBit();
 #ifdef MODLOADER_CLIENT_BUILD
     // The loader's own fields are resolved from it. On a build other than the
     // SDK's own, one that does not resolve switches plugins off.

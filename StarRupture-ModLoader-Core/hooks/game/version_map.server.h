@@ -46,6 +46,11 @@
 // two int32 members in declaration order, as FWeakObjectPtr has them in the
 // server SDK. TClassMap<EClassRepNodeMapping>::Map is the 0x50-byte TMap at the
 // end of the 0x80-byte ClassRepNodePolicies member, behind its TFunction.
+//
+// FUObjectItem::Unreachable is not a member of its own: it is the byte of the
+// 4-byte Flags at 0x8 that holds EInternalObjectFlags::Unreachable
+// (0x10000000), as a bool with that bit as its mask. It was checked on this exe
+// against its PDB and the code that tests the bit.
 #pragma once
 
 #include "hooks/game/version_map_built.h"
@@ -155,7 +160,7 @@ inline constexpr std::array<FunctionRow, 46> kServerFunctionRows = {{
 	{ 127004, 0x2E3595FF, 0x0E2A8000, 1, 0x00000000, false, nullptr, 0, -1, -1, 0x03BE9E90, nullptr },
 }};
 
-inline constexpr std::array<FieldRow, 120> kServerFieldRows = {{
+inline constexpr std::array<FieldRow, 121> kServerFieldRows = {{
 	// AActor::Owner
 	{ 127004, 0x158, 0x8, 0x00, nullptr },
 	// AActor::bAlwaysRelevant
@@ -322,6 +327,8 @@ inline constexpr std::array<FieldRow, 120> kServerFieldRows = {{
 	{ 127004, 0x0, 0x60, 0x00, nullptr },
 	// FUObjectItem::SerialNumber
 	{ 127004, 0x10, 0x4, 0x00, nullptr },
+	// FUObjectItem::Unreachable
+	{ 127004, 0xB, 0x1, 0x10, nullptr },
 	// TClassMap<EClassRepNodeMapping>::Map
 	{ 127004, 0x30, 0x50, 0x00, nullptr },   // inside ClassRepNodePolicies, after its TFunction
 	// UAuItemDataBase::ItemName
@@ -447,7 +454,7 @@ inline constexpr std::array<Index, 46> kServerFunctions = {{
 	{ "UWorld::GetSubsystem<UMassEntitySubsystem>", 45, 1 },
 }};
 
-inline constexpr std::array<Index, 120> kServerFields = {{
+inline constexpr std::array<Index, 121> kServerFields = {{
 	{ "AActor::Owner", 0, 1 },
 	{ "AActor::bAlwaysRelevant", 1, 1 },
 	{ "ACrGameStateBase::WaveTimerActor", 2, 1 },
@@ -531,43 +538,44 @@ inline constexpr std::array<Index, 120> kServerFields = {{
 	{ "FTransform::Translation", 80, 1 },
 	{ "FTransformFragment::Transform", 81, 1 },
 	{ "FUObjectItem::SerialNumber", 82, 1 },
-	{ "TClassMap<EClassRepNodeMapping>::Map", 83, 1 },
-	{ "UAuItemDataBase::ItemName", 84, 1 },
-	{ "UAuItemDataBase::UniqueItemName", 85, 1 },
-	{ "UAuItemDataBaseSubsystem::ItemDataBaseArray", 86, 1 },
-	{ "UCrDedicatedServerSettingsComp::SaveGameInterval", 87, 1 },
-	{ "UCrDedicatedServerSettingsComp::SaveGameName", 88, 1 },
-	{ "UCrDedicatedServerSettingsComp::SessionName", 89, 1 },
-	{ "UCrDedicatedServerSettingsComp::bLoadSavedGame", 90, 1 },
-	{ "UCrDedicatedServerSettingsComp::bStartNewGame", 91, 1 },
-	{ "UCrEnviroWaveSubsystem::CurrentFadeoutSubstage", 92, 1 },
-	{ "UCrEnviroWaveSubsystem::CurrentGrowbackSubstage", 93, 1 },
-	{ "UCrEnviroWaveSubsystem::CurrentPreWaveSubstage", 94, 1 },
-	{ "UCrEnviroWaveTimerSubsystem::NextWaveTimer", 95, 1 },
-	{ "UCrEnviroWaveTimerSubsystem::TimerActor", 96, 1 },
-	{ "UCrEnviroWaveTimerSubsystem::bStopWaves", 97, 1 },
-	{ "UCrEnviroWaveTimerSubsystem::bWaitingForNextWave", 98, 1 },
-	{ "UCrGameInstance::ServerSessionName", 99, 1 },
-	{ "UCrMassPersistentIDSubsystem::HandleIDMap", 100, 1 },
-	{ "UCrMassPersistentIDSubsystem::IDHandleMap", 101, 1 },
-	{ "UCrMassPersistentIDSubsystem::MaxID", 102, 1 },
-	{ "UCrReplicationGraph::ClassRepNodePolicies", 103, 1 },
-	{ "UCrSaveSubsystem::OnAfterSave", 104, 1 },
-	{ "UCrSaveSubsystem::OnPreSaveStart", 105, 1 },
-	{ "UCrSaveSubsystem::SaveData", 106, 1 },
-	{ "UMassActorSubsystem::ActorManager", 107, 1 },
-	{ "UMassEntitySubsystem::EntityManager", 108, 1 },
-	{ "UMassSignalSubsystem::CachedWorld", 109, 1 },
-	{ "UNetDriver::ClientConnections", 110, 1 },
-	{ "UObject::ClassPrivate", 111, 1 },
-	{ "UObject::InternalIndex", 112, 1 },
-	{ "UObject::OuterPrivate", 113, 1 },
-	{ "UWorld::AudioTimeSeconds", 114, 1 },
-	{ "UWorld::GameState", 115, 1 },
-	{ "UWorld::NetDriver", 116, 1 },
-	{ "UWorld::RealTimeSeconds", 117, 1 },
-	{ "UWorld::TimeSeconds", 118, 1 },
-	{ "UWorld::UnpausedTimeSeconds", 119, 1 },
+	{ "FUObjectItem::Unreachable", 83, 1 },
+	{ "TClassMap<EClassRepNodeMapping>::Map", 84, 1 },
+	{ "UAuItemDataBase::ItemName", 85, 1 },
+	{ "UAuItemDataBase::UniqueItemName", 86, 1 },
+	{ "UAuItemDataBaseSubsystem::ItemDataBaseArray", 87, 1 },
+	{ "UCrDedicatedServerSettingsComp::SaveGameInterval", 88, 1 },
+	{ "UCrDedicatedServerSettingsComp::SaveGameName", 89, 1 },
+	{ "UCrDedicatedServerSettingsComp::SessionName", 90, 1 },
+	{ "UCrDedicatedServerSettingsComp::bLoadSavedGame", 91, 1 },
+	{ "UCrDedicatedServerSettingsComp::bStartNewGame", 92, 1 },
+	{ "UCrEnviroWaveSubsystem::CurrentFadeoutSubstage", 93, 1 },
+	{ "UCrEnviroWaveSubsystem::CurrentGrowbackSubstage", 94, 1 },
+	{ "UCrEnviroWaveSubsystem::CurrentPreWaveSubstage", 95, 1 },
+	{ "UCrEnviroWaveTimerSubsystem::NextWaveTimer", 96, 1 },
+	{ "UCrEnviroWaveTimerSubsystem::TimerActor", 97, 1 },
+	{ "UCrEnviroWaveTimerSubsystem::bStopWaves", 98, 1 },
+	{ "UCrEnviroWaveTimerSubsystem::bWaitingForNextWave", 99, 1 },
+	{ "UCrGameInstance::ServerSessionName", 100, 1 },
+	{ "UCrMassPersistentIDSubsystem::HandleIDMap", 101, 1 },
+	{ "UCrMassPersistentIDSubsystem::IDHandleMap", 102, 1 },
+	{ "UCrMassPersistentIDSubsystem::MaxID", 103, 1 },
+	{ "UCrReplicationGraph::ClassRepNodePolicies", 104, 1 },
+	{ "UCrSaveSubsystem::OnAfterSave", 105, 1 },
+	{ "UCrSaveSubsystem::OnPreSaveStart", 106, 1 },
+	{ "UCrSaveSubsystem::SaveData", 107, 1 },
+	{ "UMassActorSubsystem::ActorManager", 108, 1 },
+	{ "UMassEntitySubsystem::EntityManager", 109, 1 },
+	{ "UMassSignalSubsystem::CachedWorld", 110, 1 },
+	{ "UNetDriver::ClientConnections", 111, 1 },
+	{ "UObject::ClassPrivate", 112, 1 },
+	{ "UObject::InternalIndex", 113, 1 },
+	{ "UObject::OuterPrivate", 114, 1 },
+	{ "UWorld::AudioTimeSeconds", 115, 1 },
+	{ "UWorld::GameState", 116, 1 },
+	{ "UWorld::NetDriver", 117, 1 },
+	{ "UWorld::RealTimeSeconds", 118, 1 },
+	{ "UWorld::TimeSeconds", 119, 1 },
+	{ "UWorld::UnpausedTimeSeconds", 120, 1 },
 }};
 
 inline constexpr std::array<AbsentField, 0> kServerAbsentFields = {};

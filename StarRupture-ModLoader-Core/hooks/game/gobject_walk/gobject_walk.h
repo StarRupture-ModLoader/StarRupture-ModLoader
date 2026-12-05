@@ -16,8 +16,9 @@
 // into UObject construction/AddObject, so nothing fires live as objects
 // spawn; callers must trigger a walk themselves and cache the result.
 //
-// Objects marked as garbage or being destroyed are skipped (object_liveness.h,
-// which also says what that filter cannot see).
+// Objects marked as garbage, being destroyed or found unreachable by the GC are
+// skipped. The unreachable check needs a version object map row for the running
+// build (object_liveness.h); without one such an object gets through.
 //
 // UFunction invocation has no parameter marshaling: this SDK dump does not
 // expose a UFunction params-size field, so callers are responsible for
@@ -51,6 +52,15 @@ namespace Hooks::GObjectWalk
 	// True once GObjects looks populated (mirrors Hooks::EngineInit::IsEngineInitialized()).
 	bool IsReady();
 
+	// Reads the running build's FUObjectItem::Unreachable row. Once, after
+	// VersionMap::SetLiveFieldSource and before any plugin loads.
+	void ResolveUnreachableBit();
+
+	// True for an object that must not be handed out or called into: marked as
+	// garbage, being destroyed, or (on a build with a row) unreachable. Game
+	// thread, for an object still in GObjects.
+	bool IsDeadObject(const SDK::UObject* obj);
+
 	// The FUObjectItem of a GObjects slot, or null (logged) when the slot is
 	// out of range.
 	SDK::FUObjectItem* GetUObjectItem(int32_t index);
@@ -61,7 +71,7 @@ namespace Hooks::GObjectWalk
 	int32_t AllocateOrReadSerialNumber(SDK::FUObjectItem* item);
 
 	// Fills outArray (capacity entries max) with every GObjects entry matching
-	// mode, skipping null Object/Class and dead objects (IsDead).
+	// mode, skipping null Object/Class and dead objects (IsDeadObject).
 	// Returns the TOTAL match count, which may exceed capacity -- compare
 	// against capacity to detect truncation. EXPENSIVE -- on-demand only.
 	int WalkAllInto(LookupMode mode, ObjectInfo* outArray, int capacity);
