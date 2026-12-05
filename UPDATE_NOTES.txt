@@ -1,1 +1,2 @@
 - Less overhead while you play: when the mod loader has nothing to draw on screen, it no longer sends the graphics card any overlay work.
+- The Plugins tab has a new ms/frame column that shows how much frame time each running plugin takes.

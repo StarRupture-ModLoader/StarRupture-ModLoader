@@ -500,16 +500,15 @@ namespace UI::ModLoaderWindow
 
         if (ImGui::BeginTable("##plugins", 6, tableFlags))
         {
-            // Version and ms/frame fit their text; the rest are stretch-weighted,
-            // so dragging a header divider adjusts the *ratio* between them, and
-            // the ratios hold when the window is resized. ImGui persists the
-            // user's weights per-table in modloader_imgui.ini automatically.
+            // Name and Author are stretch-weighted and give way on a narrow
+            // window; the rest fit their content. ImGui persists the user's
+            // widths per-table in modloader_imgui.ini automatically.
             ImGui::TableSetupColumn("Name",    ImGuiTableColumnFlags_WidthStretch, 2.0f);
             ImGui::TableSetupColumn("Version", ImGuiTableColumnFlags_WidthFixed);
             ImGui::TableSetupColumn("Author",  ImGuiTableColumnFlags_WidthStretch, 1.3f);
-            ImGui::TableSetupColumn("Status",  ImGuiTableColumnFlags_WidthStretch, 1.2f);
+            ImGui::TableSetupColumn("Status",  ImGuiTableColumnFlags_WidthFixed);
             ImGui::TableSetupColumn("ms/frame", ImGuiTableColumnFlags_WidthFixed);
-            ImGui::TableSetupColumn("Actions", ImGuiTableColumnFlags_WidthStretch, 3.0f);
+            ImGui::TableSetupColumn("Actions", ImGuiTableColumnFlags_WidthFixed);
             ImGui::TableHeadersRow();
 
             for (int i = 0; i < count; ++i)
@@ -610,6 +609,9 @@ namespace UI::ModLoaderWindow
 
                 ImGui::TableSetColumnIndex(5);
                 ImGui::PushID(i);
+                // Wrapped, so a long reason does not widen the column past the
+                // buttons.
+                ImGui::PushTextWrapPos(0.0f);
 
                 if (!s.isLoaded && !s.awaitingFree && (s.isDisabled || s.isRemoved))
                 {
@@ -697,6 +699,7 @@ namespace UI::ModLoaderWindow
                     ImGui::PopStyleVar();
                 }
 
+                ImGui::PopTextWrapPos();
                 ImGui::PopID();
             }
             ImGui::EndTable();
