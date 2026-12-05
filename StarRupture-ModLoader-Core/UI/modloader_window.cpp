@@ -452,7 +452,7 @@ namespace UI::ModLoaderWindow
         const float worst = (std::max)(game.msPerFrame, render.msPerFrame);
 
         char text[64];
-        snprintf(text, sizeof(text), "game %.2f / render %.2f ms", game.msPerFrame, render.msPerFrame);
+        snprintf(text, sizeof(text), "%.2f / %.2f", game.msPerFrame, render.msPerFrame);
         if (worst > 2.0f)
             ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "%s", text);
         else if (worst > 0.5f)
@@ -460,7 +460,8 @@ namespace UI::ModLoaderWindow
         else
             ImGui::TextUnformatted(text);
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Time per frame in this plugin's tick and draw callbacks, not in its own engine hooks.\n"
+            ImGui::SetTooltip("Milliseconds per frame, game / render, in this plugin's\n"
+                              "tick and draw callbacks, not in its own engine hooks.\n"
                               "Longest call in the last second: game %.2f ms, render %.2f ms.",
                               game.maxMs, render.maxMs);
     }
@@ -499,16 +500,16 @@ namespace UI::ModLoaderWindow
 
         if (ImGui::BeginTable("##plugins", 6, tableFlags))
         {
-            // All columns are stretch-weighted (not fixed) so dragging a
-            // header divider adjusts the *ratio* between columns, and the
-            // ratios hold when the window is resized. ImGui persists the
+            // Version and ms/frame fit their text; the rest are stretch-weighted,
+            // so dragging a header divider adjusts the *ratio* between them, and
+            // the ratios hold when the window is resized. ImGui persists the
             // user's weights per-table in modloader_imgui.ini automatically.
-            ImGui::TableSetupColumn("Name",    ImGuiTableColumnFlags_WidthStretch, 2.2f);
-            ImGui::TableSetupColumn("Version", ImGuiTableColumnFlags_WidthStretch, 0.8f);
-            ImGui::TableSetupColumn("Author",  ImGuiTableColumnFlags_WidthStretch, 1.6f);
-            ImGui::TableSetupColumn("Status",  ImGuiTableColumnFlags_WidthStretch, 1.0f);
-            ImGui::TableSetupColumn("Time",    ImGuiTableColumnFlags_WidthStretch, 1.8f);
-            ImGui::TableSetupColumn("Actions", ImGuiTableColumnFlags_WidthStretch, 2.4f);
+            ImGui::TableSetupColumn("Name",    ImGuiTableColumnFlags_WidthStretch, 2.0f);
+            ImGui::TableSetupColumn("Version", ImGuiTableColumnFlags_WidthFixed);
+            ImGui::TableSetupColumn("Author",  ImGuiTableColumnFlags_WidthStretch, 1.3f);
+            ImGui::TableSetupColumn("Status",  ImGuiTableColumnFlags_WidthStretch, 1.2f);
+            ImGui::TableSetupColumn("ms/frame", ImGuiTableColumnFlags_WidthFixed);
+            ImGui::TableSetupColumn("Actions", ImGuiTableColumnFlags_WidthStretch, 3.0f);
             ImGui::TableHeadersRow();
 
             for (int i = 0; i < count; ++i)
