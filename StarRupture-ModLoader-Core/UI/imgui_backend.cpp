@@ -872,6 +872,12 @@ static void RebuildFontAtlas(bool initialSetup)
 			g_fence->SetEventOnCompletion(signalVal, g_fenceEvent);
 			WaitForSingleObject(g_fenceEvent, 1000);
 		}
+		// The event can carry an earlier wait's late signal, so the fence decides.
+		if (g_fence->GetCompletedValue() < signalVal)
+		{
+			g_pendingFontRebuild = true;  // GPU still busy: try again next frame
+			return;
+		}
 		// Overlay draws submitted at Slate's present step run on their own queue.
 		UiPass::WaitForDraws();
 		// Held until the device objects exist again.
@@ -1679,12 +1685,13 @@ namespace UiPass
 	}
 
 	// Under g_imguiMutex. ImGui_ImplDX12_RenderDrawData does this itself, but a
-	// frame that is copied or not drawn has to.
-	static void UpdateTextures(const ImDrawData& data)
+	// frame that is copied or not drawn has to. A frame not drawn takes no slot,
+	// yet still ages unused textures, so the caller says whether one may go.
+	static void UpdateTextures(const ImDrawData& data, bool mayDestroy = true)
 	{
 		if (data.Textures)
 			for (ImTextureData* tex : *data.Textures)
-				if (tex->Status != ImTextureStatus_OK)
+				if (tex->Status != ImTextureStatus_OK && (mayDestroy || tex->Status != ImTextureStatus_WantDestroy))
 					ImGui_ImplDX12_UpdateTexture(tex);
 	}
 
@@ -1770,7 +1777,9 @@ namespace UiPass
 		if (free && !DrawsDone(slot.fenceValue))
 		{
 			g_doneFence->SetEventOnCompletion(slot.fenceValue, g_slotEvent);
-			free = WaitForSingleObject(g_slotEvent, kSlotWaitMs) == WAIT_OBJECT_0;
+			WaitForSingleObject(g_slotEvent, kSlotWaitMs);
+			// The event can carry an earlier wait's late signal, so the fence decides.
+			free = DrawsDone(slot.fenceValue);
 		}
 		if (!free)
 		{
@@ -1788,7 +1797,7 @@ namespace UiPass
 			const ImDrawData& drawData = *ImGui::GetDrawData();
 			empty = drawData.TotalVtxCount == 0;
 			if (empty)
-				UpdateTextures(drawData);
+				UpdateTextures(drawData, DrawsDone(g_lastDoneValue.load()));
 			else
 				CopyDrawData(drawData, slot);
 		}
@@ -2108,6 +2117,12 @@ static HRESULT STDMETHODCALLTYPE HookedPresent(IDXGISwapChain* swapChain, UINT s
 		g_fence->SetEventOnCompletion(fc.fenceValue, g_fenceEvent);
 		WaitForSingleObject(g_fenceEvent, 1000);
 	}
+	// The allocator cannot be reset while the GPU runs it: this frame goes without the overlay.
+	if (g_fence->GetCompletedValue() < fc.fenceValue)
+	{
+		g_drawOwnerThread.store(0, std::memory_order_release);
+		return PresentAndCheck(swapChain, syncInterval, flags, frameIdx, "fence-busy");
+	}
 
 	// Release plugin textures freed since the GPU last caught up. Before
 	// RenderFrame, so a slot freed here can be reused by a Load* without this
@@ -2164,7 +2179,7 @@ static HRESULT STDMETHODCALLTYPE HookedPresent(IDXGISwapChain* swapChain, UINT s
 		ImDrawData* const drawData = ImGui::GetDrawData();
 		empty = drawData->TotalVtxCount == 0;
 		if (empty)
-			UiPass::UpdateTextures(*drawData);
+			UiPass::UpdateTextures(*drawData, UiPass::DrawsDone(UiPass::g_lastDoneValue.load()));
 		else
 		{
 			// The backend's buffers are UiPass::Submit's too.
@@ -5659,11 +5674,11 @@ extern "C" __declspec(dllexport) void ImGuiHost_Shutdown()
 		if (g_initialized)
 		{
 			// Flush all in-flight GPU work before releasing resources.
-			if (g_cmdQueue && g_fence && g_fenceEvent)
+			if (g_cmdQueue && g_fence)
 			{
 				g_cmdQueue->Signal(g_fence, ++g_fenceValue);
-				g_fence->SetEventOnCompletion(g_fenceValue, g_fenceEvent);
-				WaitForSingleObject(g_fenceEvent, 500);
+				// Its own event: g_fenceEvent can carry an earlier wait's late signal.
+				WaitForFence(g_fence, g_fenceValue, 500);
 			}
 			UiPass::WaitForDraws();
 			UiPass::ReleaseResources();
