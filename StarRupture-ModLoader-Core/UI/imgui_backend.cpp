@@ -1669,15 +1669,22 @@ namespace UiPass
 			memcpy(to.Data, from.Data, static_cast<size_t>(from.size_in_bytes()));
 	}
 
+	// Under g_imguiMutex. ImGui_ImplDX12_RenderDrawData does this itself, but a
+	// frame that is copied or not drawn has to.
+	static void UpdateTextures(const ImDrawData& data)
+	{
+		if (data.Textures)
+			for (ImTextureData* tex : *data.Textures)
+				if (tex->Status != ImTextureStatus_OK)
+					ImGui_ImplDX12_UpdateTexture(tex);
+	}
+
 	// Render thread, under g_imguiMutex: the slot's copy of the frame ImGui just
 	// built, which the next frame rebuilds. Textures are uploaded first, so every
 	// texture id copied is final, and Submit reads no frame state the next frame rebuilds.
 	static void CopyDrawData(const ImDrawData& from, Slot& slot)
 	{
-		if (from.Textures)
-			for (ImTextureData* tex : *from.Textures)
-				if (tex->Status != ImTextureStatus_OK)
-					ImGui_ImplDX12_UpdateTexture(tex);
+		UpdateTextures(from);
 
 		ImDrawData& to = slot.drawData;
 		to.Clear();
@@ -1793,6 +1800,15 @@ namespace UiPass
 		Slot& slot = g_slots[index];
 		if (!slot.pending.load(std::memory_order_acquire))
 			return false;
+
+		// An empty frame: no list and no fence pair with UE's queue. The slot's
+		// fence value is still reached, as for a rejected frame below.
+		if (slot.drawData.TotalVtxCount == 0)
+		{
+			g_queue->Signal(g_doneFence, slot.fenceValue);
+			slot.pending.store(false, std::memory_order_release);
+			return false;
+		}
 
 		ID3D12Resource* const backBuffer = g_shutdown ? nullptr : GetNativeBackBuffer(slot.rhiBackBuffer);
 		const D3D12_RESOURCE_DESC desc = backBuffer ? backBuffer->GetDesc() : D3D12_RESOURCE_DESC{};
@@ -2128,15 +2144,24 @@ static HRESULT STDMETHODCALLTYPE HookedPresent(IDXGISwapChain* swapChain, UINT s
 	barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
 	g_cmdList->ResourceBarrier(1, &barrier);
 
+	// An empty frame's list is not submitted or waited for.
+	bool empty = false;
 	{
 		std::lock_guard<std::recursive_mutex> imguiLock(g_imguiMutex);
 		BuildImGuiFrame();
 
-		// The backend's buffers are UiPass::Submit's too.
-		std::lock_guard<std::mutex> drawLock(UiPass::g_submitMutex);
-		g_cmdList->OMSetRenderTargets(1, &rtvHandle, FALSE, nullptr);
-		g_cmdList->SetDescriptorHeaps(1, &g_srvHeap);
-		ImGui_ImplDX12_RenderDrawData(ImGui::GetDrawData(), g_cmdList);
+		ImDrawData* const drawData = ImGui::GetDrawData();
+		empty = drawData->TotalVtxCount == 0;
+		if (empty)
+			UiPass::UpdateTextures(*drawData);
+		else
+		{
+			// The backend's buffers are UiPass::Submit's too.
+			std::lock_guard<std::mutex> drawLock(UiPass::g_submitMutex);
+			g_cmdList->OMSetRenderTargets(1, &rtvHandle, FALSE, nullptr);
+			g_cmdList->SetDescriptorHeaps(1, &g_srvHeap);
+			ImGui_ImplDX12_RenderDrawData(drawData, g_cmdList);
+		}
 	}
 
 	// Barrier: RENDER_TARGET -> COMMON.
@@ -2154,15 +2179,17 @@ static HRESULT STDMETHODCALLTYPE HookedPresent(IDXGISwapChain* swapChain, UINT s
 	// and will not change for the lifetime of this swap chain.
 	ID3D12CommandQueue* submitQueue = g_cmdQueue;
 	ID3D12CommandList* cmdLists[] = { g_cmdList };
-	submitQueue->ExecuteCommandLists(1, cmdLists);
+	if (!empty)
+		submitQueue->ExecuteCommandLists(1, cmdLists);
 
 	// Signal fence then CPU-wait: ensures our GPU work is complete before DXGI
 	// presents.  DXGI only implicitly waits on the swap chain's creation queue;
 	// without this wait our RENDER_TARGET->COMMON barrier may still be in flight.
+	// An empty frame still signals, so retired textures are released.
 	UINT64 signalVal = ++g_fenceValue;
 	submitQueue->Signal(g_fence, signalVal);
 	fc.fenceValue = signalVal;
-	if (g_fence->GetCompletedValue() < signalVal)
+	if (!empty && g_fence->GetCompletedValue() < signalVal)
 	{
 		g_fence->SetEventOnCompletion(signalVal, g_fenceEvent);
 		WaitForSingleObject(g_fenceEvent, 500);
