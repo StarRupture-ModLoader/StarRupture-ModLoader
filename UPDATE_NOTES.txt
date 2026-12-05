@@ -1,4 +1,4 @@
 - Less overhead while you play: when the mod loader has nothing to draw on screen, it no longer sends the graphics card any overlay work.
 - The Plugins tab has a new ms/frame column that shows how much frame time each running plugin takes.
-- Fixed a crash that could happen when a mod looked up objects in the game just after one of them was destroyed. Mods are no longer handed destroyed objects.
-- Changing the overlay font is safer: the old font is only replaced once the graphics card has finished with it, and the game no longer pauses to wait for that. The menu may blink for a moment.
+- Fixed a cause of crashes when a mod looked up objects in the game just after one was destroyed: objects the game has marked as destroyed are no longer handed to mods.
+- Changing the overlay font is safer: the old font is only replaced once the graphics card has finished with it. The menu may blink for a moment.

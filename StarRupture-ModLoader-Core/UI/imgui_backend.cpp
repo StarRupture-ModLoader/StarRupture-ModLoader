@@ -852,12 +852,12 @@ namespace UiPass
 // Loads the font selected in GlobalSettings::GetFontFamily(), rebuilds the
 // ImGui font atlas, and re-uploads the font texture to the GPU.
 //
-// When called during initial setup (g_initialized == false): skips the
-// GPU-idle wait and InvalidateDeviceObjects -- the backend is freshly inited
-// so no old texture exists to destroy.
+// When called during initial setup (g_initialized == false): skips
+// InvalidateDeviceObjects -- the backend is freshly inited so no old texture
+// exists to destroy.
 //
-// When called mid-session (ApplyPendingFontRebuild, once the GPU has finished
-// every overlay draw): invalidates the existing texture, rebuilds, and recreates.
+// When called mid-session (ApplyPendingFontRebuild, once the GPU is done with
+// the old font): invalidates the existing texture, rebuilds, and recreates.
 // ---------------------------------------------------------------------------
 static void RebuildFontAtlas(bool initialSetup)
 {
@@ -1015,32 +1015,35 @@ static void RebuildFontAtlas(bool initialSetup)
 static constexpr ULONGLONG kFontRebuildWaitMs = 2000;
 
 // Under g_imguiMutex, on the thread that owns the overlay draw. Rebuilds a
-// requested font atlas once the GPU has finished every overlay draw, without
-// waiting for it. False while it has not: the caller submits nothing for this
-// frame, so the draws in flight run out.
+// requested font atlas once the game's queue has caught up with the request and
+// no draw at Slate's present step is left, without waiting for either. False
+// until then: the caller submits nothing for this frame, so those draws run out.
 static bool ApplyPendingFontRebuild()
 {
-	static ULONGLONG s_giveUpAt = 0;
+	static ULONGLONG s_giveUpAt = 0;   // 0: no request is being waited on
+	static UINT64    s_caughtUp = 0;   // the g_fence value that request waits for
 	if (!g_pendingFontRebuild.load())
 		return true;
 
-	// Both queues: Present's own draws and those at Slate's present step.
-	const bool idle = g_fence->GetCompletedValue() >= g_lastPresentValue && UiPass::Idle();
-	if (!idle)
+	const ULONGLONG now = GetTickCount64();
+	if (!s_giveUpAt)
 	{
-		const ULONGLONG now = GetTickCount64();
-		if (!s_giveUpAt)
-			s_giveUpAt = now + kFontRebuildWaitMs;
-		if (now < s_giveUpAt)
-			return false;
+		s_giveUpAt = now + kFontRebuildWaitMs;
+		// Past Present's own draws, and the work the atlas upload would otherwise wait behind.
+		s_caughtUp = ++g_fenceValue;
+		g_cmdQueue->Signal(g_fence, s_caughtUp);
 	}
+	const bool idle = g_fence->GetCompletedValue() >= s_caughtUp && UiPass::Idle();
+	if (!idle && now < s_giveUpAt)
+		return false;
+
 	s_giveUpAt = 0;
 	// Cleared before the font choice is read, so a later request is kept.
 	g_pendingFontRebuild = false;
 	if (idle)
 		RebuildFontAtlas(/*initialSetup=*/false);
 	else
-		IMGUI_LOG_WARN("[ImGuiBackend] The GPU did not finish the overlay's draws -- the font stays as it is");
+		IMGUI_LOG_WARN("[ImGuiBackend] The GPU did not catch up in time -- the font stays as it is");
 	return true;
 }
 
