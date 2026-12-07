@@ -97,7 +97,15 @@ namespace Hooks::GObjectWalk
 		VersionMap::FieldValue value;
 		std::string error;
 		if (VersionMap::SelectField("ModLoader", request, VersionMap::RunningExe(), value, error))
-			g_unreachableBit.store({ value.offset, value.boolMask }, std::memory_order_relaxed);
+		{
+			// plainType leaves the row unbounded by reflection, and the feed is fetched, so
+			// hold it to what it names: one bit of a byte inside the item.
+			const bool oneBit = value.boolMask != 0 && (value.boolMask & (value.boolMask - 1)) == 0;
+			if (oneBit && value.offset >= 0 && value.offset < static_cast<int32_t>(sizeof(SDK::FUObjectItem)))
+				g_unreachableBit.store({ value.offset, value.boolMask }, std::memory_order_relaxed);
+			else
+				ModLoaderLogger::LogWarn(L"[GObjectWalk] FUObjectItem::Unreachable row is not one bit inside the item (offset %d, mask 0x%X): unreachable objects are not skipped", value.offset, static_cast<unsigned>(value.boolMask));
+		}
 		else
 			ModLoaderLogger::LogInfo(L"[GObjectWalk] Unreachable objects are not skipped on this build (%S)", error.c_str());
 	}
@@ -116,7 +124,10 @@ namespace Hooks::GObjectWalk
 		if (!arr || obj->Index < 0 || obj->Index >= arr->NumElements)
 			return false;
 
-		const SDK::FUObjectItem* chunk = arr->GetDecrytedObjPtr()[obj->Index / SDK::TUObjectArray::ElementsPerChunk];
+		const int32_t chunkIndex = obj->Index / SDK::TUObjectArray::ElementsPerChunk;
+		if (chunkIndex >= arr->NumChunks)
+			return false;
+		const SDK::FUObjectItem* chunk = arr->GetDecrytedObjPtr()[chunkIndex];
 		return chunk && IsUnreachable(&chunk[obj->Index % SDK::TUObjectArray::ElementsPerChunk], bit);
 	}
 
@@ -270,7 +281,7 @@ namespace Hooks::GObjectWalk
 		for (int32_t i = 0; i < num && !cls; ++i)
 		{
 			SDK::UObject* obj = SDK::UObject::GObjects->GetByIndex(i);
-			if (obj && obj->HasTypeFlag(SDK::EClassCastFlags::Class) && !ShouldSkip(obj) && obj->GetName() == className)
+			if (obj && obj->Class && obj->HasTypeFlag(SDK::EClassCastFlags::Class) && !ShouldSkip(obj) && obj->GetName() == className)
 				cls = static_cast<SDK::UClass*>(obj);
 		}
 		if (!cls)

@@ -2267,6 +2267,29 @@ int main()
 			}
 			Check(unreachableRows && !fieldRow("FUObjectItem::Unreachable", 130046),
 				"real field rows: FUObjectItem::Unreachable on all four builds and on no other");
+			// The loader's own request (ResolveUnreachableBit) against those rows: served as ModLoader on each build,
+			// with no reflection to bound it.
+			bool served = true;
+			for (const uint32_t cl : { 127004u, 128786u, 129402u, 130045u })
+			{
+				VersionMap::FieldRequest request = VersionMap::LoaderFieldRequest("FUObjectItem::Unreachable", sizeof(uint8_t), -1);
+				request.flags     = PLUGIN_FIELD_NATIVE | PLUGIN_FIELD_BITFIELD;
+				request.builtCL   = 0;
+				request.plainType = true;
+				for (const Real::VersionMap::Index& index : Real::VersionMap::kFields)
+					if (strcmp(index.key, "FUObjectItem::Unreachable") == 0)
+						for (uint16_t i = index.first; i < index.first + index.count; ++i)
+						{
+							request.candidates.push_back(FieldRow(Real::VersionMap::kFieldRows[i].gameCL,
+								Real::VersionMap::kFieldRows[i].offset, Real::VersionMap::kFieldRows[i].size));
+							request.candidates.back().boolMask = Real::VersionMap::kFieldRows[i].boolMask;
+						}
+				VersionMap::FieldValue value;
+				std::string error;
+				served = served && VersionMap::SelectField("ModLoader", request, VersionMap::Exe{ cl, 0, 0 }, value, error)
+					&& value.offset == 0xB && value.boolMask == 0x10;
+			}
+			Check(served, "real field rows: the loader's plainType request for FUObjectItem::Unreachable is served on all four builds");
 		}
 		// The hotbar subsystem exists only on CL-129402: a row there, none on the older builds.
 		const Real::VersionMap::FieldRow* index = fieldRow("UCrHotbarLocalPlayerSubsystem::CurrentHotbarIndex", 129402);
