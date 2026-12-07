@@ -4,3 +4,5 @@ RELOAD and UNLOAD wait for a mod to finish first
 Fixes: launch options no longer show in the logs, mod web pages work again, a newer loader is named when a mod needs one
 Vortex users get a tip on keeping an update
 Plugin authors: plugins can now check each other, the server's address and the plugin catalog
+
+Loader bar: hide it in Settings or drag it while the loader window is open
