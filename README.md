@@ -272,6 +272,9 @@ splash have none. How a plugin declares these is in the SDK's `PluginDevelopment
 
 - The HUD toggles share one draggable box. It starts at the top left and remembers where you put
   it. **ModLoader Debug Values** adds input details to it ([Troubleshooting](#troubleshooting)).
+- **Show Loader Bar** (on by default) shows the bar at the bottom left with the loader name, version, plugin count
+  and the key that opens this window. Turn it off to hide only that bar; the HUD lines stay. While this
+  window is open you can drag the bar to move it, and **Reset position** puts it back.
 - **Keyboard navigation** (on by default) lets Tab, the arrow keys and Space or Enter drive the loader
   and plugin windows while they are open. <sup>[✦](#msantoro12)</sup>
 - **Restart crashed plugins automatically** (on by default) reloads a [crashed](#plugins-tab) plugin
@@ -1132,6 +1135,8 @@ these for you.
 | `[Input]` | `SuppressKeybindsWhileTyping` | `1` | Keybinds ignore keys typed into a game text box |
 | `[Console]` | `OpenKey` | `Tilde` | |
 | `[HUD]` | `ShowFPS`, `ShowWorldName`, `ShowPlayerPosition`, `ShowDebugValues` | `0` | The Settings toggles |
+| | `ShowLoaderBar` | `1` | `0` hides the loader bar. Set by **Show Loader Bar** |
+| | `LoaderBarX`, `LoaderBarY` | empty | Where the bar sits, as a fraction of the screen (0 to 1), so it survives a resolution change. Written when a drag ends; **Reset position** removes them |
 | `[Network]` | `ConnectionTimeout`, `InitialConnectTimeout` | `300.0` | Seconds, 1 to 3600; anything else logs a warning and uses 300. `0` keeps the engine default. See [Net timeouts](#net-timeouts) |
 | `[AutoUpdate]` | `Enabled` | `1` | Client only, except that a dedicated server also reads it for its own check for a newer version object map file. `0` stops the update checks, including the check for a newer version object map at every start |
 | | `ManifestUrl` | empty | Empty uses the built-in manifest |

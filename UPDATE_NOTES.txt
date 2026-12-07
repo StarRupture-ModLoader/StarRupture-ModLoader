@@ -18,3 +18,4 @@
 - The Plugins tab has a new ms/frame column that shows how much frame time each running plugin takes.
 - Fixed a cause of crashes when a mod searched for objects in the game just after one was destroyed: searches now skip objects marked as destroyed. Some objects still waiting for cleanup can get through.
 - Changing the overlay font is safer: the old font is only replaced once the graphics card has finished with it. The menu may blink for a moment.
+- The bar at the bottom left (loader name, version, plugin count) can now be hidden with Show Loader Bar in Settings, or dragged while the loader window is open. Reset position puts it back. Your HUD lines are not affected.

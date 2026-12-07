@@ -2027,8 +2027,24 @@ namespace UI::ModLoaderWindow
     {
         ImGui::Spacing();
         ImGui::SeparatorText("HUD Overlays");
-        ImGui::TextDisabled("These are prefixed to the ModLoader overlay in the bottom corner of the screen.");
+        ImGui::TextDisabled("The HUD box shows the lines below. Drag it to move it while this window is open.");
         ImGui::Spacing();
+
+        bool showBar = UI::GlobalSettings::GetShowLoaderBar();
+        if (UI::Theme::ToggleSwitch("Show Loader Bar", &showBar))
+            UI::GlobalSettings::SetShowLoaderBar(showBar);
+        if (ImGui::IsItemHovered())
+        {
+            ImGui::SetTooltip(
+                "The bar at the bottom of the screen with the loader name, version,\n"
+                "plugin count and the key that opens this window.\n\n"
+                "Turning it off hides only that bar. The HUD lines below keep showing\n"
+                "if they are switched on. While this window is open you can drag the\n"
+                "bar to move it.");
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Reset position"))
+            UI::GlobalSettings::ResetLoaderBarPos();
 
         bool showFPS = UI::GlobalSettings::GetShowFPS();
         if (UI::Theme::ToggleSwitch("Show FPS", &showFPS))

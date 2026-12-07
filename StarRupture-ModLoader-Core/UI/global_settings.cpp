@@ -7,6 +7,7 @@
 #include <cstring>
 #include <cstdio>
 #include <imgui.h>
+#include "hud_bar_layout.h"
 
 // Forward declaration to avoid including imgui_backend.h (which is a higher-level
 // header that does not include global_settings.h -- keeping the dependency one-way).
@@ -24,6 +25,10 @@ namespace UI::GlobalSettings
     static bool  s_showWorldName      = false;
     static bool  s_showPlayerPosition = false;
     static bool  s_showDebugValues     = false;
+    static bool  s_showLoaderBar      = true;
+    static bool  s_loaderBarPosSet    = false;   // false = default spot
+    static float s_loaderBarFx        = 0.0f;
+    static float s_loaderBarFy        = 1.0f;
     static bool  s_keyboardNavigation = true;
     static bool  s_restartCrashedPlugins = true;
     static std::atomic<bool> s_preloadImages{ false };   // written by the UI, read on the game thread
@@ -98,6 +103,19 @@ namespace UI::GlobalSettings
         s_showWorldName      = ReadBool(L"HUD", L"ShowWorldName",      false);
         s_showPlayerPosition = ReadBool(L"HUD", L"ShowPlayerPosition", false);
         s_showDebugValues    = ReadBool(L"HUD", L"ShowDebugValues",    false);
+        s_showLoaderBar      = ReadBool(L"HUD", L"ShowLoaderBar",      true);
+
+        // Both keys must parse, or the bar stays at its default spot.
+        wchar_t barX[32] = {}, barY[32] = {};
+        GetPrivateProfileStringW(L"HUD", L"LoaderBarX", L"", barX, 32, s_iniPath);
+        GetPrivateProfileStringW(L"HUD", L"LoaderBarY", L"", barY, 32, s_iniPath);
+        float fx = 0.0f, fy = 0.0f;
+        s_loaderBarPosSet = swscanf_s(barX, L"%f", &fx) == 1 && swscanf_s(barY, L"%f", &fy) == 1;
+        if (s_loaderBarPosSet)
+        {
+            s_loaderBarFx = UI::HudBarLayout::ClampFraction(fx);
+            s_loaderBarFy = UI::HudBarLayout::ClampFraction(fy);
+        }
         s_keyboardNavigation = ReadBool(L"UI", L"KeyboardNavigation", true);
         s_restartCrashedPlugins = ReadBool(L"Plugins", L"RestartCrashed", true);
         s_preloadImages = ReadBool(L"Images", L"Preload", false);
@@ -147,6 +165,20 @@ namespace UI::GlobalSettings
         WriteBool(L"HUD", L"ShowWorldName",      s_showWorldName);
         WriteBool(L"HUD", L"ShowPlayerPosition", s_showPlayerPosition);
         WriteBool(L"HUD", L"ShowDebugValues",    s_showDebugValues);
+        WriteBool(L"HUD", L"ShowLoaderBar",      s_showLoaderBar);
+        if (s_loaderBarPosSet)
+        {
+            wchar_t posBuf[32] = {};
+            swprintf_s(posBuf, L"%.5f", s_loaderBarFx);
+            WritePrivateProfileStringW(L"HUD", L"LoaderBarX", posBuf, s_iniPath);
+            swprintf_s(posBuf, L"%.5f", s_loaderBarFy);
+            WritePrivateProfileStringW(L"HUD", L"LoaderBarY", posBuf, s_iniPath);
+        }
+        else
+        {
+            WritePrivateProfileStringW(L"HUD", L"LoaderBarX", nullptr, s_iniPath);
+            WritePrivateProfileStringW(L"HUD", L"LoaderBarY", nullptr, s_iniPath);
+        }
         WriteBool(L"UI", L"KeyboardNavigation", s_keyboardNavigation);
         WriteBool(L"Plugins", L"RestartCrashed", s_restartCrashedPlugins);
         WriteBool(L"Images", L"Preload", s_preloadImages);
@@ -197,6 +229,37 @@ namespace UI::GlobalSettings
     bool GetShowWorldName()      { return s_showWorldName; }
     bool GetShowPlayerPosition() { return s_showPlayerPosition; }
     bool GetShowDebugValues()    { return s_showDebugValues; }
+
+    bool GetShowLoaderBar() { return s_showLoaderBar; }
+
+    void SetShowLoaderBar(bool v)
+    {
+        s_showLoaderBar = v;
+        Save(nullptr);
+    }
+
+    bool GetLoaderBarPos(float* fx, float* fy)
+    {
+        if (!s_loaderBarPosSet)
+            return false;
+        if (fx) *fx = s_loaderBarFx;
+        if (fy) *fy = s_loaderBarFy;
+        return true;
+    }
+
+    void SetLoaderBarPos(float fx, float fy)
+    {
+        s_loaderBarFx     = UI::HudBarLayout::ClampFraction(fx);
+        s_loaderBarFy     = UI::HudBarLayout::ClampFraction(fy);
+        s_loaderBarPosSet = true;
+        Save(nullptr);
+    }
+
+    void ResetLoaderBarPos()
+    {
+        s_loaderBarPosSet = false;
+        Save(nullptr);
+    }
 
     void SetShowFPS(bool v)
     {
