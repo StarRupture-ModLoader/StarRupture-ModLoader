@@ -624,6 +624,9 @@
     <ClInclude Include="UI\global_settings.h">
       <Filter>Source Files\UI</Filter>
     </ClInclude>
+    <ClInclude Include="UI\config_presets.h">
+      <Filter>Source Files\UI</Filter>
+    </ClInclude>
     <ClInclude Include="UI\hud_bar_layout.h">
       <Filter>Source Files\UI</Filter>
     </ClInclude>
