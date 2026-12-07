@@ -1091,8 +1091,11 @@ void ModLoaderLogger::RunAutoUpdate()
 	Splash::SetSubProgress(0.0f);
 #endif
 	RunPerPluginUpdates(pluginsDir);
+}
 
-	// The signed version-map feed, for the next launch.
+void ModLoaderLogger::RunFeedRefresh()
+{
+	// The signed version-map feed and the plugin catalog, for the next launch.
 	FeedFetch::Stage3(FeedFetch::LoaderConfig());
 #ifdef MODLOADER_CLIENT_BUILD
 	FeedFetch::RefreshCatalog(FeedFetch::LoaderConfig());
