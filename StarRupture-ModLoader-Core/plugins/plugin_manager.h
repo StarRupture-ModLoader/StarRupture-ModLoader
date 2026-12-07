@@ -8,6 +8,7 @@
 #include "network_channel/wire_compat.h"
 #ifdef MODLOADER_CLIENT_BUILD
 #include "plugins/plugin_manage.h"
+#include "UI/config_presets.h"
 #include "auto_update/mod_install.h"
 #endif
 
@@ -139,6 +140,15 @@ namespace PluginManager
     // plugin has that name. The network channel asks it which other versions of
     // the plugin its packets are compatible with.
     WireCompat::Decl GetWireDecl(const char* pluginName);
+
+#ifdef MODLOADER_CLIENT_BUILD
+    // What the named plugin's GetPluginConfigDisplay export declared for one
+    // config entry (a label to show in place of the key, preset buttons for an
+    // Integer entry), copied at load. False, with *out untouched, when the
+    // plugin has no such export, is not loaded, or said nothing about that
+    // section and key. The F2 config page asks it for each row.
+    bool GetConfigDisplay(const char* pluginName, const char* section, const char* key, ConfigPresets::Display* out);
+#endif
 
     // Name, version and wire declaration of every initialized plugin, for the
     // wire table the server sends behind its manifest ack.
