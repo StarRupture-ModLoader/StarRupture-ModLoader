@@ -259,6 +259,14 @@ The loader writes `[UnknownBuild] Session` in `modloader.ini` before it hooks an
 it on a clean exit. A session that ends any other way keeps mods off at the next start on that
 build until `Retry=1` is set. `Enabled=0` keeps the old refusal. The server always refuses.
 
+## Native members the object search reads
+
+`FUObjectItem::Unreachable` is the bit of the engine's object table that says the garbage collector
+has found an object unreachable: a one-byte bit field row. The loader's object search
+(`IPluginObjectWalker` and the loader's own searches) skips such an object. `FUObjectItem` is a plain
+C++ type, so the row alone places the bit: reflection is not asked. On a build without the row that one
+check is skipped, `ModLoader.log` says so, and nothing else changes.
+
 ## Native members the image library reads
 
 The image library reads a game texture through eight native members. Each is a field row for the

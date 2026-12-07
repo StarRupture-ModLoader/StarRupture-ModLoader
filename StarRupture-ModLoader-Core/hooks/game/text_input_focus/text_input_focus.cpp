@@ -5,7 +5,6 @@
 #ifdef MODLOADER_CLIENT_BUILD
 
 #include "hooks/game/gobject_walk/gobject_walk.h"
-#include "hooks/game/gobject_walk/object_liveness.h"
 #include "logging/logger.h"
 #include "UMG_classes.hpp"
 
@@ -50,7 +49,7 @@ namespace Hooks::TextInputFocus
 				SDK::UObject* obj = SDK::UObject::GObjects->GetByIndex(i);
 				if (!obj || !obj->Class)
 					continue;
-				if (Hooks::GObjectWalk::IsDead(obj->Flags))
+				if (Hooks::GObjectWalk::IsDeadObject(obj))
 					continue;
 				if (obj->Flags & SDK::EObjectFlags::ClassDefaultObject)
 					continue;

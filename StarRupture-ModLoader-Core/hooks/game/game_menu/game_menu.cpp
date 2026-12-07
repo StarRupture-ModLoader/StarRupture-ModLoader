@@ -2,7 +2,7 @@
 
 #ifdef MODLOADER_CLIENT_BUILD
 #include "game_menu.h"
-#include "../gobject_walk/object_liveness.h"
+#include "../gobject_walk/gobject_walk.h"
 #include "game_menu_registry.h"
 #include "core/ui_state.h"
 #include "logging/logger.h"
@@ -794,7 +794,7 @@ namespace Hooks::GameMenu
 			const SDK::UObject* live = SDK::UObject::GObjects->GetByIndex(g_pauseMenuIndex);
 			const bool alive = live == g_pauseMenu
 				&& live->Class == g_pauseMenuClass
-				&& !Hooks::GObjectWalk::IsDead(live->Flags);
+				&& !Hooks::GObjectWalk::IsDeadObject(live);
 
 			if (alive)
 				open = g_pauseMenu->bIsActive;
