@@ -148,6 +148,10 @@ namespace PluginManager
     // plugin has no such export, is not loaded, or said nothing about that
     // section and key. The F2 config page asks it for each row.
     bool GetConfigDisplay(const char* pluginName, const char* section, const char* key, ConfigPresets::Display* out);
+
+    // The Boolean entry the plugin's GetPluginConfigDisplay named as the switch
+    // for its developer-only rows. False when it named none.
+    bool GetConfigDisplayGate(const char* pluginName, ConfigPresets::Gate* out);
 #endif
 
     // Name, version and wire declaration of every initialized plugin, for the

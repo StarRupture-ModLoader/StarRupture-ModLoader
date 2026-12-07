@@ -137,6 +137,28 @@ namespace UI::ModLoaderWindow
         return nullptr;
     }
 
+    // Developer-only rows (GetPluginConfigDisplay): the index in s_configEntries
+    // of the Boolean entry the plugin named as their switch, or -1 when it named
+    // none or none matches (the flag is then ignored and every row is drawn).
+    // Found when the entries are copied; its value is read from the entry the
+    // page already holds, each frame, so there is no lock, no file and no game
+    // object involved.
+    static int  s_gateIndex = -1;
+    static bool s_gateOn    = false;
+
+    static void UpdateGateOn()
+    {
+        s_gateOn = s_gateIndex >= 0 && s_gateIndex < static_cast<int>(s_configEntries.size()) &&
+                   ConfigPresets::GateOn(s_configEntries[s_gateIndex].value);
+    }
+
+    // True for a row the developer-only flag holds back right now.
+    static bool RowSuppressed(const ConfigKV& kv)
+    {
+        const ConfigPresets::Display* d = FindConfigDisplay(kv.section, kv.key);
+        return !ConfigPresets::RowVisible(d && d->developerOnly, s_gateIndex >= 0, s_gateOn);
+    }
+
     // Copy the plugin's entries out of ConfigEdit into s_configEntries.
     static void RefreshConfigEntries(const char* pluginName)
     {
@@ -185,6 +207,22 @@ namespace UI::ModLoaderWindow
                 d.presets.clear();
             s_configDisplays.push_back(std::move(d));
         }
+
+        s_gateIndex = -1;
+        ConfigPresets::Gate gate;
+        if (schema && PluginManager::GetConfigDisplayGate(pluginName, &gate))
+        {
+            for (size_t gi = 0; gi < s_configEntries.size(); ++gi)
+            {
+                const ConfigKV& gkv = s_configEntries[gi];
+                if (gate.section != gkv.section || gate.key != gkv.key) continue;
+                const ConfigEntry* ge = ConfigEdit::FindSchemaEntry(schema, gkv.section, gkv.key);
+                if (ge && ge->type == ConfigValueType::Boolean)
+                    s_gateIndex = static_cast<int>(gi);
+                break;
+            }
+        }
+        UpdateGateOn();
     }
 
     // Width of one preset button, as ImGui sizes a Button: its text plus
@@ -974,9 +1012,10 @@ namespace UI::ModLoaderWindow
                 // for any other value. A button commits at once; the box commits
                 // when editing ends, pulled into the entry's range.
                 const int selected = ConfigPresets::SelectedIndex(display->presets, ival);
-                // Right edge of this column, read where the cursor is at the start
-                // of a line, so each next item can ask whether it still fits.
-                const float lineRight = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+                // Right edge of the control slot (the column minus the reset
+                // button's own slot), read where the cursor is at the start of a
+                // line, so each next item can ask whether it still fits.
+                const float lineRight = ImGui::GetCursorScreenPos().x + controlW;
 
                 for (size_t i = 0; i < display->presets.size(); ++i)
                 {
@@ -1011,7 +1050,7 @@ namespace UI::ModLoaderWindow
                 else
                     presetsWrapped = true;
                 ImGui::SetNextItemWidth(boxW);
-                ImGui::InputInt(id, &ival, 0, 0, ImGuiInputTextFlags_AutoSelectAll);
+                ImGui::InputInt(id, &ival, 0, 0);
                 if (ImGui::IsItemDeactivatedAfterEdit())
                 {
                     ival = ConfigPresets::Clamp(ival, static_cast<int>(e->rangeMin), static_cast<int>(e->rangeMax));
@@ -1343,7 +1382,7 @@ namespace UI::ModLoaderWindow
         {
             const ConfigKV&    kv = s_configEntries[j];
             const ConfigEntry* e  = ConfigEdit::FindSchemaEntry(schema, kv.section, kv.key);
-            if (!e || e->type != ConfigValueType::Hidden) continue;
+            if (!e || e->type != ConfigValueType::Hidden || RowSuppressed(kv)) continue;
 
             any = true;
             if (!ConfigEdit::SameValue(kv.value, e->defaultValue))
@@ -1374,7 +1413,7 @@ namespace UI::ModLoaderWindow
             {
                 ConfigKV&          kv = s_configEntries[j];
                 const ConfigEntry* e  = ConfigEdit::FindSchemaEntry(schema, kv.section, kv.key);
-                if (!e || e->type != ConfigValueType::Hidden) continue;
+                if (!e || e->type != ConfigValueType::Hidden || RowSuppressed(kv)) continue;
                 if (ConfigEdit::SameValue(kv.value, e->defaultValue)) continue;
 
                 strncpy_s(kv.value, e->defaultValue ? e->defaultValue : "", _TRUNCATE);
@@ -1390,7 +1429,7 @@ namespace UI::ModLoaderWindow
             for (size_t j = sectionStart; j < sectionEnd; ++j)
             {
                 const ConfigEntry* e = ConfigEdit::FindSchemaEntry(schema, s_configEntries[j].section, s_configEntries[j].key);
-                if (!e || e->type != ConfigValueType::Hidden) continue;
+                if (!e || e->type != ConfigValueType::Hidden || RowSuppressed(s_configEntries[j])) continue;
                 if (!keys.empty()) keys += ", ";
                 keys += s_configEntries[j].key;
             }
@@ -1804,8 +1843,10 @@ namespace UI::ModLoaderWindow
                 // what Control would like, and shrinks the way a slider does:
                 // the buttons wrap onto a second line instead.
                 float presetRowW      = 0.0f;
+                UpdateGateOn();
                 for (const ConfigKV& kv : s_configEntries)
                 {
+                    if (RowSuppressed(kv)) continue; // not drawn: takes no room
                     const ConfigEntry* se = ConfigEdit::FindSchemaEntry(schema, kv.section, kv.key);
                     const ConfigPresets::Display* disp = FindConfigDisplay(kv.section, kv.key);
 
@@ -1925,6 +1966,16 @@ namespace UI::ModLoaderWindow
                         ++i;
                     const size_t sectionEnd = i;
 
+                    // Rows the developer-only flag holds back are not drawn. A
+                    // section they leave with no row gets no header and no
+                    // Saved state row either.
+                    size_t heldBack = 0;
+                    for (size_t j = sectionStart; j < sectionEnd; ++j)
+                        if (RowSuppressed(s_configEntries[j])) ++heldBack;
+                    if (!ConfigPresets::SectionVisible(static_cast<int>(sectionEnd - sectionStart - heldBack),
+                                                       static_cast<int>(heldBack)))
+                        continue;
+
                     // Indented first, same as before -- purely for the
                     // visual indent now, since neither Label nor Control is
                     // computed per section anymore (both page-wide above).
@@ -1946,6 +1997,8 @@ namespace UI::ModLoaderWindow
 
                         for (size_t j = sectionStart; j < sectionEnd; ++j)
                         {
+                            if (RowSuppressed(s_configEntries[j]))
+                                continue;
                             const ConfigEntry* entry = ConfigEdit::FindSchemaEntry(schema, s_configEntries[j].section, s_configEntries[j].key);
                             if (entry && entry->type == ConfigValueType::Hidden)
                                 continue; // drawn together by RenderSavedStateRow below

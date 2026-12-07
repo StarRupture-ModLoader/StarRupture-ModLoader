@@ -48,6 +48,18 @@ int main()
     Check(static_cast<int>(Sanitize(many, 10, 0, 0).size()) == kMaxPresets, "no more than the maximum stay");
     Check(Sanitize(nullptr, 3, 0, 0).empty() && Sanitize(raw, 0, 0, 0).empty(), "no list, or a count of 0, gives none");
 
+    std::printf("developer-only rows\n");
+    Check(GateOn("1") && GateOn("true") && GateOn("True") && GateOn("YES"), "a gate value of 1, true or yes is on");
+    Check(!GateOn("0") && !GateOn("false") && !GateOn("") && !GateOn(nullptr), "any other gate value is off");
+    Check(RowVisible(false, true, false) && RowVisible(false, false, false), "a row without the flag is always drawn");
+    Check(!RowVisible(true, true, false), "a flagged row is held back while the gate is off");
+    Check(RowVisible(true, true, true), "a flagged row is drawn while the gate is on");
+    Check(RowVisible(true, false, false) && RowVisible(true, false, true), "with no usable gate the flag is ignored and every row is drawn");
+    Check(!SectionVisible(0, 3), "a section the flag emptied is not drawn");
+    Check(SectionVisible(1, 3), "a section with a drawn row is drawn");
+    Check(SectionVisible(0, 0), "a section the flag never touched is drawn, even without rows");
+    Check(SectionVisible(4, 0), "a section with no flagged rows is drawn");
+
     std::printf("%s (%d failure%s)\n", g_failures == 0 ? "PASS" : "FAIL", g_failures, g_failures == 1 ? "" : "s");
     return g_failures == 0 ? 0 : 1;
 }

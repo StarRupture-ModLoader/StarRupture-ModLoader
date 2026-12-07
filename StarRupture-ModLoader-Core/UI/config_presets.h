@@ -22,6 +22,15 @@ namespace ConfigPresets
         std::string      key;
         std::string      label;     // shown in place of the key; empty keeps the key
         std::vector<int> presets;   // already cleaned by Sanitize
+        bool             developerOnly = false; // drawn only while the plugin's gate is on
+    };
+
+    // The Boolean entry a plugin names as the switch for its developer-only
+    // rows. Both empty when the plugin named none.
+    struct Gate
+    {
+        std::string section;
+        std::string key;
     };
 
     // v pulled into lo..hi. A range with hi <= lo is "no range" (the entry's
@@ -55,5 +64,34 @@ namespace ConfigPresets
             out.push_back(v);
         }
         return out;
+    }
+
+    // ---- developer-only rows ----
+
+    // Whether a stored Boolean value reads as on. The same spellings the
+    // config page's toggle accepts.
+    inline bool GateOn(const char* value)
+    {
+        if (!value) return false;
+        std::string v(value);
+        for (char& c : v)
+            if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+        return v == "1" || v == "true" || v == "yes";
+    }
+
+    // Whether a row is drawn. A developer-only flag only counts while the gate
+    // resolves to a Boolean entry of the plugin; with no usable gate every row
+    // is drawn, so a broken gate can never hide rows for good.
+    inline bool RowVisible(bool developerOnly, bool gateResolved, bool gateOn)
+    {
+        return !developerOnly || !gateResolved || gateOn;
+    }
+
+    // Whether a section is drawn, given how many of its rows are drawn and how
+    // many the developer-only flag held back. A section the flag never touched
+    // is drawn as always; one it emptied has no header and no Saved state row.
+    inline bool SectionVisible(int rowsDrawn, int rowsSuppressed)
+    {
+        return rowsSuppressed == 0 || rowsDrawn > 0;
     }
 }

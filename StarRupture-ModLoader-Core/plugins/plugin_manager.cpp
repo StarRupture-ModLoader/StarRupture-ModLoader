@@ -367,6 +367,7 @@ namespace PluginManager
 		WireCompat::Decl wire;           // what GetPluginWireInfo returned, copied at load; undeclared without the export
 #ifdef MODLOADER_CLIENT_BUILD
 		std::vector<ConfigPresets::Display> configDisplay;   // what GetPluginConfigDisplay returned, copied at load; empty without the export
+		ConfigPresets::Gate                 configGate;      // the Boolean entry it named as the switch for developer-only rows; empty for none
 #endif
 		std::wstring fileName;
 		bool isInitialized;
@@ -844,6 +845,7 @@ namespace PluginManager
 #ifdef MODLOADER_CLIENT_BUILD
 		static_assert(PLUGIN_CONFIG_PRESETS_MAX == ConfigPresets::kMaxPresets, "keep the preset limit in step with plugin_interface.h");
 		rec.configDisplay.clear();
+		rec.configGate = ConfigPresets::Gate();
 		if (configDisplay)
 		{
 			const PluginConfigDisplayList* list = CallGetConfigDisplaySEH(configDisplay);
@@ -859,9 +861,15 @@ namespace PluginManager
 					copy.section = d.section;
 					copy.key     = d.key;
 					copy.label   = d.label ? d.label : "";
+					copy.developerOnly = d.developerOnly != 0;
 					const int n  = d.presetCount < 0 ? 0 : (d.presetCount > PLUGIN_CONFIG_PRESETS_MAX ? PLUGIN_CONFIG_PRESETS_MAX : d.presetCount);
 					copy.presets = ConfigPresets::Sanitize(d.presets, n, 0, 0);
 					rec.configDisplay.push_back(std::move(copy));
+				}
+				if (list->gateSection && list->gateKey)
+				{
+					rec.configGate.section = list->gateSection;
+					rec.configGate.key     = list->gateKey;
 				}
 			}
 			else if (g_lastPluginCrash.code)
@@ -1688,6 +1696,22 @@ namespace PluginManager
 					break;
 				}
 			}
+		}
+		LeaveCriticalSection(&g_pluginLock);
+		return found;
+	}
+
+	bool GetConfigDisplayGate(const char* pluginName, ConfigPresets::Gate* out)
+	{
+		if (!pluginName || !out) return false;
+
+		bool found = false;
+		EnterCriticalSection(&g_pluginLock);
+		const int index = IndexByName(pluginName);
+		if (index >= 0 && !g_loadedPlugins[index]->configGate.key.empty())
+		{
+			*out  = g_loadedPlugins[index]->configGate;
+			found = true;
 		}
 		LeaveCriticalSection(&g_pluginLock);
 		return found;
