@@ -14,3 +14,7 @@
 - For plugin authors: The hooks console command now shows the hook list (it showed hook failures before). hookfailures and hooklist still work.
 - A whole-number setting can now show a button for each common value and a number box instead of a slider, for example a frame-rate target. A plugin opts in with the optional export GetPluginConfigDisplay (no interface bump); it can also give a setting a readable name. Without a loader that has it, the plugin keeps its slider. The number box saves on Enter or when you click away; a preset button applies at once.
 - A plugin can flag config rows developerOnly and name a Boolean setting as the switch for them: players see only the rows left, and the flagged ones show while the switch is on. A section with nothing left to show has no header. If the switch is missing or not a Boolean, every row is shown. Older loaders show every row.
+- Less overhead while you play: when the mod loader has nothing to draw on screen, it no longer sends the graphics card any overlay work.
+- The Plugins tab has a new ms/frame column that shows how much frame time each running plugin takes.
+- Fixed a cause of crashes when a mod searched for objects in the game just after one was destroyed: searches now skip objects marked as destroyed. Some objects still waiting for cleanup can get through.
+- Changing the overlay font is safer: the old font is only replaced once the graphics card has finished with it. The menu may blink for a moment.

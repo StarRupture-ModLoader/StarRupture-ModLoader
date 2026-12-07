@@ -16,10 +16,8 @@
 // into UObject construction/AddObject, so nothing fires live as objects
 // spawn; callers must trigger a walk themselves and cache the result.
 //
-// Known limitation: garbage/pending-kill filtering is best-effort. This SDK
-// dump only exposes EObjectFlags on UObject (BeginDestroyed/FinishDestroyed
-// are checked); EInternalObjectFlags is not separately available, so some
-// objects mid-destruction may still pass the filter.
+// Objects marked as garbage or being destroyed are skipped (object_liveness.h,
+// which also says what that filter cannot see).
 //
 // UFunction invocation has no parameter marshaling: this SDK dump does not
 // expose a UFunction params-size field, so callers are responsible for
@@ -42,8 +40,7 @@ namespace Hooks::GObjectWalk
 		int32_t       objectIndex; // index into GObjects
 	};
 
-	// Filters layered on top of the BeginDestroyed/FinishDestroyed skip in
-	// ShouldSkip, so callers never need to know raw EObjectFlags bit values.
+	// Filters layered on top of the dead-object skip in ShouldSkip, so callers never need to know raw EObjectFlags bit values.
 	enum class LookupMode
 	{
 		Both,         // CDOs, archetypes, and live instances
@@ -64,7 +61,7 @@ namespace Hooks::GObjectWalk
 	int32_t AllocateOrReadSerialNumber(SDK::FUObjectItem* item);
 
 	// Fills outArray (capacity entries max) with every GObjects entry matching
-	// mode, skipping null Object/Class and BeginDestroyed/FinishDestroyed.
+	// mode, skipping null Object/Class and dead objects (IsDead).
 	// Returns the TOTAL match count, which may exceed capacity -- compare
 	// against capacity to detect truncation. EXPENSIVE -- on-demand only.
 	int WalkAllInto(LookupMode mode, ObjectInfo* outArray, int capacity);

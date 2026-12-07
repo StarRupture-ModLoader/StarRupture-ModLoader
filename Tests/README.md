@@ -878,3 +878,17 @@ build\tests\command_line_log_tests.exe
 ```
 
 It prints the number of checks and how many failed, and exits 0 when none did.
+
+## ObjectLivenessTests
+
+A console program that includes the loader's own `hooks/game/gobject_walk/object_liveness.h`, the
+filter that keeps destroyed objects from being handed out of GObjects. It checks that each of the
+three flags it names counts as dead and that ordinary flags do not. It needs only the SDK's
+`Basic.hpp`, not the game.
+
+```
+msbuild Tests\ObjectLivenessTests\ObjectLivenessTests.vcxproj /p:Configuration="Client Release" /p:Platform=x64
+build\tests\object_liveness_tests.exe
+```
+
+It prints one line per check and how many failed, and exits 0 when none did.

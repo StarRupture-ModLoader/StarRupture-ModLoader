@@ -168,6 +168,9 @@ is available.
   - **Duplicate** is a plugin whose name is already in the list.
   - The `rescan` console command prints the same lines.
 - Click a loaded plugin's row to open its page on the Config tab. The buttons on the row work as before. <sup>[✦](#msantoro12)</sup>
+- **ms/frame** shows how much time each running plugin takes per frame, in milliseconds, as game /
+  render. Orange is over 0.5 and red is over 2; hover for the longest single call in the last second.
+  It counts the plugin's tick and draw work, not its own hooks into the game. <sup>[✦](#msantoro12)</sup>
 - **Cannot Load** is a server plugin on a client, or the reverse.
 - **Needs Update** names the side that is behind: the plugin or the mod loader.
 - **WHY?** on a Hooks Failed row reopens the [report](#pop-up-windows).

@@ -5,6 +5,7 @@
 #ifdef MODLOADER_CLIENT_BUILD
 
 #include "hooks/game/gobject_walk/gobject_walk.h"
+#include "hooks/game/gobject_walk/object_liveness.h"
 #include "logging/logger.h"
 #include "UMG_classes.hpp"
 
@@ -34,9 +35,8 @@ namespace Hooks::TextInputFocus
 	// which is far too slow to run per keypress.  Comparing UClass pointers
 	// keeps the pass sub-millisecond.
 	//
-	// Same residual risk as the GObjectWalk plugin API: an object mid-GC can
-	// slip past the flag filter (EInternalObjectFlags is not in this SDK
-	// dump), so the walk and the ProcessEvent focus query are wrapped in SEH.
+	// Dead objects are skipped as in the GObjectWalk plugin API. The walk and the
+	// ProcessEvent focus query stay wrapped in SEH for what that cannot see.
 	// POD locals only in this function -- SEH forbids unwindable objects.
 	// -----------------------------------------------------------------------
 	static bool ScanForFocusedTextWidget(SDK::UClass* c0, SDK::UClass* c1,
@@ -50,9 +50,7 @@ namespace Hooks::TextInputFocus
 				SDK::UObject* obj = SDK::UObject::GObjects->GetByIndex(i);
 				if (!obj || !obj->Class)
 					continue;
-				if (obj->Flags & SDK::EObjectFlags::BeginDestroyed)
-					continue;
-				if (obj->Flags & SDK::EObjectFlags::FinishDestroyed)
+				if (Hooks::GObjectWalk::IsDead(obj->Flags))
 					continue;
 				if (obj->Flags & SDK::EObjectFlags::ClassDefaultObject)
 					continue;

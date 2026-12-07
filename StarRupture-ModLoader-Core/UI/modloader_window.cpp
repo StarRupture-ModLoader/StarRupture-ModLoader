@@ -542,6 +542,28 @@ namespace UI::ModLoaderWindow
         }
     }
 
+    // A plugin's frame time: amber above 0.5 ms a frame on either thread, red above 2 ms.
+    static void DrawPluginTime(const PluginTiming::PluginReading& timing)
+    {
+        const PluginTiming::Reading& game   = timing.thread[PluginTiming::kGame];
+        const PluginTiming::Reading& render = timing.thread[PluginTiming::kRender];
+        const float worst = (std::max)(game.msPerFrame, render.msPerFrame);
+
+        char text[64];
+        snprintf(text, sizeof(text), "%.2f / %.2f", game.msPerFrame, render.msPerFrame);
+        if (worst > 2.0f)
+            ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "%s", text);
+        else if (worst > 0.5f)
+            ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.1f, 1.0f), "%s", text);
+        else
+            ImGui::TextUnformatted(text);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Milliseconds per frame, game / render, in this plugin's\n"
+                              "tick and draw callbacks, not in its own engine hooks.\n"
+                              "Longest call in the last second: game %.2f ms, render %.2f ms.",
+                              game.maxMs, render.maxMs);
+    }
+
     static void RenderPluginsTab()
     {
         // The return is the TOTAL record count, not how many were copied --
@@ -574,17 +596,17 @@ namespace UI::ModLoaderWindow
         const int configTotal = PluginManager::GetLoadedPluginInfos(configInfos, 64);
         const int configCount = configTotal < 64 ? configTotal : 64;
 
-        if (ImGui::BeginTable("##plugins", 5, tableFlags))
+        if (ImGui::BeginTable("##plugins_ms", 6, tableFlags))
         {
-            // All columns are stretch-weighted (not fixed) so dragging a
-            // header divider adjusts the *ratio* between columns, and the
-            // ratios hold when the window is resized. ImGui persists the
-            // user's weights per-table in modloader_imgui.ini automatically.
-            ImGui::TableSetupColumn("Name",    ImGuiTableColumnFlags_WidthStretch, 2.2f);
-            ImGui::TableSetupColumn("Version", ImGuiTableColumnFlags_WidthStretch, 0.8f);
-            ImGui::TableSetupColumn("Author",  ImGuiTableColumnFlags_WidthStretch, 1.6f);
-            ImGui::TableSetupColumn("Status",  ImGuiTableColumnFlags_WidthStretch, 1.0f);
-            ImGui::TableSetupColumn("Actions", ImGuiTableColumnFlags_WidthStretch, 2.4f);
+            // Name and Author are stretch-weighted and give way on a narrow
+            // window; the rest fit their content. ImGui persists the user's
+            // widths per-table in modloader_imgui.ini automatically.
+            ImGui::TableSetupColumn("Name",    ImGuiTableColumnFlags_WidthStretch, 2.0f);
+            ImGui::TableSetupColumn("Version", ImGuiTableColumnFlags_WidthFixed);
+            ImGui::TableSetupColumn("Author",  ImGuiTableColumnFlags_WidthStretch, 1.3f);
+            ImGui::TableSetupColumn("Status",  ImGuiTableColumnFlags_WidthFixed);
+            ImGui::TableSetupColumn("ms/frame", ImGuiTableColumnFlags_WidthFixed);
+            ImGui::TableSetupColumn("Actions", ImGuiTableColumnFlags_WidthFixed);
             ImGui::TableHeadersRow();
 
             for (int i = 0; i < count; ++i)
@@ -680,7 +702,14 @@ namespace UI::ModLoaderWindow
                     ImGui::TextDisabled(s.isRemoved ? "Uninstalled" : s.isDisabled ? "Disabled" : "Unloaded");
 
                 ImGui::TableSetColumnIndex(4);
+                if (s.isLoaded)
+                    DrawPluginTime(s.timing);
+
+                ImGui::TableSetColumnIndex(5);
                 ImGui::PushID(i);
+                // Wrapped, so a long reason does not widen the column past the
+                // buttons.
+                ImGui::PushTextWrapPos(0.0f);
 
                 if (!s.isLoaded && !s.awaitingFree && (s.isDisabled || s.isRemoved))
                 {
@@ -768,6 +797,7 @@ namespace UI::ModLoaderWindow
                     ImGui::PopStyleVar();
                 }
 
+                ImGui::PopTextWrapPos();
                 ImGui::PopID();
             }
             ImGui::EndTable();
