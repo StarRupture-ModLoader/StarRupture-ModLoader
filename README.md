@@ -245,7 +245,7 @@ splash have none. How a plugin declares these is in the SDK's `PluginDevelopment
 - **-** and **+** beside a slider step it by 1 (decimal: 1% of range). **Ctrl** steps 10%. They
   repeat while held. <sup>[✦](#msantoro12)</sup>
 - A number field applies as you type; a text field on **Enter** or when you click away. The number box
-  beside a row of preset buttons saves when you click away from it; a preset button applies at once.
+  beside a row of preset buttons saves on Enter or when you click away; a preset button applies at once.
 - **Rebind** waits for the next key; hold Ctrl, Shift or Alt for a combo, **Esc** cancels. No
   keybind fires meanwhile.
 - Press and release a modifier alone to bind just that modifier. <sup>[✦](#msantoro12)</sup>
