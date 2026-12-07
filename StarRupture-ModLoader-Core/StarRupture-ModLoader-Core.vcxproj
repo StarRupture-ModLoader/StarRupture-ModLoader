@@ -497,6 +497,7 @@
     <ClInclude Include="UI\imgui_backend.h" />
     <ClInclude Include="UI\console_window.h" />
     <ClInclude Include="UI\global_settings.h" />
+    <ClInclude Include="UI\hud_bar_layout.h" />
     <ClInclude Include="UI\theme.h" />
     <ClInclude Include="UI\named_entry_utils.h" />
     <ClInclude Include="UI\logging_tab.h" />

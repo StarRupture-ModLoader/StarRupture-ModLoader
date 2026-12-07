@@ -6,6 +6,7 @@
 #include "imgui/imgui.h"
 #include "plugins/plugin_manager.h"
 #include "global_settings.h"
+#include "hud_bar_layout.h"
 #include "plugin_panel_registry.h"
 #include "console_window.h"
 #include "modloader_window.h"
@@ -38,17 +39,52 @@ namespace UI::Overlay
         s_visible = visible;
     }
 
+    // Dragging the bar. Only possible while the F2 window is open (the cursor
+    // is free); otherwise the bar is drawn with NoInputs and never sees the
+    // mouse. The block is positioned by its bottom-left corner.
+    static bool   s_dragging = false;
+    static ImVec2 s_dragPos  = {};    // bottom-left corner while dragging, px
+    static ImVec2 s_barSize  = {};    // measured on the previous frame
+
+    static HudBarLayout::Point DisplayPoint()
+    {
+        const ImVec2 d = ImGui::GetIO().DisplaySize;
+        return { d.x, d.y };
+    }
+
+    // Save the dropped position as a fraction of the display.
+    static void EndDrag()
+    {
+        s_dragging = false;
+        const HudBarLayout::Point f =
+            HudBarLayout::ToFraction({ s_dragPos.x, s_dragPos.y }, DisplayPoint());
+        UI::GlobalSettings::SetLoaderBarPos(f.x, f.y);
+    }
+
     void Render()
     {
-        if (!s_visible)
+        if (!s_visible || !UI::GlobalSettings::GetShowLoaderBar())
+        {
+            s_dragging = false;
             return;
+        }
 
-        ImGuiIO& io = ImGui::GetIO();
+        const bool canDrag = UI::ModLoaderWindow::IsOpen();
+        if (s_dragging && (!canDrag || !ImGui::IsMouseDown(ImGuiMouseButton_Left)))
+            EndDrag();
 
-        // Bottom-left corner, 10 px from edges
-        const float PAD = 10.0f;
-        ImGui::SetNextWindowPos(ImVec2(PAD, io.DisplaySize.y - PAD),
-                                ImGuiCond_Always, ImVec2(0.0f, 1.0f));
+        const HudBarLayout::Point display = DisplayPoint();
+        HudBarLayout::Point pos;
+        float fx = 0.0f, fy = 0.0f;
+        if (s_dragging)
+            pos = { s_dragPos.x, s_dragPos.y };
+        else if (UI::GlobalSettings::GetLoaderBarPos(&fx, &fy))
+            pos = HudBarLayout::FromFraction(fx, fy, display);
+        else
+            pos = HudBarLayout::DefaultPos(display);
+        pos = HudBarLayout::Clamp(pos, { s_barSize.x, s_barSize.y }, display);
+
+        ImGui::SetNextWindowPos(ImVec2(pos.x, pos.y), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
         ImGui::SetNextWindowBgAlpha(0.55f);
         ImGui::SetNextWindowSize(ImVec2(0, 0));
 
@@ -57,9 +93,11 @@ namespace UI::Overlay
             ImGuiWindowFlags_AlwaysAutoResize |
             ImGuiWindowFlags_NoSavedSettings |
             ImGuiWindowFlags_NoFocusOnAppearing |
+            ImGuiWindowFlags_NoBringToFrontOnFocus |
             ImGuiWindowFlags_NoNav |
-            ImGuiWindowFlags_NoMove |
-            ImGuiWindowFlags_NoInputs;
+            ImGuiWindowFlags_NoMove;
+        if (!canDrag)
+            flags |= ImGuiWindowFlags_NoInputs;
 
         if (ImGui::Begin("##modloader_overlay", nullptr, flags))
         {
@@ -76,6 +114,24 @@ namespace UI::Overlay
                 ImGui::Text("|");
                 ImGui::SameLine();
                 ImGui::TextColored(ImVec4(1.0f, 0.2f, 0.2f, 1.0f), "Mod Loader update available -- please update!");
+            }
+
+            s_barSize = ImGui::GetWindowSize();
+            if (canDrag)
+            {
+                if (!s_dragging && ImGui::IsWindowHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+                {
+                    s_dragging = true;
+                    s_dragPos  = ImVec2(pos.x, pos.y);
+                }
+                if (s_dragging)
+                {
+                    const ImVec2 delta = ImGui::GetIO().MouseDelta;
+                    const HudBarLayout::Point p = HudBarLayout::Clamp(
+                        { s_dragPos.x + delta.x, s_dragPos.y + delta.y },
+                        { s_barSize.x, s_barSize.y }, display);
+                    s_dragPos = ImVec2(p.x, p.y);
+                }
             }
         }
         ImGui::End();
