@@ -44,6 +44,7 @@ namespace UI::Overlay
     // mouse. The block is positioned by its bottom-left corner.
     static bool   s_dragging = false;
     static ImVec2 s_dragPos  = {};    // bottom-left corner while dragging, px
+    static ImVec2 s_dragStart = {};   // where the drag began, px
     static ImVec2 s_barSize  = {};    // measured on the previous frame
 
     static HudBarLayout::Point DisplayPoint()
@@ -56,6 +57,8 @@ namespace UI::Overlay
     static void EndDrag()
     {
         s_dragging = false;
+        if (s_dragPos.x == s_dragStart.x && s_dragPos.y == s_dragStart.y)
+            return;   // a plain click is not a move
         const HudBarLayout::Point f =
             HudBarLayout::ToFraction({ s_dragPos.x, s_dragPos.y }, DisplayPoint());
         UI::GlobalSettings::SetLoaderBarPos(f.x, f.y);
@@ -123,6 +126,7 @@ namespace UI::Overlay
                 {
                     s_dragging = true;
                     s_dragPos  = ImVec2(pos.x, pos.y);
+                    s_dragStart = s_dragPos;
                 }
                 if (s_dragging)
                 {
