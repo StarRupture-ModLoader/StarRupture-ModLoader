@@ -101,4 +101,9 @@ namespace ModLoaderLogger
 	// and download any outdated or missing plugin DLLs into the Plugins dir.
 	// Silent on any network / parse error.  Must be called before LoadAllPlugins().
 	void RunAutoUpdate();
+
+	// Refresh the signed version object map and the plugin catalog for the next
+	// launch. Nothing this launch reads depends on them, so it runs after the
+	// plugins are loaded, on its own thread. Silent on any network / parse error.
+	void RunFeedRefresh();
 }

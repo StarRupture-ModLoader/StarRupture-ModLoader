@@ -11,3 +11,4 @@ Number settings: a mod can show common values as buttons plus a number box inste
 Developer rows: a mod can hide some settings from players behind its own switch (plugin authors: developerOnly in GetPluginConfigDisplay)
 
 Loader bar: hide it in Settings or drag it while the loader window is open
+Faster start: game-data and plugin-list checks run in the background after your mods load
