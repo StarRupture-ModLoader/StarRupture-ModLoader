@@ -8,3 +8,5 @@ Plugin authors: plugins can now check each other, the server's address and the p
 Loader bar: hide it in Settings or drag it while the loader window is open
 
 Number settings: a mod can show common values as buttons plus a number box instead of a slider (plugin authors: GetPluginConfigDisplay)
+
+Developer rows: a mod can hide some settings from players behind its own switch (plugin authors: developerOnly in GetPluginConfigDisplay)
