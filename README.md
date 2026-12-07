@@ -250,6 +250,9 @@ splash have none. How a plugin declares these is in the SDK's `PluginDevelopment
 - Press and release a modifier alone to bind just that modifier. <sup>[✦](#msantoro12)</sup>
 - **Block** stops the game also reacting to the combo.
 - A setting with a fixed set of choices is a dropdown. <sup>[✦](#msantoro12)</sup>
+- A whole-number setting that a plugin gives common values for (a frame-rate target, say) shows a button
+  for each value and a number box in place of the slider. The box keeps a typed number inside the range.
+  A plugin can also give any setting a readable name. A plugin without this looks as before. <sup>[✦](#msantoro12)</sup>
 - A setting that belongs to a turned-off feature is greyed out. Hover it for the reason; its value
   is kept, and it works again when the feature does. <sup>[✦](#msantoro12)</sup>
 - **Saved state** stands for values a plugin keeps by itself, such as where its windows were
@@ -840,6 +843,35 @@ declared need and every accessor returns `nullptr`. `PluginHostHas(n)` says whet
 `PLUGIN_OPTIONAL_INTERFACE` is at least its level. A plugin without the export loads as before. A fault
 inside the export is handled like a fault in `PluginInit`.
 <sup>[✦](#msantoro12)</sup>
+
+### Preset buttons for a number setting
+
+By default an `Integer` setting with a range is a slider. To show a button for each common value and a number
+box instead, export `GetPluginConfigDisplay` (no interface version bump; a loader without this feature never
+looks for it, and shows the normal slider). The same table can give any setting a readable name.
+
+```cpp
+// The setting, in the plugin's config schema (Integer, range 20 to 240, default 60):
+{ "Display", "TargetFps", ConfigValueType::Integer, "60", "Frame rate the plugin aims to stay above", 20.0f, 240.0f },
+
+// How the config page draws it:
+static const PluginConfigDisplay kDisplay[] = {
+    { "Display", "TargetFps", "Minimum framerate target", 6, { 30, 45, 60, 90, 120, 144 } },
+};
+static const PluginConfigDisplayList kDisplayList = { kDisplay, 1 };
+extern "C" __declspec(dllexport) const PluginConfigDisplayList* GetPluginConfigDisplay() { return &kDisplayList; }
+```
+
+Each row names the section and key of a schema entry, a label to show instead of the key (`nullptr` or `""` keeps
+the key), and up to `PLUGIN_CONFIG_PRESETS_MAX` (8) values for the buttons. The button that equals the current
+value is highlighted; any other value shows in the number box with no button highlighted. Values outside the
+range, and repeats, are left out. A click on a button or leaving the box saves the value the way the slider
+did, so the plugin's change notification and the reset arrow work as before.
+
+- Presets apply to an `Integer` entry with `rangeMax > rangeMin`. Other entries only use the label.
+- Return a pointer to a static list; the loader copies it when the plugin loads.
+- Needs a loader release that has `GetPluginConfigDisplay`. Older loaders ignore it, so the plugin still loads
+  there and shows its slider.
 
 ### Letting older plugin versions talk to yours
 
