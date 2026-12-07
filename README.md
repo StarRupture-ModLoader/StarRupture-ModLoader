@@ -241,12 +241,18 @@ splash have none. How a plugin declares these is in the SDK's `PluginDevelopment
 - **Ctrl+Click** a slider to type an exact value.
 - **-** and **+** beside a slider step it by 1 (decimal: 1% of range). **Ctrl** steps 10%. They
   repeat while held. <sup>[✦](#msantoro12)</sup>
-- A number field applies as you type; a text field on **Enter** or when you click away.
+- A number field applies as you type; a text field on **Enter** or when you click away. The number box
+  beside a row of preset buttons saves on Enter or when you click away; a preset button applies at once.
 - **Rebind** waits for the next key; hold Ctrl, Shift or Alt for a combo, **Esc** cancels. No
   keybind fires meanwhile.
 - Press and release a modifier alone to bind just that modifier. <sup>[✦](#msantoro12)</sup>
 - **Block** stops the game also reacting to the combo.
 - A setting with a fixed set of choices is a dropdown. <sup>[✦](#msantoro12)</sup>
+- A whole-number setting that a plugin gives common values for (a frame-rate target, say) shows a button
+  for each value and a number box in place of the slider. The box keeps a typed number inside the range.
+  A plugin can also give any setting a readable name. A plugin without this looks as before. <sup>[✦](#msantoro12)</sup>
+- A plugin can keep some rows for its developer behind a switch of its own. While the switch is off those rows,
+  and a section left with nothing to show, are not drawn. Their values still load and save. <sup>[✦](#msantoro12)</sup>
 - A setting that belongs to a turned-off feature is greyed out. Hover it for the reason; its value
   is kept, and it works again when the feature does. <sup>[✦](#msantoro12)</sup>
 - **Saved state** stands for values a plugin keeps by itself, such as where its windows were
@@ -834,6 +840,64 @@ declared need and every accessor returns `nullptr`. `PluginHostHas(n)` says whet
 `PLUGIN_OPTIONAL_INTERFACE` is at least its level. A plugin without the export loads as before. A fault
 inside the export is handled like a fault in `PluginInit`.
 <sup>[✦](#msantoro12)</sup>
+
+### Preset buttons for a number setting
+
+By default an `Integer` setting with a range is a slider. To show a button for each common value and a number
+box instead, export `GetPluginConfigDisplay` (no interface version bump; a loader without this feature never
+looks for it, and shows the normal slider). The same table can give any setting a readable name.
+
+```cpp
+// The setting, in the plugin's config schema (Integer, range 20 to 240, default 60):
+{ "Display", "TargetFps", ConfigValueType::Integer, "60", "Frame rate the plugin aims to stay above", 20.0f, 240.0f },
+
+// How the config page draws it:
+static const PluginConfigDisplay kDisplay[] = {
+    { "Display", "TargetFps", "Minimum framerate target", 6, { 30, 45, 60, 90, 120, 144 } },
+};
+static const PluginConfigDisplayList kDisplayList = { kDisplay, 1 };
+extern "C" __declspec(dllexport) const PluginConfigDisplayList* GetPluginConfigDisplay() { return &kDisplayList; }
+```
+
+Each row names the section and key of a schema entry, a label to show instead of the key (`nullptr` or `""` keeps
+the key), up to `PLUGIN_CONFIG_PRESETS_MAX` (8) values for the buttons, and an optional `developerOnly` flag
+(see below). The button that equals the current
+value is highlighted; any other value shows in the number box with no button highlighted. Values outside the
+range, and repeats, are left out. A click on a button or leaving the box saves the value the way the slider
+did, so the plugin's change notification and the reset arrow work as before.
+
+- Presets apply to an `Integer` entry with `rangeMax > rangeMin`. Other entries only use the label.
+- Return a pointer to a static list; the loader copies it when the plugin loads.
+- Needs a loader release that has `GetPluginConfigDisplay`. Older loaders ignore it, so the plugin still loads
+  there and shows its slider.
+
+#### Rows only a developer should see
+
+So players see just a few rows, flag the rest `developerOnly` (the last field of a row, after the presets;
+any setting type can be flagged) and name a switch for them in the list. The switch is a `Boolean` entry of
+the same plugin, so add it to the schema as well. The loader has no developer mode of its own: you decide how
+the switch gets turned on, for example by telling your testers to set it in the plugin's `.ini`.
+
+```cpp
+// Also in the schema: a Boolean entry that is the switch (default off).
+{ "Developer", "ShowDeveloperRows", ConfigValueType::Boolean, "0", "Show the rows meant for the developer" },
+
+static const PluginConfigDisplay kDisplay[] = {
+    { "Display",   "TargetFps",     "Minimum framerate target", 6, { 30, 45, 60, 90, 120, 144 } },
+    { "Developer", "TraceInterval", "Trace interval",           0, {},  1 },   // 1 = developerOnly
+};
+static const PluginConfigDisplayList kDisplayList = { kDisplay, 2, "Developer", "ShowDeveloperRows" };
+```
+
+- Flagged rows are drawn only while the switch is on. The loader reads the switch every frame from the value
+  it already holds, so no file is read.
+- A flagged row that is not drawn still loads, saves and reaches your plugin as before.
+- A section whose rows were all hidden by the flag has no header and no Saved state row. A section the flag
+  does not touch looks as before.
+- If the list names no switch, or the switch is not a `Boolean` entry of your plugin, the flag is ignored and
+  every row is drawn, so a typo cannot hide rows for good.
+- The switch row can be flagged too. It is then hidden while off; turn it on in the `.ini`.
+- Older loaders ignore the export and draw every row.
 
 ### Letting older plugin versions talk to yours
 

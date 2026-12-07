@@ -11,6 +11,7 @@
 #include "core/unknown_build.h"
 #include "config/config_manager.h"
 #include "config/config_edit.h"
+#include "config_presets.h"
 #include "global_settings.h"
 #include "image_disk.h"
 #include "theme.h"
@@ -124,6 +125,40 @@ namespace UI::ModLoaderWindow
     // Helpers
     // -----------------------------------------------------------------------
 
+    // What the shown plugin's GetPluginConfigDisplay declared for rows of its
+    // page (a label, preset buttons), copied when the entries are, so drawing a
+    // row takes no lock and allocates nothing.
+    static std::vector<ConfigPresets::Display> s_configDisplays;
+
+    static const ConfigPresets::Display* FindConfigDisplay(const char* section, const char* key)
+    {
+        for (const ConfigPresets::Display& d : s_configDisplays)
+            if (d.section == section && d.key == key) return &d;
+        return nullptr;
+    }
+
+    // Developer-only rows (GetPluginConfigDisplay): the index in s_configEntries
+    // of the Boolean entry the plugin named as their switch, or -1 when it named
+    // none or none matches (the flag is then ignored and every row is drawn).
+    // Found when the entries are copied; its value is read from the entry the
+    // page already holds, each frame, so there is no lock, no file and no game
+    // object involved.
+    static int  s_gateIndex = -1;
+    static bool s_gateOn    = false;
+
+    static void UpdateGateOn()
+    {
+        s_gateOn = s_gateIndex >= 0 && s_gateIndex < static_cast<int>(s_configEntries.size()) &&
+                   ConfigPresets::GateOn(s_configEntries[s_gateIndex].value);
+    }
+
+    // True for a row the developer-only flag holds back right now.
+    static bool RowSuppressed(const ConfigKV& kv)
+    {
+        const ConfigPresets::Display* d = FindConfigDisplay(kv.section, kv.key);
+        return !ConfigPresets::RowVisible(d && d->developerOnly, s_gateIndex >= 0, s_gateOn);
+    }
+
     // Copy the plugin's entries out of ConfigEdit into s_configEntries.
     static void RefreshConfigEntries(const char* pluginName)
     {
@@ -156,6 +191,69 @@ namespace UI::ModLoaderWindow
                     }),
                 s_configEntries.end());
         }
+
+        s_configDisplays.clear();
+        for (const ConfigKV& kv : s_configEntries)
+        {
+            ConfigPresets::Display d;
+            if (!PluginManager::GetConfigDisplay(pluginName, kv.section, kv.key, &d)) continue;
+
+            // Preset buttons belong to an Integer entry with a range; held to it.
+            const ConfigEntry* se = schema ? ConfigEdit::FindSchemaEntry(schema, kv.section, kv.key) : nullptr;
+            if (se && se->type == ConfigValueType::Integer && se->rangeMax > se->rangeMin)
+                d.presets = ConfigPresets::Sanitize(d.presets.data(), static_cast<int>(d.presets.size()),
+                                                    static_cast<int>(se->rangeMin), static_cast<int>(se->rangeMax));
+            else
+                d.presets.clear();
+            s_configDisplays.push_back(std::move(d));
+        }
+
+        s_gateIndex = -1;
+        ConfigPresets::Gate gate;
+        if (schema && PluginManager::GetConfigDisplayGate(pluginName, &gate))
+        {
+            for (size_t gi = 0; gi < s_configEntries.size(); ++gi)
+            {
+                const ConfigKV& gkv = s_configEntries[gi];
+                if (gate.section != gkv.section || gate.key != gkv.key) continue;
+                const ConfigEntry* ge = ConfigEdit::FindSchemaEntry(schema, gkv.section, gkv.key);
+                if (ge && ge->type == ConfigValueType::Boolean)
+                    s_gateIndex = static_cast<int>(gi);
+                break;
+            }
+        }
+        UpdateGateOn();
+    }
+
+    // Width of one preset button, as ImGui sizes a Button: its text plus
+    // FramePadding either side.
+    static float PresetButtonW(int value)
+    {
+        char text[16];
+        snprintf(text, sizeof(text), "%d", value);
+        return ImGui::CalcTextSize(text).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+    }
+
+    // Width of the number box beside the presets: the widest of the range's two
+    // ends, one digit to spare, plus FramePadding either side.
+    static float PresetBoxW(const ConfigEntry* e)
+    {
+        char lo[16], hi[16];
+        snprintf(lo, sizeof(lo), "%d", static_cast<int>(e->rangeMin));
+        snprintf(hi, sizeof(hi), "%d", static_cast<int>(e->rangeMax));
+        const float loW = ImGui::CalcTextSize(lo).x;
+        const float hiW = ImGui::CalcTextSize(hi).x;
+        return (loW > hiW ? loW : hiW) + ImGui::CalcTextSize("0").x + ImGui::GetStyle().FramePadding.x * 2.0f;
+    }
+
+    // Width the whole preset row wants on one line: every button, the number
+    // box, ItemSpacing between them (what SameLine puts there).
+    static float PresetRowW(const ConfigPresets::Display& d, const ConfigEntry* e)
+    {
+        float w = PresetBoxW(e);
+        for (int v : d.presets)
+            w += PresetButtonW(v) + ImGui::GetStyle().ItemSpacing.x;
+        return w;
     }
 
     // Fire config-change notifications for the in-memory value immediately.
@@ -810,10 +908,13 @@ namespace UI::ModLoaderWindow
         // break it mid-character to fit, so fall back to a single
         // unwrapped line instead, clipped by the column's own bounds
         // (ImGui's table columns clip by default) rather than broken.
-        if (WidestWordWidth(kv.key) > ImGui::GetContentRegionAvail().x)
-            ImGui::TextUnformatted(kv.key);
+        // A plugin can give an entry a label to show in place of its key.
+        const ConfigPresets::Display* display = FindConfigDisplay(kv.section, kv.key);
+        const char* labelText = (display && !display->label.empty()) ? display->label.c_str() : kv.key;
+        if (WidestWordWidth(labelText) > ImGui::GetContentRegionAvail().x)
+            ImGui::TextUnformatted(labelText);
         else
-            ImGui::TextWrapped("%s", kv.key);
+            ImGui::TextWrapped("%s", labelText);
 
         // ---- Col 1: description -------------------------------------------
         ImGui::TableSetColumnIndex(1);
@@ -833,6 +934,8 @@ namespace UI::ModLoaderWindow
             ImGui::BeginDisabled();
         }
         const float ctrlColStartX = ImGui::GetCursorPosX();
+        const float ctrlColStartY = ImGui::GetCursorPosY();
+        bool        presetsWrapped = false; // the preset row used more than one line
         const float resetX        = ctrlColStartX + controlW + innerSpacing; // fixed for every row type
         const float rightAlignX   = resetX - innerSpacing - toggleW;          // a right-aligned toggle's own left edge
 
@@ -872,7 +975,62 @@ namespace UI::ModLoaderWindow
         {
             int ival = atoi(kv.value);
             bool hasRange = e->rangeMax > e->rangeMin;
-            if (hasRange)
+            if (hasRange && display && !display->presets.empty())
+            {
+                // The plugin gave this entry preset values: one button each, the
+                // one equal to the stored value drawn selected, and a number box
+                // for any other value. A button commits at once; the box commits
+                // when editing ends, pulled into the entry's range.
+                const int selected = ConfigPresets::SelectedIndex(display->presets, ival);
+                // Right edge of the control slot (the column minus the reset
+                // button's own slot), read where the cursor is at the start of a
+                // line, so each next item can ask whether it still fits.
+                const float lineRight = ImGui::GetCursorScreenPos().x + controlW;
+
+                for (size_t i = 0; i < display->presets.size(); ++i)
+                {
+                    const int preset = display->presets[i];
+                    if (i > 0)
+                    {
+                        if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + PresetButtonW(preset) <= lineRight)
+                            ImGui::SameLine();
+                        else
+                            presetsWrapped = true;
+                    }
+
+                    char btnId[160];
+                    snprintf(btnId, sizeof(btnId), "%d##pre_%s_%s_%d", preset, kv.section, kv.key, static_cast<int>(i));
+                    const bool isSelected = static_cast<int>(i) == selected;
+                    if (isSelected)
+                        ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+                    const bool clicked = ImGui::Button(btnId);
+                    if (isSelected)
+                        ImGui::PopStyleColor();
+                    if (clicked)
+                    {
+                        snprintf(kv.value, sizeof(kv.value), "%d", preset);
+                        NotifyConfigChangedLive(pluginName, kv);
+                        CommitConfigChange(pluginName, kv);
+                    }
+                }
+
+                const float boxW = PresetBoxW(e);
+                if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + boxW <= lineRight)
+                    ImGui::SameLine();
+                else
+                    presetsWrapped = true;
+                ImGui::SetNextItemWidth(boxW);
+                ImGui::InputInt(id, &ival, 0, 0);
+                if (ImGui::IsItemDeactivatedAfterEdit())
+                {
+                    ival = ConfigPresets::Clamp(ival, static_cast<int>(e->rangeMin), static_cast<int>(e->rangeMax));
+                    snprintf(kv.value, sizeof(kv.value), "%d", ival);
+                    NotifyConfigChangedLive(pluginName, kv);
+                    CommitConfigChange(pluginName, kv);
+                }
+                widgetHovered = ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal);
+            }
+            else if (hasRange)
             {
                 // No ImGuiSliderFlags_NoInput passed (here or on the
                 // SliderFloat below) -- ImGui's own default already lets
@@ -1143,8 +1301,17 @@ namespace UI::ModLoaderWindow
         // the same ImGui line.
         if (showReset)
         {
-            ImGui::SameLine(0.0f, 0.0f);
-            ImGui::SetCursorPosX(resetX);
+            if (presetsWrapped)
+            {
+                // The preset row took a second line: the reset stays on the first,
+                // where it sits on every other row.
+                ImGui::SetCursorPos(ImVec2(resetX, ctrlColStartY));
+            }
+            else
+            {
+                ImGui::SameLine(0.0f, 0.0f);
+                ImGui::SetCursorPosX(resetX);
+            }
             char resetId[160];
             snprintf(resetId, sizeof(resetId), "##r_%s_%s", kv.section, kv.key);
             if (UI::Theme::IconButton(UI::Theme::Icons::Reset, resetId))
@@ -1185,7 +1352,7 @@ namespace UI::ModLoaderWindow
         {
             const ConfigKV&    kv = s_configEntries[j];
             const ConfigEntry* e  = ConfigEdit::FindSchemaEntry(schema, kv.section, kv.key);
-            if (!e || e->type != ConfigValueType::Hidden) continue;
+            if (!e || e->type != ConfigValueType::Hidden || RowSuppressed(kv)) continue;
 
             any = true;
             if (!ConfigEdit::SameValue(kv.value, e->defaultValue))
@@ -1216,7 +1383,7 @@ namespace UI::ModLoaderWindow
             {
                 ConfigKV&          kv = s_configEntries[j];
                 const ConfigEntry* e  = ConfigEdit::FindSchemaEntry(schema, kv.section, kv.key);
-                if (!e || e->type != ConfigValueType::Hidden) continue;
+                if (!e || e->type != ConfigValueType::Hidden || RowSuppressed(kv)) continue;
                 if (ConfigEdit::SameValue(kv.value, e->defaultValue)) continue;
 
                 strncpy_s(kv.value, e->defaultValue ? e->defaultValue : "", _TRUNCATE);
@@ -1232,7 +1399,7 @@ namespace UI::ModLoaderWindow
             for (size_t j = sectionStart; j < sectionEnd; ++j)
             {
                 const ConfigEntry* e = ConfigEdit::FindSchemaEntry(schema, s_configEntries[j].section, s_configEntries[j].key);
-                if (!e || e->type != ConfigValueType::Hidden) continue;
+                if (!e || e->type != ConfigValueType::Hidden || RowSuppressed(s_configEntries[j])) continue;
                 if (!keys.empty()) keys += ", ";
                 keys += s_configEntries[j].key;
             }
@@ -1642,13 +1809,22 @@ namespace UI::ModLoaderWindow
                 // FramePadding either side, taken for the longest choice.
                 float choiceW         = 0.0f;
                 bool  hasRangedSlider = false;
+                // Widest preset row (buttons plus number box) on the page. It is
+                // what Control would like, and shrinks the way a slider does:
+                // the buttons wrap onto a second line instead.
+                float presetRowW      = 0.0f;
+                UpdateGateOn();
                 for (const ConfigKV& kv : s_configEntries)
                 {
+                    if (RowSuppressed(kv)) continue; // not drawn: takes no room
                     const ConfigEntry* se = ConfigEdit::FindSchemaEntry(schema, kv.section, kv.key);
+                    const ConfigPresets::Display* disp = FindConfigDisplay(kv.section, kv.key);
 
                     // A Hidden entry has no row of its own; its section's
                     // Saved state row carries that label instead.
-                    const char* label = (se && se->type == ConfigValueType::Hidden) ? kSavedStateLabel : kv.key;
+                    const char* label = (se && se->type == ConfigValueType::Hidden) ? kSavedStateLabel
+                                      : (disp && !disp->label.empty())               ? disp->label.c_str()
+                                                                                      : kv.key;
                     const float lw = ImGui::CalcTextSize(label).x + cellPadX;
                     if (lw <= pageOutlierThreshold && lw > labelColWidth)
                         labelColWidth = lw;
@@ -1664,6 +1840,12 @@ namespace UI::ModLoaderWindow
                         const float rebindBtnW = ImGui::CalcTextSize("Rebind").x + framePadX * 2.0f;
                         const float w = bindLabelW + itemSpacing + rebindBtnW;
                         if (w > keybindRowW) keybindRowW = w;
+                    }
+                    else if (se->type == ConfigValueType::Integer && se->rangeMax > se->rangeMin &&
+                             disp && !disp->presets.empty())
+                    {
+                        const float w = PresetRowW(*disp, se);
+                        if (w > presetRowW) presetRowW = w;
                     }
                     else if ((se->type == ConfigValueType::Integer || se->type == ConfigValueType::Float) &&
                              se->rangeMax > se->rangeMin)
@@ -1716,6 +1898,7 @@ namespace UI::ModLoaderWindow
                 }
 
                 float controlW = hasRangedSlider ? sliderMaxW : controlFloor;
+                if (presetRowW > controlW) controlW = presetRowW;
                 if (controlFloor > controlW) controlW = controlFloor;
 
                 // If Label + Control (at the slider's max) would leave
@@ -1728,13 +1911,13 @@ namespace UI::ModLoaderWindow
                 // deciding it per section again would let one section
                 // shrink its Control while another didn't, breaking the
                 // very alignment this change exists for.
-                if (hasRangedSlider)
+                if (hasRangedSlider || presetRowW > 0.0f)
                 {
                     const float wouldBeDescW = pageAvail - labelColWidth - (controlW + innerSpacing + resetW);
                     if (wouldBeDescW < kMinDescColW)
                     {
                         const float shrinkNeeded = kMinDescColW - wouldBeDescW;
-                        const float sliderFloor  = sliderMinW > controlFloor ? sliderMinW : controlFloor;
+                        const float sliderFloor  = (hasRangedSlider && sliderMinW > controlFloor) ? sliderMinW : controlFloor;
                         const float shrinkable   = controlW - sliderFloor;
                         if (shrinkable > 0.0f)
                             controlW -= (shrinkNeeded < shrinkable ? shrinkNeeded : shrinkable);
@@ -1752,6 +1935,16 @@ namespace UI::ModLoaderWindow
                     while (i < s_configEntries.size() && strcmp(s_configEntries[i].section, sectionName) == 0)
                         ++i;
                     const size_t sectionEnd = i;
+
+                    // Rows the developer-only flag holds back are not drawn. A
+                    // section they leave with no row gets no header and no
+                    // Saved state row either.
+                    size_t heldBack = 0;
+                    for (size_t j = sectionStart; j < sectionEnd; ++j)
+                        if (RowSuppressed(s_configEntries[j])) ++heldBack;
+                    if (!ConfigPresets::SectionVisible(static_cast<int>(sectionEnd - sectionStart - heldBack),
+                                                       static_cast<int>(heldBack)))
+                        continue;
 
                     // Indented first, same as before -- purely for the
                     // visual indent now, since neither Label nor Control is
@@ -1774,6 +1967,8 @@ namespace UI::ModLoaderWindow
 
                         for (size_t j = sectionStart; j < sectionEnd; ++j)
                         {
+                            if (RowSuppressed(s_configEntries[j]))
+                                continue;
                             const ConfigEntry* entry = ConfigEdit::FindSchemaEntry(schema, s_configEntries[j].section, s_configEntries[j].key);
                             if (entry && entry->type == ConfigValueType::Hidden)
                                 continue; // drawn together by RenderSavedStateRow below
