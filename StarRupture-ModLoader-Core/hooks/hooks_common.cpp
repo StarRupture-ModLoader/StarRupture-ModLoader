@@ -564,8 +564,17 @@ namespace Hooks
 		size_t w = 0;      // write cursor in `out`; grows past the offset when a short branch is expanded
 		size_t offset = 0; // offset into `src`
 
+		// Past a form whose length the decoder gets wrong, the bytes that follow are cut at the
+		// wrong places, so what looks like a branch or a [rip+disp32] operand may be neither.
+		// From there the bytes are treated as before the reach check existed: rewritten when the
+		// new displacement fits, copied as they are when it does not, and never a reason to refuse.
+		bool unsynced = false;
+		constexpr unsigned kLengthUnreliable = GapBadLength | GapVex | GapLoop | GapAccumulatorImm | GapMoffs;
+
 		auto noteGap = [&](unsigned gap, size_t at, size_t len)
 		{
+			if (gap & kLengthUnreliable)
+				unsynced = true;
 			if (r.gaps == GapNone)
 			{
 				r.firstGap = gap;
@@ -614,6 +623,12 @@ namespace Hooks
 
 			const uint8_t* end = s + len;
 			const uint8_t* p = s;
+			auto copyAsIs = [&]()
+			{
+				memcpy(out + w, s, len);
+				w += len;
+				offset += len;
+			};
 			while (p < end && IsLegacyPrefix(*p))
 				p++;
 			if (p < end && IsRex(*p))
@@ -647,6 +662,11 @@ namespace Hooks
 				const uintptr_t absTarget = instrEnd + static_cast<intptr_t>(static_cast<int8_t>(s[len - 1]));
 				if (!displacement(absTarget, w + 5, disp64))
 				{
+					if (unsynced)
+					{
+						copyAsIs();
+						continue;
+					}
 					fail(RelocKind::ShortJmp, len, absTarget, disp64);
 					return r;
 				}
@@ -665,6 +685,11 @@ namespace Hooks
 				const uintptr_t absTarget = instrEnd + static_cast<intptr_t>(static_cast<int8_t>(s[len - 1]));
 				if (!displacement(absTarget, w + 6, disp64))
 				{
+					if (unsynced)
+					{
+						copyAsIs();
+						continue;
+					}
 					fail(RelocKind::ShortJcc, len, absTarget, disp64);
 					return r;
 				}
@@ -689,6 +714,12 @@ namespace Hooks
 				const uintptr_t absTarget = instrEnd + static_cast<intptr_t>(origDisp);
 				if (!displacement(absTarget, w + len, disp64))
 				{
+					if (unsynced)
+					{
+						w += len;
+						offset += len;
+						continue;
+					}
 					fail(jcc32 ? RelocKind::Rel32Jcc : RelocKind::Rel32Branch, len, absTarget, disp64);
 					return r;
 				}
@@ -735,7 +766,7 @@ namespace Hooks
 						memcpy(out + dispOff, &disp, sizeof(disp));
 						r.rewritten++;
 					}
-					else if (operand)
+					else if (operand && !unsynced)
 					{
 						fail(RelocKind::RipRelative, len, absTarget, disp64);
 						return r;

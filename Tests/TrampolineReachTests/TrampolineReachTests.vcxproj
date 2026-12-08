@@ -5,7 +5,7 @@
   A manual test project, like the others under Tests: not part of the solution's
   build and not run by CI. Build the project file directly:
 
-    msbuild Tests\KeyAndThreadTests\KeyAndThreadTests.vcxproj /p:Configuration="Client Release" /p:Platform=x64
+    msbuild Tests\TrampolineReachTests\TrampolineReachTests.vcxproj /p:Configuration="Client Release" /p:Platform=x64
 
   It compiles the loader's own hooks_common.cpp and hook_broker.cpp and feeds them byte strings
   and a fake memory map, so no game is needed; the loader's logger is the one test double. Output goes to build\tests\trampoline_reach_tests.exe.
