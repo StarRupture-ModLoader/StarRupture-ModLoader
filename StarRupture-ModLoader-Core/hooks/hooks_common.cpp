@@ -1,5 +1,6 @@
 #include "hooks/hooks_common.h"
 #include "hooks/hook_broker.h"
+#include "hooks/trampoline_reach.h"
 #include <cstring>
 #include <malloc.h>
 #include <cstdio>
@@ -27,8 +28,11 @@ namespace Hooks
 		return (b >= 0x40 && b <= 0x4F);
 	}
 
-	size_t GetInstructionLength(const uint8_t* code)
+	size_t GetInstructionLength(const uint8_t* code, InstrLayout* layout)
 	{
+		if (layout)
+			*layout = InstrLayout{};
+
 		if (!code)
 		{
 			ModLoaderLogger::LogMessage(L"[Hooks] GetInstructionLength: null code pointer");
@@ -290,6 +294,12 @@ namespace Hooks
 				return 15;
 			}
 
+			if (layout)
+			{
+				layout->hasModRM = true;
+				layout->modrmOffset = static_cast<size_t>(code - start);
+			}
+
 			uint8_t modrm = *code++;
 			len++;
 
@@ -519,7 +529,273 @@ namespace Hooks
 		installed = false;
 	}
 
-	bool Hook::InstallRaw(uintptr_t targetAddr, void* jumpTo, void** outTrampoline)
+	const char* RelocKindName(RelocKind kind)
+	{
+		switch (kind)
+		{
+		case RelocKind::ShortJmp:    return "short jump";
+		case RelocKind::ShortJcc:    return "short conditional jump";
+		case RelocKind::Rel32Branch: return "call or jump";
+		case RelocKind::Rel32Jcc:    return "conditional jump";
+		case RelocKind::RipRelative: return "[rip+disp32] operand";
+		default:                     return "instruction";
+		}
+	}
+
+	const char* RelocGapName(unsigned gap)
+	{
+		switch (gap)
+		{
+		case GapBadLength:      return "an instruction of unknown length";
+		case GapVex:            return "a VEX/EVEX instruction";
+		case GapLoop:           return "a loop/jrcxz instruction";
+		case GapAccumulatorImm: return "an AL/eAX immediate instruction";
+		case GapMoffs:          return "a moffs instruction";
+		case GapThreeByteRip:   return "a 0F 38/3A instruction with a [rip+disp32] operand";
+		case GapImmediateAsRip: return "an immediate that reads like a [rip+disp32] operand";
+		default:                return "an instruction";
+		}
+	}
+
+	RelocResult RelocateStolen(const uint8_t* src, size_t patchSize, uintptr_t srcAddr,
+	                           uintptr_t trampolineAddr, uint8_t* out)
+	{
+		RelocResult r;
+		size_t w = 0;      // write cursor in `out`; grows past the offset when a short branch is expanded
+		size_t offset = 0; // offset into `src`
+
+		// Past a form whose length the decoder gets wrong, the bytes that follow are cut at the
+		// wrong places, so what looks like a branch or a [rip+disp32] operand may be neither.
+		// From there the bytes are treated as before the reach check existed: rewritten when the
+		// new displacement fits, copied as they are when it does not, and never a reason to refuse.
+		bool unsynced = false;
+		constexpr unsigned kLengthUnreliable = GapBadLength | GapVex | GapLoop | GapAccumulatorImm | GapMoffs;
+
+		auto noteGap = [&](unsigned gap, size_t at, size_t len)
+		{
+			if (gap & kLengthUnreliable)
+				unsynced = true;
+			if (r.gaps == GapNone)
+			{
+				r.firstGap = gap;
+				r.gapOffset = at;
+				r.gapLength = len;
+			}
+			r.gaps |= gap;
+		};
+
+		// The 32-bit displacement that makes an instruction ending `newEnd` bytes
+		// into the trampoline reach `absTarget`; false when it does not fit.
+		auto displacement = [&](uintptr_t absTarget, size_t newEnd, int64_t& disp)
+		{
+			disp = static_cast<int64_t>(absTarget) - static_cast<int64_t>(trampolineAddr + newEnd);
+			return FitsInt32(disp);
+		};
+
+		// Records the instruction that does not fit, and which way the trampoline would have to move.
+		auto fail = [&](RelocKind kind, size_t len, uintptr_t absTarget, int64_t disp)
+		{
+			r.ok = false;
+			r.kind = kind;
+			r.offset = offset;
+			r.length = len;
+			r.absTarget = absTarget;
+			r.tooLow = disp > INT32_MAX;
+			r.shift = r.tooLow ? static_cast<uint64_t>(disp - INT32_MAX)
+			                   : static_cast<uint64_t>(static_cast<int64_t>(INT32_MIN) - disp);
+		};
+
+		while (offset < patchSize)
+		{
+			const uint8_t* s = src + offset;
+			InstrLayout layout;
+			const size_t len = GetInstructionLength(s, &layout);
+
+			if (len == 0 || len > 15 || offset + len > patchSize)
+			{
+				// No length to trust: copy what is left as it is.
+				const size_t remaining = patchSize - offset;
+				noteGap(GapBadLength, offset, remaining);
+				memcpy(out + w, s, remaining);
+				w += remaining;
+				break;
+			}
+
+			const uint8_t* end = s + len;
+			const uint8_t* p = s;
+			auto copyAsIs = [&]()
+			{
+				memcpy(out + w, s, len);
+				w += len;
+				offset += len;
+			};
+			while (p < end && IsLegacyPrefix(*p))
+				p++;
+			if (p < end && IsRex(*p))
+				p++;
+
+			if (p >= end)
+			{
+				// Prefixes only
+				memcpy(out + w, s, len);
+				w += len;
+				offset += len;
+				continue;
+			}
+
+			const uintptr_t instrEnd = srcAddr + offset + len;
+			const uint8_t opcode = *p++;
+			int64_t disp64 = 0;
+
+			if (opcode == 0xC4 || opcode == 0xC5 || opcode == 0x62)
+				noteGap(GapVex, offset, len);
+			else if (opcode >= 0xE0 && opcode <= 0xE3)
+				noteGap(GapLoop, offset, len);
+			else if (opcode >= 0xA0 && opcode <= 0xA3)
+				noteGap(GapMoffs, offset, len);
+			else if (opcode == 0xA8 || opcode == 0xA9 || (opcode < 0x40 && ((opcode & 7) == 4 || (opcode & 7) == 5)))
+				noteGap(GapAccumulatorImm, offset, len);
+
+			// EB rel8: short JMP, grown to E9 rel32 so it still reaches
+			if (opcode == 0xEB)
+			{
+				const uintptr_t absTarget = instrEnd + static_cast<intptr_t>(static_cast<int8_t>(s[len - 1]));
+				if (!displacement(absTarget, w + 5, disp64))
+				{
+					if (unsynced)
+					{
+						copyAsIs();
+						continue;
+					}
+					fail(RelocKind::ShortJmp, len, absTarget, disp64);
+					return r;
+				}
+				const int32_t disp = static_cast<int32_t>(disp64);
+				out[w] = 0xE9;
+				memcpy(out + w + 1, &disp, sizeof(disp));
+				w += 5;
+				r.rewritten++;
+				offset += len;
+				continue;
+			}
+
+			// 7x rel8: short Jcc, grown to 0F 8x rel32
+			if (opcode >= 0x70 && opcode <= 0x7F)
+			{
+				const uintptr_t absTarget = instrEnd + static_cast<intptr_t>(static_cast<int8_t>(s[len - 1]));
+				if (!displacement(absTarget, w + 6, disp64))
+				{
+					if (unsynced)
+					{
+						copyAsIs();
+						continue;
+					}
+					fail(RelocKind::ShortJcc, len, absTarget, disp64);
+					return r;
+				}
+				const int32_t disp = static_cast<int32_t>(disp64);
+				out[w] = 0x0F;
+				out[w + 1] = static_cast<uint8_t>(0x80 + (opcode - 0x70));
+				memcpy(out + w + 2, &disp, sizeof(disp));
+				w += 6;
+				r.rewritten++;
+				offset += len;
+				continue;
+			}
+
+			// E8 CALL rel32, E9 JMP rel32, 0F 8x Jcc rel32: same length, new displacement
+			const bool jcc32 = opcode == 0x0F && p < end && *p >= 0x80 && *p <= 0x8F;
+			if (opcode == 0xE8 || opcode == 0xE9 || jcc32)
+			{
+				memcpy(out + w, s, len);
+				const size_t dispOff = w + static_cast<size_t>((jcc32 ? p + 1 : p) - s);
+				int32_t origDisp;
+				memcpy(&origDisp, out + dispOff, sizeof(origDisp));
+				const uintptr_t absTarget = instrEnd + static_cast<intptr_t>(origDisp);
+				if (!displacement(absTarget, w + len, disp64))
+				{
+					if (unsynced)
+					{
+						w += len;
+						offset += len;
+						continue;
+					}
+					fail(jcc32 ? RelocKind::Rel32Jcc : RelocKind::Rel32Branch, len, absTarget, disp64);
+					return r;
+				}
+				const int32_t disp = static_cast<int32_t>(disp64);
+				memcpy(out + dispOff, &disp, sizeof(disp));
+				r.rewritten++;
+				w += len;
+				offset += len;
+				continue;
+			}
+
+			// Anything else with a ModRM [rip+disp32] operand
+			memcpy(out + w, s, len);
+
+			const uint8_t* q = s;
+			while (q < end && IsLegacyPrefix(*q))
+				q++;
+			if (q < end && IsRex(*q))
+				q++;
+			bool seen = false;
+			if (q < end)
+			{
+				const uint8_t op = *q++;
+				if (op == 0x0F && q < end)
+					q++; // second opcode byte
+				if (q < end && (*q >> 6) == 0x00 && (*q & 0x07) == 0x05)
+				{
+					seen = true;
+					const size_t modrmOff = static_cast<size_t>(q - s);
+					const size_t dispOff = w + modrmOff + 1;
+					int32_t origDisp;
+					memcpy(&origDisp, out + dispOff, sizeof(origDisp));
+					const uintptr_t absTarget = instrEnd + static_cast<intptr_t>(origDisp);
+
+					// The decoder is the judge of what is a ModRM byte: the same bits in an
+					// immediate are not an operand. Those are copied or rewritten as before.
+					const bool operand = layout.hasModRM && layout.modrmOffset == modrmOff;
+					if (!operand)
+						noteGap(GapImmediateAsRip, offset, len);
+
+					if (displacement(absTarget, w + len, disp64))
+					{
+						const int32_t disp = static_cast<int32_t>(disp64);
+						memcpy(out + dispOff, &disp, sizeof(disp));
+						r.rewritten++;
+					}
+					else if (operand && !unsynced)
+					{
+						fail(RelocKind::RipRelative, len, absTarget, disp64);
+						return r;
+					}
+				}
+			}
+			if (!seen && layout.hasModRM && layout.modrmOffset < len
+			    && (s[layout.modrmOffset] >> 6) == 0x00 && (s[layout.modrmOffset] & 0x07) == 0x05)
+				noteGap(GapThreeByteRip, offset, len);
+
+			w += len;
+			offset += len;
+		}
+
+		r.written = w;
+		return r;
+	}
+
+	// The bytes of one stolen instruction, for the log.
+	static void HexBytes(const uint8_t* bytes, size_t count, char* buf, size_t bufSize)
+	{
+		size_t pos = 0;
+		buf[0] = '\0';
+		for (size_t i = 0; i < count && pos + 4 <= bufSize; i++)
+			pos += snprintf(buf + pos, bufSize - pos, i ? " %02X" : "%02X", bytes[i]);
+	}
+
+	bool Hook::InstallRaw(uintptr_t targetAddr, void* jumpTo, void** outTrampoline,
+	                      const char* owner, const char* name)
 	{
 		ModLoaderLogger::LogDebug(L"[Hooks] Hook::InstallRaw: target=0x%llX  jumpTo=0x%llX",
 		                          static_cast<unsigned long long>(targetAddr),
@@ -534,6 +810,9 @@ namespace Hooks
 
 		target = targetAddr;
 		detour = reinterpret_cast<uintptr_t>(jumpTo);
+
+		const char* hookOwner = owner ? owner : "modloader";
+		const char* hookName = name ? name : "(unnamed)";
 
 		// Read enough bytes to analyze instructions
 		uint8_t codeBuffer[64]{};
@@ -561,137 +840,55 @@ namespace Hooks
 		// Save original bytes
 		memcpy(originalBytes, codeBuffer, patchSize);
 		{
-			// Log the raw stolen bytes as hex
 			char hexBuf[64 * 3 + 1]{};
-			size_t pos = 0;
-			for (size_t i = 0; i < patchSize && pos + 3 <= sizeof(hexBuf) - 1; i++)
-				pos += snprintf(hexBuf + pos, sizeof(hexBuf) - pos, "%02X ", originalBytes[i]);
+			HexBytes(originalBytes, patchSize, hexBuf, sizeof(hexBuf));
 			ModLoaderLogger::LogDebug(L"[Hooks] Stolen bytes (hex): %S", hexBuf);
 		}
 
-		// Allocate trampoline
-		// Extra headroom for short-jump expansion:
-		//   EB rel8 (2B) -> E9 rel32 (5B): +3 bytes per expansion
-		//   7x rel8 (2B) -> 0F 8x rel32 (6B): +4 bytes per expansion
-		// Up to ~14 stolen instructions, worst case all are short jumps: 14*4 = 56 bytes extra
-		static constexpr size_t kExpansionHeadroom = 64;
-		size_t trampolineSize = patchSize + kExpansionHeadroom + kJmpSize;
-		ModLoaderLogger::LogDebug(
-			L"[Hooks] Hook::InstallRaw: allocating trampoline (%zu bytes = %zu stolen + %zu expansion headroom + %zu JMP back)",
-			trampolineSize, patchSize, kExpansionHeadroom, kJmpSize);
+		// The trampoline holds the stolen instructions and a JMP back. A short
+		// branch grows at most threefold (2 bytes to 6).
+		constexpr size_t kScratchSize = sizeof(originalBytes) * 3 + 16 + kJmpSize;
+		const size_t trampolineSize = patchSize * 3 + 16 + kJmpSize;
+
+		// A block near the function that every [rip+disp32] operand and branch in the
+		// stolen bytes still reaches from. RelocateStolen is the judge: it says no, and
+		// which way to move, for a block it cannot make the bytes work from.
+		auto check = [&](uintptr_t candidate) -> ReachResult
+		{
+			uint8_t scratch[kScratchSize]{};
+			const RelocResult attempt = RelocateStolen(originalBytes, patchSize, target, candidate, scratch);
+			if (attempt.ok)
+				return ReachResult{};
+			return ReachResult{ attempt.tooLow ? Reach::TooLow : Reach::TooHigh, attempt.shift };
+		};
+		auto query = [](uintptr_t addr, MemRegion& region)
+		{
+			MEMORY_BASIC_INFORMATION mbi{};
+			if (!VirtualQuery(reinterpret_cast<void*>(addr), &mbi, sizeof(mbi)))
+				return false;
+			region.base = reinterpret_cast<uintptr_t>(mbi.BaseAddress);
+			region.size = mbi.RegionSize;
+			region.free = mbi.State == MEM_FREE;
+			return true;
+		};
 
 		trampoline = nullptr;
-
-		// Try to allocate within ±2GB of target using VirtualAlloc with address hints
-		// This allows RIP-relative instructions to work correctly
-		constexpr size_t maxDistance = 0x7FFFFFFF; // 2GB (max for signed 32-bit offset)
-		uintptr_t minAddr = (target > maxDistance) ? (target - maxDistance) : 0;
-		uintptr_t maxAddr = target + maxDistance;
-
-		// Align to allocation granularity (64KB on Windows)
-		constexpr size_t allocGranularity = 64 * 1024;
-		minAddr = (minAddr / allocGranularity) * allocGranularity;
-		maxAddr = (maxAddr / allocGranularity) * allocGranularity;
-
-		ModLoaderLogger::LogDebug(L"[Hooks] Hook::InstallRaw: attempting to allocate trampoline near target");
-		ModLoaderLogger::LogDebug(L"[Hooks]   Target address:     0x%016llX", static_cast<unsigned long long>(target));
-		ModLoaderLogger::LogDebug(L"[Hooks]   Acceptable range:   0x%016llX - 0x%016llX",
-		                          static_cast<unsigned long long>(minAddr),
-		                          static_cast<unsigned long long>(maxAddr));
-		ModLoaderLogger::LogDebug(L"[Hooks]   Max distance:       +/-%zu MB", maxDistance / (1024 * 1024));
-
-		// Try multiple candidate addresses around the target
-		// Strategy: scan memory for free regions within ±2GB
-		MEMORY_BASIC_INFORMATION mbi{};
-		uintptr_t searchAddr = (minAddr > allocGranularity) ? minAddr : allocGranularity;
-
-		ModLoaderLogger::LogDebug(L"[Hooks]   Scanning for free memory regions within range...");
-
-		int regionsChecked = 0;
-		while (searchAddr < maxAddr && !trampoline && regionsChecked < 1000)
+		uintptr_t candidates[2]{};
+		const int found = FindNearestBlocks(target, trampolineSize, query, check, candidates);
+		for (int i = 0; i < found && !trampoline; i++)
 		{
-			SIZE_T result = VirtualQuery(reinterpret_cast<void*>(searchAddr), &mbi, sizeof(mbi));
-
-			if (result == 0)
-			{
-				// Query failed, move to next allocation granularity boundary
-				searchAddr += allocGranularity;
-				continue;
-			}
-
-			regionsChecked++;
-
-			// Check if this region is free and large enough
-			if (mbi.State == MEM_FREE && mbi.RegionSize >= trampolineSize)
-			{
-				// Try to allocate in this free region
-				uintptr_t candidateAddr = reinterpret_cast<uintptr_t>(mbi.BaseAddress);
-
-				// Align to allocation granularity
-				if (candidateAddr % allocGranularity != 0)
-				{
-					candidateAddr = ((candidateAddr / allocGranularity) + 1) * allocGranularity;
-				}
-
-				// Make sure it's still in our acceptable range
-				if (candidateAddr >= minAddr && candidateAddr <= maxAddr)
-				{
-					void* allocResult = VirtualAlloc(
-						reinterpret_cast<void*>(candidateAddr),
-						trampolineSize,
-						MEM_COMMIT | MEM_RESERVE,
-						PAGE_READWRITE);
-
-					if (allocResult)
-					{
-						trampoline = static_cast<uint8_t*>(allocResult);
-
-						// Calculate actual distance
-						int64_t actualDistance = static_cast<int64_t>(reinterpret_cast<uintptr_t>(trampoline)) -
-							static_cast<int64_t>(target);
-
-						// Verify it's within 32-bit range
-						if (actualDistance >= INT32_MIN && actualDistance <= INT32_MAX)
-						{
-							ModLoaderLogger::LogDebug(L"[Hooks]   [OK] Allocated trampoline in free region:");
-							ModLoaderLogger::LogDebug(L"[Hooks]     Address:    0x%016llX",
-							                          static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(
-								                          trampoline)));
-							ModLoaderLogger::LogDebug(L"[Hooks]     Distance:        %+lld bytes (%+.2f MB)",
-							                          actualDistance, actualDistance / (1024.0 * 1024.0));
-							ModLoaderLogger::LogDebug(L"[Hooks]     Regions checked: %d", regionsChecked);
-							break;
-						}
-						// Somehow got address out of range, free it
-						ModLoaderLogger::LogDebug(L"[Hooks]   Allocated out of range, freeing and continuing");
-						VirtualFree(trampoline, 0, MEM_RELEASE);
-						trampoline = nullptr;
-					}
-				}
-			}
-
-			// Move to next region
-			searchAddr = reinterpret_cast<uintptr_t>(mbi.BaseAddress) + mbi.RegionSize;
-
-			// Align to allocation granularity for next search
-			if (searchAddr % allocGranularity != 0)
-			{
-				searchAddr = ((searchAddr / allocGranularity) + 1) * allocGranularity;
-			}
+			trampoline = static_cast<uint8_t*>(VirtualAlloc(reinterpret_cast<void*>(candidates[i]), trampolineSize,
+			                                                MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
 		}
 
-		ModLoaderLogger::LogDebug(L"[Hooks]   Memory scan complete: checked %d regions", regionsChecked);
-
-		// Fallback: allocate anywhere if near allocation failed
 		if (!trampoline)
 		{
-			ModLoaderLogger::LogError(
-				L"[Hooks] WARN: Hook::InstallRaw: could not allocate trampoline near target after 1000 attempts");
-			ModLoaderLogger::LogError(L"[Hooks] WARN:   Falling back to system-chosen address");
-			ModLoaderLogger::LogError(L"[Hooks] WARN:   RIP-relative instructions will NOT work correctly!");
-
+			// No block near the function. Fine when nothing in the stolen bytes depends on where
+			// it sits; RelocateStolen below says whether that is so.
+			ModLoaderLogger::LogDebug(L"[Hooks] Hook::InstallRaw: no free block within 2 GB of 0x%llX for '%S' (%S)",
+			                          static_cast<unsigned long long>(target), hookName, hookOwner);
 			trampoline = static_cast<uint8_t*>(
-				VirtualAlloc(nullptr, trampolineSize, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+				VirtualAlloc(nullptr,trampolineSize, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
 		}
 
 		if (!trampoline)
@@ -701,358 +898,44 @@ namespace Hooks
 			return false;
 		}
 
-		uintptr_t trampolineAddr = reinterpret_cast<uintptr_t>(trampoline);
-		int64_t finalDistance = static_cast<int64_t>(trampolineAddr) - static_cast<int64_t>(target);
+		const uintptr_t trampolineAddr = reinterpret_cast<uintptr_t>(trampoline);
+		ModLoaderLogger::LogDebug(L"[Hooks] Hook::InstallRaw: trampoline at 0x%016llX (%+lld bytes from the target)",
+		                          static_cast<unsigned long long>(trampolineAddr),
+		                          static_cast<long long>(static_cast<int64_t>(trampolineAddr) - static_cast<int64_t>(target)));
 
-		ModLoaderLogger::LogDebug(L"[Hooks] Hook::InstallRaw: trampoline final location:");
-		ModLoaderLogger::LogDebug(L"[Hooks]   Address:  0x%016llX", static_cast<unsigned long long>(trampolineAddr));
-		ModLoaderLogger::LogDebug(L"[Hooks]   Distance: %+lld bytes (%+.2f MB)",
-		                          finalDistance, finalDistance / (1024.0 * 1024.0));
-		ModLoaderLogger::LogDebug(L"[Hooks]   In range: %s",
-		                          (finalDistance >= INT32_MIN && finalDistance <= INT32_MAX) ? L"YES" : L"NO");
-
-		// === RIP-RELATIVE INSTRUCTION RELOCATION ===
-		// Walk the original stolen bytes, writing relocated instructions into the
-		// trampoline via a write cursor.  Short rel8 branches are expanded to rel32
-		// so they still reach their targets when the trampoline is far from the origin.
-		ModLoaderLogger::LogDebug(L"[Hooks] Hook::InstallRaw: relocating stolen bytes into trampoline...");
-
-		bool canRelocate = (finalDistance >= INT32_MIN && finalDistance <= INT32_MAX);
-		int relocatedCount = 0;
-
-		// writeCursor tracks how many bytes have been written into the trampoline so far.
-		// It grows beyond patchSize when short jumps are expanded.
-		size_t writeCursor = 0;
-
-		size_t offset = 0; // offset into originalBytes (the source)
-		while (offset < patchSize)
+		// Write the stolen instructions, rewritten for their new address
+		const RelocResult reloc = RelocateStolen(originalBytes, patchSize, target, trampolineAddr, trampoline);
+		if (!reloc.ok)
 		{
-			const uint8_t* instrStart = originalBytes + offset;
-			size_t instrLen = GetInstructionLength(instrStart);
-
-			if (instrLen == 0 || instrLen > 15)
-			{
-				ModLoaderLogger::LogError(
-					L"[Hooks] Hook::InstallRaw: relocation scan hit invalid instruction at offset %zu", offset);
-				// Copy remaining bytes verbatim and bail
-				size_t remaining = patchSize - offset;
-				memcpy(trampoline + writeCursor, instrStart, remaining);
-				writeCursor += remaining;
-				offset += remaining;
-				break;
-			}
-
-			// Don't process partial instructions
-			if (offset + instrLen > patchSize)
-			{
-				// Partial — copy verbatim
-				size_t remaining = patchSize - offset;
-				memcpy(trampoline + writeCursor, instrStart, remaining);
-				writeCursor += remaining;
-				offset += remaining;
-				break;
-			}
-
-			// Decode the instruction to classify it
-			const uint8_t* p = instrStart;
-
-			// Skip legacy prefixes
-			while (p < instrStart + instrLen && IsLegacyPrefix(*p))
-				p++;
-
-			// Skip REX prefix
-			if (p < instrStart + instrLen && IsRex(*p))
-				p++;
-
-			if (p >= instrStart + instrLen)
-			{
-				// Prefix-only? Copy verbatim
-				memcpy(trampoline + writeCursor, instrStart, instrLen);
-				writeCursor += instrLen;
-				offset += instrLen;
-				continue;
-			}
-
-			uint8_t opcode = *p++;
-
-			// --- Case 1: EB rel8 — short JMP, expand to E9 rel32 ---
-			if (opcode == 0xEB)
-			{
-				int8_t rel8 = static_cast<int8_t>(instrStart[instrLen - 1]);
-				uintptr_t origInstrEnd = target + offset + instrLen;
-				uintptr_t absTarget = origInstrEnd + rel8;
-
-				ModLoaderLogger::LogDebug(L"[Hooks]   Found JMP rel8 at src offset +0x%zX: expanding to JMP rel32",
-				                          offset);
-				ModLoaderLogger::LogDebug(L"[Hooks]     Absolute target: 0x%016llX",
-				                          static_cast<unsigned long long>(absTarget));
-
-				if (!canRelocate)
-				{
-					ModLoaderLogger::LogDebug(
-						L"[Hooks]     [FAIL] CANNOT RELOCATE: trampoline too far from original code!");
-					memcpy(trampoline + writeCursor, instrStart, instrLen);
-					writeCursor += instrLen;
-				}
-				else
-				{
-					// E9 rel32: 5 bytes
-					uintptr_t newInstrEnd = trampolineAddr + writeCursor + 5;
-					int64_t newDisp64 = static_cast<int64_t>(absTarget) - static_cast<int64_t>(newInstrEnd);
-					if (newDisp64 < INT32_MIN || newDisp64 > INT32_MAX)
-					{
-						ModLoaderLogger::LogDebug(
-							L"[Hooks]     [FAIL] RELOCATION FAILED: new displacement doesn't fit in 32 bits!");
-						memcpy(trampoline + writeCursor, instrStart, instrLen);
-						writeCursor += instrLen;
-					}
-					else
-					{
-						int32_t newDisp = static_cast<int32_t>(newDisp64);
-						trampoline[writeCursor] = 0xE9;
-						memcpy(trampoline + writeCursor + 1, &newDisp, 4);
-						writeCursor += 5;
-						relocatedCount++;
-						ModLoaderLogger::LogDebug(L"[Hooks]     [OK] Expanded JMP rel8 -> JMP rel32 (new disp: 0x%08X)",
-						                          static_cast<uint32_t>(newDisp));
-					}
-				}
-				offset += instrLen;
-				continue;
-			}
-
-			// --- Case 2: 7x rel8 — short Jcc, expand to 0F 8x rel32 ---
-			if (opcode >= 0x70 && opcode <= 0x7F)
-			{
-				int8_t rel8 = static_cast<int8_t>(instrStart[instrLen - 1]);
-				uintptr_t origInstrEnd = target + offset + instrLen;
-				uintptr_t absTarget = origInstrEnd + rel8;
-				uint8_t nearOpcode = 0x80 + (opcode - 0x70); // 70->80, 71->81, ... 7F->8F
-
-				ModLoaderLogger::LogDebug(
-					L"[Hooks]   Found Jcc rel8 (0x%02X) at src offset +0x%zX: expanding to Jcc rel32", opcode, offset);
-				ModLoaderLogger::LogDebug(L"[Hooks]     Absolute target: 0x%016llX",
-				                          static_cast<unsigned long long>(absTarget));
-
-				if (!canRelocate)
-				{
-					ModLoaderLogger::LogDebug(
-						L"[Hooks]     [FAIL] CANNOT RELOCATE: trampoline too far from original code!");
-					memcpy(trampoline + writeCursor, instrStart, instrLen);
-					writeCursor += instrLen;
-				}
-				else
-				{
-					// 0F 8x rel32: 6 bytes
-					uintptr_t newInstrEnd = trampolineAddr + writeCursor + 6;
-					int64_t newDisp64 = static_cast<int64_t>(absTarget) - static_cast<int64_t>(newInstrEnd);
-					if (newDisp64 < INT32_MIN || newDisp64 > INT32_MAX)
-					{
-						ModLoaderLogger::LogDebug(
-							L"[Hooks]     [FAIL] RELOCATION FAILED: new displacement doesn't fit in 32 bits!");
-						memcpy(trampoline + writeCursor, instrStart, instrLen);
-						writeCursor += instrLen;
-					}
-					else
-					{
-						int32_t newDisp = static_cast<int32_t>(newDisp64);
-						trampoline[writeCursor + 0] = 0x0F;
-						trampoline[writeCursor + 1] = nearOpcode;
-						memcpy(trampoline + writeCursor + 2, &newDisp, 4);
-						writeCursor += 6;
-						relocatedCount++;
-						ModLoaderLogger::LogDebug(
-							L"[Hooks]     [OK] Expanded Jcc rel8 -> 0F 8%X rel32 (new disp: 0x%08X)", nearOpcode & 0x0F,
-							static_cast<uint32_t>(newDisp));
-					}
-				}
-				offset += instrLen;
-				continue;
-			}
-
-			// --- Case 3: E8 CALL rel32, E9 JMP rel32 ---
-			if (opcode == 0xE8 || opcode == 0xE9)
-			{
-				// Copy instruction verbatim first, then patch displacement in-place
-				memcpy(trampoline + writeCursor, instrStart, instrLen);
-				size_t dispOff = writeCursor + static_cast<size_t>(p - instrStart);
-				const char* name = (opcode == 0xE8) ? "CALL rel32" : "JMP rel32";
-
-				int32_t origDisp;
-				memcpy(&origDisp, &trampoline[dispOff], sizeof(origDisp));
-				uintptr_t origInstrEnd = target + offset + instrLen;
-				uintptr_t absTarget = origInstrEnd + origDisp;
-
-				ModLoaderLogger::LogDebug(L"[Hooks]   Found %S at src offset +0x%zX (instr len %zu):", name, offset,
-				                          instrLen);
-				ModLoaderLogger::LogDebug(L"[Hooks]     Original disp32: 0x%08X (%+d)", static_cast<uint32_t>(origDisp),
-				                          origDisp);
-				ModLoaderLogger::LogDebug(L"[Hooks]     Absolute target: 0x%016llX",
-				                          static_cast<unsigned long long>(absTarget));
-
-				if (canRelocate)
-				{
-					uintptr_t newInstrEnd = trampolineAddr + writeCursor + instrLen;
-					int64_t newDisp64 = static_cast<int64_t>(absTarget) - static_cast<int64_t>(newInstrEnd);
-					if (newDisp64 >= INT32_MIN && newDisp64 <= INT32_MAX)
-					{
-						int32_t newDisp = static_cast<int32_t>(newDisp64);
-						memcpy(&trampoline[dispOff], &newDisp, sizeof(newDisp));
-						relocatedCount++;
-						ModLoaderLogger::LogDebug(L"[Hooks]     [OK] Relocated (new disp: 0x%08X)",
-						                          static_cast<uint32_t>(newDisp));
-					}
-					else
-					{
-						ModLoaderLogger::LogDebug(
-							L"[Hooks]     [FAIL] RELOCATION FAILED: new displacement doesn't fit in 32 bits!");
-					}
-				}
-				else
-				{
-					ModLoaderLogger::LogDebug(
-						L"[Hooks]     [FAIL] CANNOT RELOCATE: trampoline too far from original code!");
-				}
-
-				writeCursor += instrLen;
-				offset += instrLen;
-				continue;
-			}
-
-			// --- Case 4: 0F 8x — Jcc rel32 ---
-			if (opcode == 0x0F && p < instrStart + instrLen)
-			{
-				uint8_t opcode2 = *p++;
-				if (opcode2 >= 0x80 && opcode2 <= 0x8F)
-				{
-					memcpy(trampoline + writeCursor, instrStart, instrLen);
-					size_t dispOff = writeCursor + static_cast<size_t>(p - instrStart);
-
-					int32_t origDisp;
-					memcpy(&origDisp, &trampoline[dispOff], sizeof(origDisp));
-					uintptr_t origInstrEnd = target + offset + instrLen;
-					uintptr_t absTarget = origInstrEnd + origDisp;
-
-					ModLoaderLogger::LogDebug(L"[Hooks]   Found Jcc rel32 at src offset +0x%zX (instr len %zu):",
-					                          offset, instrLen);
-					ModLoaderLogger::LogDebug(L"[Hooks]     Original disp32: 0x%08X (%+d)",
-					                          static_cast<uint32_t>(origDisp), origDisp);
-					ModLoaderLogger::LogDebug(L"[Hooks]     Absolute target: 0x%016llX",
-					                          static_cast<unsigned long long>(absTarget));
-
-					if (canRelocate)
-					{
-						uintptr_t newInstrEnd = trampolineAddr + writeCursor + instrLen;
-						int64_t newDisp64 = static_cast<int64_t>(absTarget) - static_cast<int64_t>(newInstrEnd);
-						if (newDisp64 >= INT32_MIN && newDisp64 <= INT32_MAX)
-						{
-							int32_t newDisp = static_cast<int32_t>(newDisp64);
-							memcpy(&trampoline[dispOff], &newDisp, sizeof(newDisp));
-							relocatedCount++;
-							ModLoaderLogger::LogDebug(L"[Hooks]     [OK] Relocated (new disp: 0x%08X)",
-							                          static_cast<uint32_t>(newDisp));
-						}
-						else
-						{
-							ModLoaderLogger::LogDebug(
-								L"[Hooks]     [FAIL] RELOCATION FAILED: new displacement doesn't fit in 32 bits!");
-						}
-					}
-					else
-					{
-						ModLoaderLogger::LogDebug(
-							L"[Hooks]     [FAIL] CANNOT RELOCATE: trampoline too far from original code!");
-					}
-
-					writeCursor += instrLen;
-					offset += instrLen;
-					continue;
-				}
-			}
-
-			// --- Case 5: Any instruction with ModRM [RIP+disp32] addressing ---
-			{
-				memcpy(trampoline + writeCursor, instrStart, instrLen);
-
-				// Re-walk to find the ModRM byte in the *copied* instruction
-				const uint8_t* q = trampoline + writeCursor;
-				while (q < trampoline + writeCursor + instrLen && IsLegacyPrefix(*q))
-					q++;
-				if (q < trampoline + writeCursor + instrLen && IsRex(*q))
-					q++;
-				if (q < trampoline + writeCursor + instrLen)
-				{
-					uint8_t op = *q++;
-					if (op == 0x0F && q < trampoline + writeCursor + instrLen)
-						q++; // skip second opcode byte
-					if (q < trampoline + writeCursor + instrLen)
-					{
-						uint8_t modrm = *q;
-						uint8_t mod = (modrm >> 6) & 0x03;
-						uint8_t rm = modrm & 0x07;
-						if (mod == 0x00 && rm == 0x05)
-						{
-							// RIP-relative addressing
-							size_t dispOff = writeCursor + static_cast<size_t>((q + 1) - (trampoline + writeCursor));
-
-							int32_t origDisp;
-							memcpy(&origDisp, &trampoline[dispOff], sizeof(origDisp));
-							uintptr_t origInstrEnd = target + offset + instrLen;
-							uintptr_t absTarget = origInstrEnd + origDisp;
-
-							ModLoaderLogger::LogDebug(
-								L"[Hooks]   Found RIP-relative [rip+disp32] at src offset +0x%zX:", offset);
-							ModLoaderLogger::LogDebug(L"[Hooks]     Original disp32: 0x%08X (%+d)",
-							                          static_cast<uint32_t>(origDisp), origDisp);
-							ModLoaderLogger::LogDebug(L"[Hooks]     Absolute target: 0x%016llX",
-							                          static_cast<unsigned long long>(absTarget));
-
-							if (canRelocate)
-							{
-								uintptr_t newInstrEnd = trampolineAddr + writeCursor + instrLen;
-								int64_t newDisp64 = static_cast<int64_t>(absTarget) - static_cast<int64_t>(newInstrEnd);
-								if (newDisp64 >= INT32_MIN && newDisp64 <= INT32_MAX)
-								{
-									int32_t newDisp = static_cast<int32_t>(newDisp64);
-									memcpy(&trampoline[dispOff], &newDisp, sizeof(newDisp));
-									relocatedCount++;
-									ModLoaderLogger::LogDebug(L"[Hooks]     [OK] Relocated (new disp: 0x%08X)",
-									                          static_cast<uint32_t>(newDisp));
-								}
-								else
-								{
-									ModLoaderLogger::LogDebug(
-										L"[Hooks]     [FAIL] RELOCATION FAILED: new displacement doesn't fit in 32 bits!");
-								}
-							}
-							else
-							{
-								ModLoaderLogger::LogDebug(
-									L"[Hooks]     [FAIL] CANNOT RELOCATE: trampoline too far from original code!");
-							}
-						}
-					}
-				}
-
-				writeCursor += instrLen;
-				offset += instrLen;
-			}
+			char hexBuf[16 * 3 + 1]{};
+			HexBytes(originalBytes + reloc.offset, reloc.length, hexBuf, sizeof(hexBuf));
+			ModLoaderLogger::LogWarn(
+				L"[Hooks] WARN: not hooking '%S' (%S) at 0x%llX: its %S at +%zu (%S) points to 0x%llX, "
+				L"too far for a 32-bit displacement from the trampoline at 0x%llX",
+				hookName, hookOwner, static_cast<unsigned long long>(target), RelocKindName(reloc.kind),
+				reloc.offset, hexBuf, static_cast<unsigned long long>(reloc.absTarget),
+				static_cast<unsigned long long>(trampolineAddr));
+			VirtualFree(trampoline, 0, MEM_RELEASE);
+			trampoline = nullptr;
+			return false;
 		}
 
-		if (relocatedCount > 0)
+		if (reloc.gaps != GapNone)
 		{
-			ModLoaderLogger::LogDebug(
-				L"[Hooks] Hook::InstallRaw: relocated/expanded %d instruction(s) (%zu bytes written to trampoline)",
-				relocatedCount, writeCursor);
+			char hexBuf[16 * 3 + 1]{};
+			HexBytes(originalBytes + reloc.gapOffset, reloc.gapLength < 16 ? reloc.gapLength : 16, hexBuf, sizeof(hexBuf));
+			ModLoaderLogger::LogWarn(
+				L"[Hooks] WARN: '%S' (%S) at 0x%llX: the stolen bytes hold %S at +%zu (%S) that the relocator does not "
+				L"rewrite; it is copied as it is",
+				hookName, hookOwner, static_cast<unsigned long long>(target), RelocGapName(reloc.firstGap),
+				reloc.gapOffset, hexBuf);
 		}
-		else
-		{
-			ModLoaderLogger::LogDebug(
-				L"[Hooks] Hook::InstallRaw: no instructions needed relocation (%zu bytes written to trampoline)",
-				writeCursor);
-		}
+
+		ModLoaderLogger::LogDebug(L"[Hooks] Hook::InstallRaw: %d instruction(s) given a new displacement (%zu bytes written to trampoline)",
+		                          reloc.rewritten, reloc.written);
 
 		// Write JMP back to (target + patchSize) after the relocated instructions
+		const size_t writeCursor = reloc.written;
 		uintptr_t returnAddr = target + patchSize;
 		trampoline[writeCursor + 0] = 0xFF;
 		trampoline[writeCursor + 1] = 0x25;
@@ -1067,11 +950,8 @@ namespace Hooks
 
 		// Log final trampoline bytes
 		{
-			size_t dumpLen = writeCursor + kJmpSize;
 			char hexBuf[256]{};
-			size_t pos = 0;
-			for (size_t i = 0; i < dumpLen && pos + 3 <= sizeof(hexBuf) - 1; i++)
-				pos += snprintf(hexBuf + pos, sizeof(hexBuf) - pos, "%02X ", trampoline[i]);
+			HexBytes(trampoline, writeCursor + kJmpSize, hexBuf, sizeof(hexBuf));
 			ModLoaderLogger::LogDebug(L"[Hooks] Trampoline bytes (hex): %S", hexBuf);
 		}
 

@@ -168,6 +168,9 @@
     <ClInclude Include="hooks\hooks_common.h">
       <Filter>Source Files\hooks</Filter>
     </ClInclude>
+    <ClInclude Include="hooks\trampoline_reach.h">
+      <Filter>Source Files\hooks</Filter>
+    </ClInclude>
     <ClInclude Include="hooks\symbol_resolver.h">
       <Filter>Source Files\hooks</Filter>
     </ClInclude>
