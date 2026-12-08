@@ -738,19 +738,20 @@ static std::vector<std::string> FetchSidecarManifests(const std::vector<PluginSi
 {
     std::vector<std::string> manifests(sidecars.size());
     std::atomic<size_t> next{0};
+    std::atomic<size_t> done{0};
     auto work = [&]()
     {
         for (size_t i = next.fetch_add(1); i < sidecars.size(); i = next.fetch_add(1))
         {
-#ifdef MODLOADER_CLIENT_BUILD
-            const int total = static_cast<int>(sidecars.size());
-            wchar_t msg[128];
-            swprintf_s(msg, L"Checking %S (%d/%d)", sidecars[i].dllFilename.c_str(), static_cast<int>(i) + 1, total);
-            Splash::SetSubStatus(msg);
-            Splash::SetSubProgress(static_cast<float>(i) / static_cast<float>(total));
-#endif
+            // Nothing may leave a pool thread: an exception there ends the game.
             try
             {
+#ifdef MODLOADER_CLIENT_BUILD
+                wchar_t msg[128];
+                swprintf_s(msg, L"Checking %S (%d/%d)", sidecars[i].dllFilename.c_str(),
+                           static_cast<int>(i) + 1, static_cast<int>(sidecars.size()));
+                Splash::SetSubStatus(msg);
+#endif
                 manifests[i] = HttpGetUpdate(sidecars[i].manifestUrl, sidecars[i].manifestUrl,
                                              UpdateHosts::Owner::Plugin, sidecars[i].dllFilename.c_str());
             }
@@ -758,6 +759,9 @@ static std::vector<std::string> FetchSidecarManifests(const std::vector<PluginSi
             {
                 manifests[i].clear();
             }
+#ifdef MODLOADER_CLIENT_BUILD
+            Splash::SetSubProgress(static_cast<float>(done.fetch_add(1) + 1) / static_cast<float>(sidecars.size()));
+#endif
         }
     };
 

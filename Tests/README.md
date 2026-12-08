@@ -814,13 +814,18 @@ it.
 
 The plugin manager (`manager_tests.cpp`) runs the loader's own `plugin_manager.cpp` against small test plugin DLLs
 (`ManageTestPlugin.vcxproj`, built along with the tests). The preload step, the network and the other loader parts
-it calls are stand-ins, and work meant for the game thread runs on the caller. There are 9 made-up game folders
-and 15 game starts, each start a process of its own, so a restart is a real one. It checks:
+it calls are stand-ins, and work meant for the game thread runs on the caller. There are 10 made-up game folders
+and 16 game starts, each start a process of its own, so a restart is a real one. It checks:
 
 - Disable, uninstall and restore through the same calls the Browse tab makes, which plugin code runs after each,
   and that file contents do not change.
 - A plugin that cannot unload keeps running until the restart.
 - The auto-updater's sidecar scan skips disabled and uninstalled plugins, and a `.json` left without its DLL.
+- The auto-updater's manifest checks (`sidecar-pass` step, 10 checks), with the network a stand-in: a mixed set
+  (new, same, offline, no version, truncated, failed download, a fetch that throws) leaves the same files and
+  versions whether the pass runs one fetch at a time or in the pool, over five runs; a slow fetch neither holds up
+  nor changes any other plugin; the pool never runs more than its four fetches; and 9 made-up 0.38 s answers take
+  about a third of the time in the pool.
 - Recovery after a rollback that could not finish.
 - Restore leaves a disabled plugin disabled, and is refused when the same plugin is installed under another file
   name.
@@ -849,7 +854,7 @@ build\tests\plugin_manage_tests.exe
 ```
 
 It prints one line per failed check and a total, and exits 0 when every check passes. The last run was
-`656 checks, 0 failed`.
+`681 checks, 0 failed`.
 
 ## ImageShrinkTests
 
