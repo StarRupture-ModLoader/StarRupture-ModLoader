@@ -634,14 +634,15 @@ DWORD WINAPI MainInitThreadProc(LPVOID)
     Splash::SetProgress(1.0f);
     ModLoaderLogger::LogInfo(L"Mod loader initialised successfully.");
 
-    if (g_pluginsLoadedEvent)
-        SetEvent(g_pluginsLoadedEvent);
-
     // The version object map and plugin catalog are fetched for the next launch,
-    // so the boot does not wait on them. ShutdownAll waits for this thread.
+    // so the boot does not wait on them. Started before the loaded event is set,
+    // so ShutdownAll, which waits for that event, finds the handle to wait on.
     g_autoUpdateThread = CreateThread(nullptr, 0, FeedRefreshThreadProc, nullptr, 0, nullptr);
     if (!g_autoUpdateThread)
         LogToFile::Warn("[ModLoader] Failed to create feed refresh thread (%lu) -- skipping it this launch", GetLastError());
+
+    if (g_pluginsLoadedEvent)
+        SetEvent(g_pluginsLoadedEvent);
 
     // Wait for any plugins that acquired a splash hold during PluginInit
     // (e.g. to show progress for a PostToGameThread callback).

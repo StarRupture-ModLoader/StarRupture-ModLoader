@@ -505,7 +505,7 @@ applies it on that start.
   built-in version map nor the cache, the splash shows "Downloading game data for CL-n" while it waits;
 - after the version check or the pattern preflight refuses the game build, it is asked once more for the
   next launch, before the process exits, if the startup request did not already ask;
-- the auto-update thread asks for the next launch only if nothing asked at startup this launch.
+- the feed refresh thread, started once the plugins are loaded, asks for the next launch only if nothing asked at startup this launch.
 
 `ModLoader.log` says what the check found: a newer version object map was stored (and then "Newer rows for
 the version object map were fetched and are read on this start"), none is newer, or it could not be
