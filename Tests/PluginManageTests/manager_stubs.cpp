@@ -180,7 +180,12 @@ namespace UIState { void ForgetModule(HMODULE) {} }
 // Nothing here reaches the network.
 std::string FormatWinHttpError(unsigned long) { return {}; }
 std::string HttpGet(const char*, const char*, const HttpGetOptions&) { return {}; }
-std::string HttpGetUpdate(const std::string&, const std::string&, UpdateHosts::Owner, const char*) { return {}; }
+namespace { std::function<std::string(const std::string&)> g_updateFetch; }
+void SetUpdateFetch(std::function<std::string(const std::string&)> fetch) { g_updateFetch = std::move(fetch); }
+std::string HttpGetUpdate(const std::string& url, const std::string&, UpdateHosts::Owner, const char*)
+{
+	return g_updateFetch ? g_updateFetch(url) : std::string();
+}
 namespace VersionFeed
 {
 	const std::vector<PublicKey>& CompiledKeys()
