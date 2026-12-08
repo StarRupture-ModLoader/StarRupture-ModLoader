@@ -29,7 +29,6 @@
 #include <atomic>
 #include <mutex>
 #include <string>
-#include <system_error>
 #include <thread>
 #include <vector>
 
@@ -598,9 +597,6 @@ static void ProcessPluginSidecar(const PluginSidecar& sc,
                                   const wchar_t* stateIniPath,
                                   int index, int total)
 {
-    LogToFile::Debug("[AutoUpdate][Sidecar] Checking '%s' via %s",
-                     sc.dllFilename.c_str(), sc.manifestUrl.c_str());
-
     if (json.empty())
     {
         LogToFile::Warn("[AutoUpdate][Sidecar] '%s' — manifest fetch failed, skipping",
@@ -732,13 +728,22 @@ static constexpr size_t kSidecarFetchWorkers = 4;
 // Fetch every plugin's manifest, up to `workers` at a time (the calling thread
 // is one of them), and return when all are done. Each fetch lands in its own
 // slot, "" for one that failed, so a slow or failed one changes no other. The
-// fetch is the only part that waits on the network: the version check, the ini,
-// the download and the log lines stay on the caller, in plugin order.
+// fetch is the only part that waits on the network: the version check, the ini
+// and the download stay on the caller, in plugin order, and so do the per-plugin
+// results and the summary in the log. The "Checking" line, the log lines
+// HttpGetUpdate writes, and the refusal warning for a host that is not allowed
+// come from whichever thread fetches that plugin, so their order across plugins
+// can interleave; the "Checking" line always comes first for its own plugin.
 static std::vector<std::string> FetchSidecarManifests(const std::vector<PluginSidecar>& sidecars, size_t workers)
 {
     std::vector<std::string> manifests(sidecars.size());
     std::atomic<size_t> next{0};
-    std::atomic<size_t> done{0};
+#ifdef MODLOADER_CLIENT_BUILD
+    // The bar shows the count of fetches finished so far. The count and the
+    // call that shows it are taken together, so the bar never steps back.
+    std::mutex progressLock;
+    size_t finished = 0;
+#endif
     auto work = [&]()
     {
         for (size_t i = next.fetch_add(1); i < sidecars.size(); i = next.fetch_add(1))
@@ -746,6 +751,8 @@ static std::vector<std::string> FetchSidecarManifests(const std::vector<PluginSi
             // Nothing may leave a pool thread: an exception there ends the game.
             try
             {
+                LogToFile::Debug("[AutoUpdate][Sidecar] Checking '%s' via %s",
+                                 sidecars[i].dllFilename.c_str(), sidecars[i].manifestUrl.c_str());
 #ifdef MODLOADER_CLIENT_BUILD
                 wchar_t msg[128];
                 swprintf_s(msg, L"Checking %S (%d/%d)", sidecars[i].dllFilename.c_str(),
@@ -760,17 +767,25 @@ static std::vector<std::string> FetchSidecarManifests(const std::vector<PluginSi
                 manifests[i].clear();
             }
 #ifdef MODLOADER_CLIENT_BUILD
-            Splash::SetSubProgress(static_cast<float>(done.fetch_add(1) + 1) / static_cast<float>(sidecars.size()));
+            try
+            {
+                std::lock_guard<std::mutex> lock(progressLock);
+                Splash::SetSubProgress(static_cast<float>(++finished) / static_cast<float>(sidecars.size()));
+            }
+            catch (...) {}
 #endif
         }
     };
 
+    // A thread that cannot start leaves its share to the others and to this thread.
     std::vector<std::thread> pool;
-    for (size_t n = std::min(workers, sidecars.size()); n > 1; --n)
+    try
     {
-        try { pool.emplace_back(work); }
-        catch (const std::system_error&) { break; } // the others, and this thread, take its share
+        pool.reserve(workers);
+        for (size_t n = std::min(workers, sidecars.size()); n > 1; --n)
+            pool.emplace_back(work);
     }
+    catch (...) {}
     work();
     for (std::thread& t : pool)
         t.join();
