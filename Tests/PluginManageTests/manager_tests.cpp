@@ -14,9 +14,12 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <fstream>
 #include <iterator>
+#include <map>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -653,6 +656,166 @@ namespace
 		installer.Shutdown(2000);
 	}
 
+	// ---- the update pass's manifest checks: one at a time, and in a pool -------
+
+	// What the stand-in network answers for one plugin's manifest.
+	enum class Reply { New, Same, Offline, NoVersion, Truncated, DownloadFails, Throws };
+
+	struct Network
+	{
+		std::vector<std::pair<std::string, Reply>> plugins;
+		int delayMs = 0;
+		std::string slowStem; // answers only after every other manifest has, "" for none
+		std::atomic<int> inFlight{ 0 };
+		std::atomic<int> peak{ 0 };
+		std::atomic<size_t> answered{ 0 };
+		std::atomic<bool> slowSawOthers{ false };
+	} g_network;
+
+	const std::string kHost = "https://example.invalid/";
+
+	std::string Answer(const std::string& url)
+	{
+		const std::string stem = url.substr(kHost.size(), url.find('/', kHost.size()) - kHost.size());
+		Reply reply = Reply::Offline;
+		for (const auto& plugin : g_network.plugins)
+			if (plugin.first == stem)
+				reply = plugin.second;
+
+		if (url.find("new.dll") != std::string::npos)
+			return reply == Reply::New ? "NEW-" + stem : std::string();
+
+		const int now = ++g_network.inFlight;
+		for (int seen = g_network.peak; now > seen && !g_network.peak.compare_exchange_weak(seen, now);) {}
+		struct Leave { ~Leave() { --g_network.inFlight; } } leave;
+		if (stem == g_network.slowStem)
+		{
+			for (int i = 0; i < 250 && g_network.answered < g_network.plugins.size() - 1; ++i)
+				Sleep(20);
+			g_network.slowSawOthers = g_network.answered >= g_network.plugins.size() - 1;
+		}
+		else
+		{
+			Sleep(g_network.delayMs);
+		}
+		++g_network.answered;
+
+		const std::string download = "\"download_url\":\"" + kHost + stem + "/new.dll\"";
+		switch (reply)
+		{
+		case Reply::New: return "{\"version\":\"2.0.0\"," + download + "}";
+		case Reply::Same: return "{\"version\":\"1.0.0\"," + download + "}";
+		case Reply::NoVersion: return "{" + download + "}";
+		case Reply::Truncated: return "{\"version\":\"2.0.0\",\"download_url\":\"" + kHost;
+		case Reply::DownloadFails: return "{\"version\":\"2.0.0\"," + download + "}";
+		case Reply::Throws: throw std::runtime_error("the network failed");
+		default: return {};
+		}
+	}
+
+	std::wstring PassDir() { return ExeFolder() + L"sidecar-pass"; }
+
+	// Each plugin's DLL bytes and its version in update_state.ini, once a pass is over.
+	using PassState = std::map<std::string, std::string>;
+
+	PassState RunPass(size_t workers, double* seconds = nullptr)
+	{
+		const std::wstring ini = ExeFolder() + L"ModLoader\\update_state.ini";
+		DeleteFileW(ini.c_str());
+		CreateDirectoryW(PassDir().c_str(), nullptr);
+		WIN32_FIND_DATAW old{};
+		if (const HANDLE search = FindFirstFileW((PassDir() + L"\\*").c_str(), &old); search != INVALID_HANDLE_VALUE)
+		{
+			do DeleteFileW((PassDir() + L"\\" + old.cFileName).c_str());
+			while (FindNextFileW(search, &old));
+			FindClose(search);
+		}
+		g_network.peak = 0;
+		g_network.answered = 0;
+		g_network.slowSawOthers = false;
+		for (const auto& plugin : g_network.plugins)
+		{
+			const std::wstring stem(plugin.first.begin(), plugin.first.end());
+			WriteText(PassDir() + L"\\" + stem + L".dll", ("OLD-" + plugin.first).c_str());
+			WriteText(PassDir() + L"\\" + stem + L".json",
+				("{\"manifest_url\":\"" + kHost + plugin.first + "/m.json\"}").c_str());
+			WritePrivateProfileStringW(L"PluginVersions", (stem + L".dll").c_str(), L"1.0.0", ini.c_str());
+		}
+
+		const auto start = std::chrono::steady_clock::now();
+		UpdaterRunSidecarPass(PassDir(), workers);
+		if (seconds)
+			*seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+
+		PassState state;
+		for (const auto& plugin : g_network.plugins)
+		{
+			const std::wstring stem(plugin.first.begin(), plugin.first.end());
+			wchar_t version[64]{};
+			GetPrivateProfileStringW(L"PluginVersions", (stem + L".dll").c_str(), L"", version, 64, ini.c_str());
+			std::string text;
+			for (const wchar_t* c = version; *c; ++c)
+				text += static_cast<char>(*c);
+			state[plugin.first] = Bytes(PassDir() + L"\\" + stem + L".dll") + " " + text;
+		}
+		return state;
+	}
+
+	void SidecarPass()
+	{
+		SetUpdateFetch(Answer);
+		const size_t workers = UpdaterSidecarWorkers();
+		Expect(workers > 1 && workers <= 4, "the pool is a few workers");
+
+		// A mixed set: the pooled pass leaves exactly what the one-at-a-time pass does.
+		g_network.plugins = { { "P1New", Reply::New }, { "P2Same", Reply::Same }, { "P3Offline", Reply::Offline },
+			{ "P4NoVersion", Reply::NoVersion }, { "P5Truncated", Reply::Truncated },
+			{ "P6DownloadFails", Reply::DownloadFails }, { "P7Throws", Reply::Throws }, { "P8New", Reply::New } };
+		g_network.delayMs = 40;
+		g_network.slowStem.clear();
+		const PassState one = RunPass(1);
+		PassState wanted;
+		for (const auto& plugin : g_network.plugins)
+			wanted[plugin.first] = (plugin.second == Reply::New ? "NEW-" + plugin.first + " 2.0.0" : "OLD-" + plugin.first + " 1.0.0");
+		Expect(one == wanted, "one at a time: only the new ones are replaced, every other plugin keeps its file and version");
+		Expect(g_network.peak == 1, "one at a time is one fetch at a time");
+		bool same = true;
+		for (int run = 0; run < 5; ++run)
+			same = (RunPass(workers) == one) && same;
+		Expect(same, "pooled, five runs: the same files and versions as one at a time");
+		Expect(g_network.peak >= 2 && g_network.peak <= static_cast<int>(workers), "pooled: fetches overlap, never more than the pool");
+
+		// One slow manifest, first in the folder, waits for the rest to be answered: they do not wait for it.
+		g_network.plugins = { { "A1Slow", Reply::New }, { "B1", Reply::New }, { "B2", Reply::Same }, { "B3", Reply::New },
+			{ "B4", Reply::Offline }, { "B5", Reply::New } };
+		g_network.delayMs = 0;
+		g_network.slowStem.clear();
+		const PassState quick = RunPass(1);
+		g_network.slowStem = "A1Slow";
+		double seconds = 0;
+		const PassState slow = RunPass(workers, &seconds);
+		Expect(g_network.slowSawOthers, "the others were answered while the slow one was still waiting");
+		Expect(slow == quick && seconds < 4.5, "the slow one changes no other plugin's result and the pass ends");
+
+		// The measured start-up check was 9 plugins at about 0.38 s each.
+		g_network.plugins.clear();
+		for (int i = 1; i <= 9; ++i)
+			g_network.plugins.push_back({ "T" + std::to_string(i), Reply::Same });
+		g_network.delayMs = 380;
+		g_network.slowStem.clear();
+		double sequential = 0;
+		double pooled = 0;
+		double instant = 0;
+		RunPass(1, &sequential);
+		RunPass(workers, &pooled);
+		g_network.delayMs = 0;
+		RunPass(1, &instant);
+		printf("  [%s] simulated 9 plugins x 380 ms: one at a time %.2f s, pooled (%zu workers) %.2f s; "
+			"the same pass with instant answers %.2f s\n", g_step.c_str(), sequential, workers, pooled, instant);
+		Expect(pooled < sequential * 0.6, "pooled is well under the one-at-a-time time");
+		SetUpdateFetch({});
+	}
+
 	struct Step { const char* name; void (*run)(); };
 	const Step kSteps[] = {
 		{ "disable", Disabling }, { "still-disabled", StillDisabled }, { "uninstall", Uninstalling },
@@ -662,7 +825,7 @@ namespace
 		{ "restore-disabled", RestoringDisabled }, { "restored-stays-disabled", RestoredStaysDisabled },
 		{ "copied-back", CopiedBack }, { "duplicate-name", RestoreBesideACopy }, { "vortex", VortexDeployed },
 		{ "install", Installing },
-		{ "busy-call", BusyCall },
+		{ "busy-call", BusyCall }, { "sidecar-pass", SidecarPass },
 	};
 
 	struct Game
@@ -747,6 +910,7 @@ void RunManagerTests(const std::wstring& root, int& checks, int& failures)
 		{ { L"A", L"B" }, { L"vortex" } },
 		{ { L"A", L"B", L"StuckC" }, { L"install" } },
 		{ { L"A", L"StuckC" }, { L"busy-call" } },
+		{ { L"A" }, { L"sidecar-pass" } },
 	};
 
 	wchar_t self[MAX_PATH]{};
