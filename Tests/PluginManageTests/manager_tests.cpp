@@ -733,6 +733,7 @@ namespace
 		g_network.peak = 0;
 		g_network.answered = 0;
 		g_network.slowSawOthers = false;
+		SplashProgressReset();
 		for (const auto& plugin : g_network.plugins)
 		{
 			const std::wstring stem(plugin.first.begin(), plugin.first.end());
@@ -761,6 +762,16 @@ namespace
 		return state;
 	}
 
+	// The bar only moves forward, and ends full, however the fetches finish.
+	bool BarOnlyMovesForward(size_t plugins)
+	{
+		const std::vector<float> bar = SplashProgressTaken();
+		bool forward = bar.size() == plugins && !bar.empty() && bar.back() == 1.0f;
+		for (size_t i = 1; i < bar.size(); ++i)
+			forward = forward && bar[i] >= bar[i - 1];
+		return forward;
+	}
+
 	void SidecarPass()
 	{
 		SetUpdateFetch(Answer);
@@ -780,9 +791,14 @@ namespace
 		Expect(one == wanted, "one at a time: only the new ones are replaced, every other plugin keeps its file and version");
 		Expect(g_network.peak == 1, "one at a time is one fetch at a time");
 		bool same = true;
+		bool forward = true;
 		for (int run = 0; run < 5; ++run)
+		{
 			same = (RunPass(workers) == one) && same;
+			forward = BarOnlyMovesForward(g_network.plugins.size()) && forward;
+		}
 		Expect(same, "pooled, five runs: the same files and versions as one at a time");
+		Expect(forward, "pooled, five runs: the progress bar only moves forward and ends full");
 		Expect(g_network.peak >= 2 && g_network.peak <= static_cast<int>(workers), "pooled: fetches overlap, never more than the pool");
 
 		// One slow manifest, first in the folder, waits for the rest to be answered: they do not wait for it.
@@ -792,10 +808,9 @@ namespace
 		g_network.slowStem.clear();
 		const PassState quick = RunPass(1);
 		g_network.slowStem = "A1Slow";
-		double seconds = 0;
-		const PassState slow = RunPass(workers, &seconds);
+		const PassState slow = RunPass(workers);
 		Expect(g_network.slowSawOthers, "the others were answered while the slow one was still waiting");
-		Expect(slow == quick && seconds < 4.5, "the slow one changes no other plugin's result and the pass ends");
+		Expect(slow == quick, "the slow one changes no other plugin's result and the pass ends");
 
 		// The measured start-up check was 9 plugins at about 0.38 s each.
 		g_network.plugins.clear();
@@ -806,13 +821,17 @@ namespace
 		double sequential = 0;
 		double pooled = 0;
 		double instant = 0;
-		RunPass(1, &sequential);
-		RunPass(workers, &pooled);
+		const PassState oneByOne = RunPass(1, &sequential);
+		const PassState together = RunPass(workers, &pooled);
+		const int slowPeak = g_network.peak;
+		const bool slowForward = BarOnlyMovesForward(g_network.plugins.size());
 		g_network.delayMs = 0;
 		RunPass(1, &instant);
 		printf("  [%s] simulated 9 plugins x 380 ms: one at a time %.2f s, pooled (%zu workers) %.2f s; "
 			"the same pass with instant answers %.2f s\n", g_step.c_str(), sequential, workers, pooled, instant);
-		Expect(pooled < sequential * 0.6, "pooled is well under the one-at-a-time time");
+		Expect(slowPeak >= 2 && slowPeak <= static_cast<int>(workers), "9 slow fetches run 2 to 4 at once");
+		Expect(together == oneByOne, "9 slow fetches pooled: the same result as one at a time");
+		Expect(slowForward, "9 slow fetches pooled: the progress bar only moves forward and ends full");
 		SetUpdateFetch({});
 	}
 

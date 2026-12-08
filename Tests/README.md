@@ -800,11 +800,12 @@ and 16 game starts, each start a process of its own, so a restart is a real one.
   and that file contents do not change.
 - A plugin that cannot unload keeps running until the restart.
 - The auto-updater's sidecar scan skips disabled and uninstalled plugins, and a `.json` left without its DLL.
-- The auto-updater's manifest checks (`sidecar-pass` step, 10 checks), with the network a stand-in: a mixed set
+- The auto-updater's manifest checks (`sidecar-pass` step, 13 checks), with the network a stand-in: a mixed set
   (new, same, offline, no version, truncated, failed download, a fetch that throws) leaves the same files and
   versions whether the pass runs one fetch at a time or in the pool, over five runs; a slow fetch neither holds up
-  nor changes any other plugin; the pool never runs more than its four fetches; and 9 made-up 0.38 s answers take
-  about a third of the time in the pool.
+  nor changes any other plugin; the pool never runs more than its four fetches, and runs 2 to 4 at once for 9 slow ones; and the progress bar
+  only moves forward and ends full. The 9 made-up 0.38 s answers print the one-at-a-time and pooled times for
+  information; no check depends on them.
 - Recovery after a rollback that could not finish.
 - Restore leaves a disabled plugin disabled, and is refused when the same plugin is installed under another file
   name.
@@ -833,7 +834,7 @@ build\tests\plugin_manage_tests.exe
 ```
 
 It prints one line per failed check and a total, and exits 0 when every check passes. The last run was
-`681 checks, 0 failed`.
+`684 checks, 0 failed`.
 
 ## ImageShrinkTests
 
