@@ -106,20 +106,23 @@ namespace Hooks
 	// Writes up to two addresses, nearest first (one per direction), and returns
 	// how many. The caller allocates; if the first fails it tries the second.
 	//
-	//   query(addr, region)  fills `region` with the region containing addr;
+	//   query(addr, region)  fills `region` with the pages from addr's page to the
+	//                        end of the run that shares its state, as VirtualQuery
+	//                        does (its base is not the start of the whole region);
 	//                        false when there is none (past the address space)
 	//   check(addr)          ReachResult for a block starting at addr: Ok, or
 	//                        which way to move it (TooLow: higher addresses
 	//                        reach, TooHigh: lower ones) and by how much
 	//
-	// A direction ends when `check` says the other way, since every block
-	// further along is worse. No more than 1000 regions are asked about per
-	// direction.
+	// Going up, the search ends when `check` says the other way, since every
+	// block further along is worse; no more than 1000 regions are asked about.
+	// Going down it walks up from the lowest reachable address, at most 20000 regions.
 	template <class Query, class Check>
 	int FindNearestBlocks(uintptr_t target, size_t blockSize, Query&& query, Check&& check, uintptr_t (&out)[2])
 	{
 		constexpr uintptr_t kReach = INT32_MAX;
 		constexpr int kMaxRegions = 1000;
+		constexpr int kMaxScanRegions = 20000;
 		const uintptr_t lo = target > kReach + kBlockGranularity
 			? AlignUpTo(target - kReach, kBlockGranularity) : kBlockGranularity;
 		const uintptr_t hi = AlignDownTo(target + kReach, kBlockGranularity);
@@ -164,43 +167,36 @@ namespace Hooks
 			}
 		}
 
-		// Down: free regions in descending order, the highest fitting block of each.
-		if (query(target, r))
+		// Down: VirtualQuery reports the page it was given, not the start of the region, so the
+		// regions are walked upward from the lowest address that reaches; the last free block
+		// below the target that `check` accepts is the nearest one.
+		uintptr_t addr = lo;
+		for (int i = 0; i < kMaxScanRegions && addr < target && query(addr, r); ++i)
 		{
-			uintptr_t base = r.base;
-			for (int i = 0; i < kMaxRegions && base > lo && query(base - 1, r); ++i)
+			const uintptr_t end = r.base + r.size;
+			if (r.free && end >= blockSize)
 			{
-				const uintptr_t end = r.base + r.size;
-				base = r.base;
-				if (r.free && end >= blockSize)
+				const uintptr_t lowest = AlignUpTo(r.base > lo ? r.base : lo, kBlockGranularity);
+				uintptr_t c = AlignDownTo(end - blockSize, kBlockGranularity);
+				while (c >= lowest)
 				{
-					const uintptr_t lowest = AlignUpTo(r.base > lo ? r.base : lo, kBlockGranularity);
-					uintptr_t c = AlignDownTo(end - blockSize, kBlockGranularity);
-					if (c > hi)
-						c = hi;
-					bool wrongWay = false;
-					while (c >= lowest)
+					const ReachResult rr = check(c);
+					if (rr.reach == Reach::Ok)
 					{
-						const ReachResult rr = check(c);
-						if (rr.reach == Reach::Ok)
-						{
-							down = c;
-							break;
-						}
-						if (rr.reach == Reach::TooLow)
-						{
-							wrongWay = true;
-							break;
-						}
-						const uintptr_t step = AlignUpTo(static_cast<uintptr_t>(rr.shift), kBlockGranularity);
-						if (step == 0 || step > c - lowest)
-							break;
-						c -= step;
-					}
-					if (down || wrongWay)
+						down = c;
 						break;
+					}
+					if (rr.reach == Reach::TooLow)
+						break;
+					const uintptr_t step = AlignUpTo(static_cast<uintptr_t>(rr.shift), kBlockGranularity);
+					if (step == 0 || step > c - lowest)
+						break;
+					c -= step;
 				}
 			}
+			if (end <= addr)
+				break;
+			addr = end;
 		}
 
 		int n = 0;

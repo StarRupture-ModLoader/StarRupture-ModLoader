@@ -885,10 +885,10 @@ namespace Hooks
 		{
 			// No block near the function. Fine when nothing in the stolen bytes depends on where
 			// it sits; RelocateStolen below says whether that is so.
-			ModLoaderLogger::LogWarn(L"[Hooks] WARN: Hook::InstallRaw: no free block within 2 GB of 0x%llX for '%S' (%S)",
-			                         static_cast<unsigned long long>(target), hookName, hookOwner);
+			ModLoaderLogger::LogDebug(L"[Hooks] Hook::InstallRaw: no free block within 2 GB of 0x%llX for '%S' (%S)",
+			                          static_cast<unsigned long long>(target), hookName, hookOwner);
 			trampoline = static_cast<uint8_t*>(
-				VirtualAlloc(nullptr, trampolineSize, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+				VirtualAlloc(nullptr,trampolineSize, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
 		}
 
 		if (!trampoline)

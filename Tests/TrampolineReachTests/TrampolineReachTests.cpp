@@ -460,12 +460,17 @@ struct FakeMemory
 {
 	std::vector<MemRegion> regions;
 
+	// Like VirtualQuery: the base is the page of `addr`, and the size counts forward from that
+	// page to the end of the region, not from the start of the region.
 	bool Query(uintptr_t addr, MemRegion& out) const
 	{
+		const uintptr_t page = addr & ~static_cast<uintptr_t>(0xFFF);
 		for (const MemRegion& m : regions)
 			if (addr >= m.base && addr - m.base < m.size)
 			{
-				out = m;
+				out.base = page > m.base ? page : m.base;
+				out.size = m.base + m.size - out.base;
+				out.free = m.free;
 				return true;
 			}
 		return false;
@@ -597,6 +602,25 @@ static void Test_OnlyBelowWhenNothingAboveIsFree()
 	CHECK(n == 1);
 	CHECK(out[0] == 0x13FFF0000);
 	CHECK(Reaches(stolen, kSrc, out[0]));
+}
+
+static void Test_ATargetDeepInsideTheImageStillFindsSpaceBelow()
+{
+	// VirtualQuery gives the page asked about, not the start of the region, so the walk down
+	// has to cope with a target 96 MB into the image and nothing free above it.
+	FakeMemory mem;
+	mem.regions = {
+		Free(0x10000, 0x140000000),
+		Used(0x140000000, 0x7FFFFFFF0000),
+	};
+	const uintptr_t target = kSrc + 0x6000000;
+	const Bytes stolen = MovRaxRip(target, target + 0x100);
+
+	uintptr_t out[2];
+	const int n = Find(mem, target, kBlock, stolen, out);
+	CHECK(n == 1);
+	CHECK(out[0] == 0x13FFF0000);
+	CHECK(Reaches(stolen, target, out[0]));
 }
 
 static void Test_TheNearerSideComesFirst()
@@ -821,6 +845,7 @@ int main()
 		T(Test_TheBlockNextToTheImageIsChosenNotTheFarthest),
 		T(Test_OnlyAboveWhenNothingBelowReaches),
 		T(Test_OnlyBelowWhenNothingAboveIsFree),
+		T(Test_ATargetDeepInsideTheImageStillFindsSpaceBelow),
 		T(Test_TheNearerSideComesFirst),
 		T(Test_OccupiedAndTooSmallRegionsAreSkipped),
 		T(Test_ABlockThatDoesNotReachIsNotOffered),
