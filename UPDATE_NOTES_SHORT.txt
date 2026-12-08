@@ -3,6 +3,7 @@ Safer updates: only from GitHub or the mod's own site, never to an older version
 RELOAD and UNLOAD wait for a mod to finish first
 Fixes: launch options no longer show in the logs, mod web pages work again, a newer loader is named when a mod needs one
 Vortex users get a tip on keeping an update
+Fixed a crash that could happen on some PCs when a mod hooks a game function
 Plugin authors: plugins can now check each other, the server's address and the plugin catalog
 
 Number settings: a mod can show common values as buttons plus a number box instead of a slider (plugin authors: GetPluginConfigDisplay)

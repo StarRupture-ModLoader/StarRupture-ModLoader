@@ -382,6 +382,27 @@ build\tests\hook_broker_tests.exe
 
 It prints each test's name and any failed check, and exits 0 when every check passes.
 
+## TrampolineReachTests
+
+A console program for where a hook's trampoline goes and whether the stolen bytes still work from
+there (`hooks/trampoline_reach.h` and `hooks_common.cpp`). It feeds byte strings to `RelocateStolen`
+and checks the result: a `[rip+disp32]` operand and every branch kind (`EB`, `7x`, `E8`, `E9`, `0F 8x`)
+get a new displacement, short branches grow, bytes with no relative operand are copied unchanged,
+the edge of the 32-bit range works, and an operand that cannot reach fails with the instruction named
+and the direction the trampoline would have to move. It feeds a fake memory map to `FindNearestBlocks`
+(free space only above, only below, both, nothing free, blocks too small, a block that does not reach)
+and checks that the nearest block that reaches is chosen. It also puts one real patch on a function in
+a page of its own: a hook whose operand reaches is installed and still works, a hook whose operand cannot
+reach is refused with a WARN, and a form the decoder does not read is copied and flagged with a WARN.
+The logger is the only test double.
+
+```
+msbuild Tests\TrampolineReachTests\TrampolineReachTests.vcxproj /p:Configuration="Client Release" /p:Platform=x64
+build\tests\trampoline_reach_tests.exe
+```
+
+It prints each test's name and any failed check, and exits 0 when every check passes.
+
 ## VersionMapTests
 
 A console program like LayoutCheckTests, for the loader's map keys (interface v72): a plugin's
