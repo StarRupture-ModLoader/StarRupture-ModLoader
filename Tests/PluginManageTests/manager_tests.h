@@ -1,9 +1,19 @@
 #pragma once
+#include <functional>
 #include <string>
 #include <vector>
 
 // The DLL file names the plugin updater would check in this Plugins folder.
 std::vector<std::string> UpdaterSidecars(const std::wstring& pluginsDir);
+
+// Stands in for the network in the updater's sidecar pass: gets each address it asks for and
+// returns the body, or "" for a fetch that failed. With none set, nothing answers.
+void SetUpdateFetch(std::function<std::string(const std::string& url)> fetch);
+
+// Runs the updater's sidecar pass over a Plugins folder with that many fetch workers, and the
+// number it uses.
+void UpdaterRunSidecarPass(const std::wstring& pluginsDir, size_t workers);
+size_t UpdaterSidecarWorkers();
 
 // The cut query the plugin manager gave the hook broker, or null.
 const void* RegisteredCutQuery();
