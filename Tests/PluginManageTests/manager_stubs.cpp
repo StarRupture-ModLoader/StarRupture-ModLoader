@@ -35,6 +35,8 @@
 #include "UI/global_settings.h"
 #include "UI/toast.h"
 #include "UI/update_notice_window.h"
+#include <mutex>
+#include <vector>
 #include "manager_tests.h"
 
 #undef MoveFileExW
@@ -105,10 +107,33 @@ namespace ModLoaderLogger
 	void ForgetPluginSchema(const char*) {}
 }
 
+namespace
+{
+	std::mutex g_progressLock;
+	std::vector<float> g_progress;
+	void TakeProgress(float fraction)
+	{
+		std::lock_guard<std::mutex> lock(g_progressLock);
+		g_progress.push_back(fraction);
+	}
+}
+
+std::vector<float> SplashProgressTaken()
+{
+	std::lock_guard<std::mutex> lock(g_progressLock);
+	return g_progress;
+}
+
+void SplashProgressReset()
+{
+	std::lock_guard<std::mutex> lock(g_progressLock);
+	g_progress.clear();
+}
+
 namespace Splash
 {
 	void SetSubStatus(const wchar_t*) {}
-	void SetSubProgress(float) {}
+	void SetSubProgress(float fraction) { TakeProgress(fraction); }
 	void ClearSubBar() {}
 }
 

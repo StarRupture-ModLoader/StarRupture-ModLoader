@@ -15,6 +15,10 @@ void SetUpdateFetch(std::function<std::string(const std::string& url)> fetch);
 void UpdaterRunSidecarPass(const std::wstring& pluginsDir, size_t workers);
 size_t UpdaterSidecarWorkers();
 
+// The values the sidecar pass gave the splash's progress bar since the last reset, in call order.
+std::vector<float> SplashProgressTaken();
+void SplashProgressReset();
+
 // The cut query the plugin manager gave the hook broker, or null.
 const void* RegisteredCutQuery();
 
