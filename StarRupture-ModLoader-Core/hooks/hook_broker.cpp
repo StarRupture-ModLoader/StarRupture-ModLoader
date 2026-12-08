@@ -179,7 +179,7 @@ namespace Hooks::Broker
 			// does before it patches the target: a thread that calls the target
 			// the moment the patch lands finds somewhere to go.
 			void** const headSlot = reinterpret_cast<void**>(fresh.headThunk + kThunkSlotOff);
-			if (!fresh.prologue.InstallRaw(target, fresh.headThunk, headSlot))
+			if (!fresh.prologue.InstallRaw(target, fresh.headThunk, headSlot, owner, name))
 			{
 				LogToFile::Error("[HookBroker] Could not install the prologue patch at 0x%llX",
 					static_cast<unsigned long long>(target));
@@ -191,9 +191,11 @@ namespace Hooks::Broker
 			g_chains.push_back(std::move(fresh));
 			chain = &g_chains.back();
 
-			LogToFile::Debug("[HookBroker] New chain at 0x%llX (trampoline 0x%llX)",
+			LogToFile::Info("[HookBroker] Hooked '%s' (%s) at 0x%llX: trampoline 0x%llX, %zu bytes stolen",
+				name ? name : "(unnamed)", owner ? owner : "modloader",
 				static_cast<unsigned long long>(target),
-				static_cast<unsigned long long>(chain->trampoline));
+				static_cast<unsigned long long>(chain->trampoline),
+				chain->prologue.patchSize);
 		}
 
 		uint8_t* linkThunk = AllocateThunk();

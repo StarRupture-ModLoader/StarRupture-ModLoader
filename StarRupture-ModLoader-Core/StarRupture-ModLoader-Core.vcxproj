@@ -474,6 +474,7 @@
     <ClInclude Include="hooks\game\world_begin_play\world_begin_play.h" />
     <ClInclude Include="hooks\game\world_end_play\world_end_play.h" />
     <ClInclude Include="hooks\hooks_common.h" />
+    <ClInclude Include="hooks\trampoline_reach.h" />
     <ClInclude Include="hooks\hook_broker.h" />
     <ClInclude Include="hooks\symbol_resolver.h" />
     <ClInclude Include="hooks\hooks_interface.h" />
