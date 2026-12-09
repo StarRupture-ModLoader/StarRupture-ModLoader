@@ -1,6 +1,3 @@
-Browse tab: find, install and update mods in game, turn them off, uninstall or restore them
-Safer updates: only from GitHub or the mod's own site, never to an older version
-RELOAD and UNLOAD wait for a mod to finish first
-Fixes: launch options no longer show in the logs, mod web pages work again, a newer loader is named when a mod needs one
-Vortex users get a tip on keeping an update
-Plugin authors: plugins can now check each other, the server's address and the plugin catalog
+Mods run again on servers using the latest game update, with their features on
+The latest game update's version object map entries are built in, so mods work before the online version map refresh arrives
+The loader finds its server functions again, plus the ones ServerUtility and KeepTicking use
