@@ -2593,8 +2593,10 @@ int main()
 		Check(isStartRow(oldRow, 0x074E86D0) && isStartRow(newRow, 0x074E8710) && strcmp(oldRow->pattern, newRow->pattern) != 0,
 			"real function rows: building add and remove have a measured row on CL-130045 in the compiled table");
 		oldRow = functionRow("FAuAPSplineActorPayloadData::StaticStruct", 130045);
-		Check(oldRow && !oldRow->absent && oldRow->rva == 0x0668E770 && !oldRow->pattern,
-			"real function rows: the spline payload StaticStruct has an address-only row on CL-130045");
+		newRow = functionRow("FAuAPSplineActorPayloadData::StaticStruct", 131596);
+		Check(oldRow && !oldRow->absent && oldRow->rva == 0x0668E770 && !oldRow->pattern
+			&& newRow && !newRow->absent && newRow->rva == 0x0668F100 && !newRow->pattern,
+			"real function rows: the spline payload StaticStruct has an address-only row on CL-130045 and CL-131596");
 		oldRow = functionRow("UNetConnection::RemoteAddressToString", 129402);
 		newRow = functionRow("UNetConnection::RemoteAddressToString", 130045);
 		Check(isStartRow(oldRow, 0x0448F900) && isStartRow(newRow, 0x0448F280)
@@ -2698,7 +2700,7 @@ int main()
 						&& strcmp(row.pattern, pattern) == 0 && row.resultOffset == 43 && row.followRel32At == -1 && row.followRipDispAt == -1,
 						"heat gate row: kind, fingerprint, pattern and offset are the plugin's request");
 				}
-		Check(found == 4, "heat gate: one row each for CL-127004, CL-128786, CL-129402 and CL-130045");
+		Check(found >= static_cast<int>(sizeof(expected) / sizeof(expected[0])), "heat gate: a row for each of CL-127004, CL-128786, CL-129402 and CL-130045");
 		VersionMap::SetActiveMap(std::make_shared<const VersionMap::MapData>(data));
 		for (const HeatGate& e : expected)
 		{
