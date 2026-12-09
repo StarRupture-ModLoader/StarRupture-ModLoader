@@ -1410,6 +1410,48 @@ namespace
                 && offsetOf(server131596, "FTransform", "Scale3D") == offsetOf(server, "FTransform", "Scale3D"),
             "FTransform, which compiled code reads, keeps its 127004 values in the 131596 table");
 
+        // The three members the 131596 build removed are not in its table.
+        const auto hasRow = [&](const std::vector<LayoutCheck::TableClass>& table, const char* cls, const char* member)
+        { return offsetOf(table, cls, member) >= 0; };
+        Check(!hasRow(server131596, "ACrAPHelper", "SnappedActors")
+                && !hasRow(server131596, "FCrLogisticsVerticalConnectorFragment", "State")
+                && !hasRow(server131596, "FCrLogisticsVerticalConnectorFragment", "bUpDirection"),
+            "the 131596 table has no row for the members the build removed");
+        Check(hasRow(server, "ACrAPHelper", "SnappedActors") && hasRow(server, "FCrLogisticsVerticalConnectorFragment", "State"),
+            "the 127004 table still has them");
+
+        // An independent oracle: the 130045 client table was made from the game's own SDK and
+        // passes live on a 131596 client, so every class and row both tables list must agree.
+        {
+            const std::vector<LayoutCheck::TableClass> client130045 = kClientTables[1].read();
+            Check(kClientTables[1].cl == 130045, "the second client table is the 130045 one");
+            int sharedClasses = 0, sharedRows = 0, different = 0;
+            for (const LayoutCheck::TableClass& s : server131596)
+            {
+                const LayoutCheck::TableClass* c = ClassNamed(client130045, s.name);
+                if (!c)
+                    continue;
+                ++sharedClasses;
+                for (const LayoutCheck::TableRow& sr : s.rows)
+                    for (const LayoutCheck::TableRow& cr : c->rows)
+                    {
+                        if (std::string(sr.name) != cr.name)
+                            continue;
+                        ++sharedRows;
+                        if (sr.offset != cr.offset || sr.size != cr.size || sr.boolMask != cr.boolMask)
+                        {
+                            ++different;
+                            std::printf("  differs: %s::%s server %u/%u/%u client %u/%u/%u\n", s.name, sr.name, sr.offset, sr.size,
+                                sr.boolMask, cr.offset, cr.size, cr.boolMask);
+                        }
+                    }
+            }
+            Check(sharedClasses > 0 && sharedRows > 0 && different == 0,
+                "every row the 131596 server table shares with the 130045 client table is equal");
+            std::printf("  info: 131596 server vs 130045 client: %d shared classes, %d shared rows, %d different\n", sharedClasses,
+                sharedRows, different);
+        }
+
         // A 131596 game against the 131596 table: nothing changed, no safe-off.
         const LayoutCheck::Result same131596 = CompareWith(server131596, AsGame(server131596));
         Check(same131596.mismatched == 0 && same131596.missing == 0 && same131596.checked == same131596.classes
