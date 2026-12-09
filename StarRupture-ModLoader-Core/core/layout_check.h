@@ -77,6 +77,16 @@ namespace LayoutCheck
         return true;
     }
 
+    // Whether one of `tables` is for the game build `cl`.
+    template <class TableT, size_t TableCount>
+    constexpr bool HasTableFor(const TableT (&tables)[TableCount], uint32_t cl)
+    {
+        for (size_t i = 0; i < TableCount; ++i)
+            if (tables[i].cl == cl)
+                return true;
+        return false;
+    }
+
     // The reflected layout of one member of a native class or script struct
     // (member empty: the struct's own size), for field requests
     // (VersionMap::SetLiveFieldSource). The member is looked up in the struct

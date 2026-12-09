@@ -545,8 +545,17 @@ namespace LayoutCheck
 #include "layout_tables.h"
 #include "../hooks/game/version_map_built.h"
 
+#if defined(MODLOADER_SERVER_BUILD)
+// A server table may be newer than the SDK the loader is built from (one made
+// from the game's own PDB, tools/Update-LayoutTable-FromPdb.mjs), but the SDK's
+// own table must be listed.
+static_assert(LayoutCheck::HasTableFor(LayoutCheck::kTables, VersionMap::kBuiltCL)
+        && LayoutCheck::kTables[std::size(LayoutCheck::kTables) - 1].cl >= VersionMap::kBuiltCL,
+    "no server layout table is for the SDK's game build, or the newest is older than it: regenerate it (tools/Update-LayoutTable.ps1 -Server) and list it in layout_tables.h");
+#else
 static_assert(LayoutCheck::kTables[std::size(LayoutCheck::kTables) - 1].cl == VersionMap::kBuiltCL,
     "the newest layout table is for another game build than the SDK: regenerate it (tools/Update-LayoutTable.ps1) and list it in layout_tables.h");
+#endif
 
 namespace LayoutCheck
 {

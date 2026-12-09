@@ -6,13 +6,15 @@
 #include "layout_table_127004.generated.h"
 #include "layout_table_130045.generated.h"
 #include "layout_table_server_127004.generated.h"
+#include "layout_table_server_131596.generated.h"
 
 // The layout tables the loader carries, one per game build it checks, oldest
 // first (tools\Update-LayoutTable.ps1 writes each into its own file and
 // namespace). The running game's own CL picks the table it is checked against
 // (LayoutCheck::SelectTable); a build that has none is checked against the
-// newest, which is the table of the SDK the loader is built against
-// (VersionMap::kBuiltCL, asserted in layout_check.cpp). A table for a new
+// newest. On a client the newest is the table of the SDK the loader is built
+// against (VersionMap::kBuiltCL); a server may carry newer ones (asserted in
+// layout_check.cpp). A table for a new
 // build is listed here (include, Read function, kClientTables entry) and in the
 // Core and LayoutCheckTests projects.
 //
@@ -21,10 +23,10 @@
 // list of the build being compiled; the offline test, which defines neither
 // build, sees the client's.
 static_assert(SrLayoutTable_127004::kFormatVersion == 1 && SrLayoutTable_130045::kFormatVersion == 1
-        && SrLayoutTable_Server_127004::kFormatVersion == 1,
+        && SrLayoutTable_Server_127004::kFormatVersion == 1 && SrLayoutTable_Server_131596::kFormatVersion == 1,
     "layout_check.cpp reads layout table format 1");
 static_assert(SrLayoutTable_127004::kDetail == 1 && SrLayoutTable_130045::kDetail == 1
-        && SrLayoutTable_Server_127004::kDetail == 1,
+        && SrLayoutTable_Server_127004::kDetail == 1 && SrLayoutTable_Server_131596::kDetail == 1,
     "an embedded layout table needs member sizes and bool masks (generate it with --sdk)");
 
 namespace LayoutCheck
@@ -56,6 +58,12 @@ namespace LayoutCheck
             return ReadTable(SrLayoutTable_Server_127004::kNames, SrLayoutTable_Server_127004::kClasses, SrLayoutTable_Server_127004::kRows,
                 SrLayoutTable_Server_127004::kConsumers, SrLayoutTable_Server_127004::kClassConsumers);
         }
+
+        inline std::vector<TableClass> ReadServer131596()
+        {
+            return ReadTable(SrLayoutTable_Server_131596::kNames, SrLayoutTable_Server_131596::kClasses, SrLayoutTable_Server_131596::kRows,
+                SrLayoutTable_Server_131596::kConsumers, SrLayoutTable_Server_131596::kClassConsumers);
+        }
     }
 
     // Strictly increasing by CL: the last is the newest.
@@ -65,9 +73,12 @@ namespace LayoutCheck
     };
 
     // The server's, made from the Server SDK: the server build is checked against
-    // these, never the client's, whose classes and sizes differ.
+    // these, never the client's, whose classes and sizes differ. A table newer
+    // than the server SDK (VersionMap::kBuiltCL) is made from the game's own
+    // PDB (tools\Update-LayoutTable-FromPdb.mjs).
     inline constexpr TableEntry kServerTables[] = {
         { SrLayoutTable_Server_127004::kBuiltCL, SrLayoutTable_Server_127004::kClassCount, SrLayoutTable_Server_127004::kRowCount, tables_detail::ReadServer127004 },
+        { SrLayoutTable_Server_131596::kBuiltCL, SrLayoutTable_Server_131596::kClassCount, SrLayoutTable_Server_131596::kRowCount, tables_detail::ReadServer131596 },
     };
 
     static_assert(TablesStrictlyIncreasing(kClientTables), "kClientTables must list the tables oldest first, one per CL");
