@@ -23,7 +23,7 @@ image size). There are four kinds of row.
 | data | a global's name | A function row of kind `DATA` |
 | field | `Class::Member` | `offset`, `size`, a bool mask, and the member's new name when it was renamed |
 | absent | any function key | No locator: CI could not place the key on that build |
-| absent (field) | `Class::Member` | A member the game build does not have. It is the `kAbsentFields` array in the generated header, which the loader reads; the version map file has no such line |
+| absent (key) | `Class::Member`, or the key of a function or global | A member or function the game build does not have. It is the `kAbsentFields` array in the generated header, which the loader reads; the version map file has no such line |
 
 **Key.** A key names a function, a global or a member in Dumper-7 naming. A global key (kinds
 `FUNCTION_START` and `DATA`) names one game symbol, the same for every plugin, and has no `/`. A
@@ -47,9 +47,10 @@ a global key it lists the owners whose requests CI tested; for a site key it car
 tested. It binds only those requests: they fail with no fallback, because their locators were
 found unsafe on that build. A verified row replaces an `absent` row; nothing else does.
 
-An absent field is a member the game build does not have, for example a class that arrives in a
-later build. A request for it on that build is answered "not in this game version" and nothing
-else is tried, not even a row the plugin brings. That answer is not a failure: see
+An absent key is a member or a function the game build does not have, for example a class that
+arrives in a later build, or a function that build lacks. A request for it on that build, by
+`ResolveField` or by `Resolve` with that key as the hook name, is answered "not in this game
+version" and nothing else is tried, not even a row or a pattern the plugin brings. That answer is not a failure: see
 [Features](#features). The list is compiled into the loader (`kAbsentFields`); the version map
 file cannot carry it.
 On CL-127004 the hotbar members `UCrHotbarLocalPlayerSubsystem::CurrentHotbarIndex` and `::Hotbars`,
@@ -296,13 +297,20 @@ What the loader does with it:
   that feature off. The plugin still loads, `refused` stays false, and `GetCommitSerial()` still
   bumps so the failure window opens.
 - A key that fails and belongs to no feature refuses the plugin, as before.
-- A field key the version map lists as absent on the running build is not a failure. The feature
-  goes off and the plugin loads, but it is not in the failure window, `GetCommitSerial()` does
+- A key (a member or a function) the version map lists as absent on the running build is not a
+  failure. The feature goes off and the plugin loads, but it is not in the failure window, `GetCommitSerial()` does
   not bump, and the log line is
   `[Map] <plugin>: feature "<title>" is not in this game version: <keys>`. The hook failures
   report lists it under "Not in this game version", and the config page says
   `<title> is not in this game version`. With no feature listing the key, the plugin is refused
   as for any other key.
+- A feature can also have a `notInBuild` flag (an appended member of `PluginFeatureDesc`, next to
+  `enabled`). The loader sets it true when a key of the feature is absent on the running build and
+  no other key of it failed or waits, and false otherwise, so `!enabled && notInBuild` means this
+  build has no such code. The server's list never sets it. A late field resolve and the
+  server's list rewrite it, so it follows the build. It is written like `enabled`: read it with
+  `std::atomic_ref<bool>` from another thread. A loader without it never writes it, so a plugin
+  starts it false, which reads as unknown.
 - The failure window lists the feature by its title; the log has one line,
   `[Map] <plugin>: feature "<title>" is off: <keys> (<reason>)`.
 - Its config entries are reported as off (`PluginHookReport::ConfigOffReason`) so the config page

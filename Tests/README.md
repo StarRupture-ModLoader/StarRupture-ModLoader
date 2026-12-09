@@ -411,6 +411,12 @@ The pattern scan, the scan cache, the game version and the log are test doubles
 - A key the map does not hold: the own pattern, or with none a failure; a global key with a `/`
   reads nothing; a plugin named `ModLoader` is refused.
 - Two loaded plugins with the same name: neither reads site keys, and a global key is unaffected.
+- Function keys in the absent list (a list injected for the test, never a real row): a `Resolve` on a listed
+  key returns 0 without a scan and is not a failure, a feature that lists it goes off with `notInBuild` true, an
+  absent key plus a real miss leaves `notInBuild` false whichever came first, a key no feature lists still
+  refuses the plugin, a row for another build changes nothing, and a description that ends before
+  `notInBuild` leaves the flag untouched. A late field resolve and the server's list write `notInBuild` again
+  from the build alone.
 - Fields: a native member only the map holds takes the map's row; an own row that agrees passes,
   one that disagrees for any build is refused, and one for a build the map lacks is used. A key
   naming another class or member is set aside; a row recording a rename is used. A map row that
