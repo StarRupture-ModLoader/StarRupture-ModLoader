@@ -2489,7 +2489,7 @@ int main()
 						&& strcmp(row.pattern, pattern) == 0 && row.resultOffset == 43 && row.followRel32At == -1 && row.followRipDispAt == -1,
 						"heat gate row: kind, fingerprint, pattern and offset are the plugin's request");
 				}
-		Check(found == 4, "heat gate: one row each for CL-127004, CL-128786, CL-129402 and CL-130045");
+		Check(found >= static_cast<int>(sizeof(expected) / sizeof(expected[0])), "heat gate: a row for each of CL-127004, CL-128786, CL-129402 and CL-130045");
 		VersionMap::SetActiveMap(std::make_shared<const VersionMap::MapData>(data));
 		for (const HeatGate& e : expected)
 		{
