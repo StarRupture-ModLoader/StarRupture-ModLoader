@@ -1,4 +1,5 @@
 // layout_table.generated.h: generated, do not edit. Plain data, no includes beyond <cstdint>.
+// layout-table-source: game PDB (tools/Update-LayoutTable-FromPdb.mjs), not the SDK
 // Layout of the used Game-SDK classes at the built CL, for the startup layout check.
 #pragma once
 

@@ -31,8 +31,9 @@
 //       so the runtime check still reports it.
 //   A class that did not move is written as it was. The output is deterministic.
 //
+// gen writes the marker line `// layout-table-source: game PDB ...` as the header's second line.
 // roundtrip feeds the old table's own values back as a report and checks the written header
-// equals the old one byte for byte.
+// equals the old one byte for byte (the marker line aside).
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -154,6 +155,20 @@ function render(lib, table, namespace) {
   return lib.renderHeader({ ...table, tagged: table.tagged ?? true }, { namespace });
 }
 
+// A table made here says so on its second line, so CI can tell it from one made
+// from an SDK (tools/Update-LayoutTable.ps1) and not regenerate it from the SDK.
+const MARKER = '// layout-table-source: game PDB (tools/Update-LayoutTable-FromPdb.mjs), not the SDK';
+
+function withMarker(text) {
+  const lines = text.split('\n');
+  lines.splice(1, 0, MARKER);
+  return lines.join('\n');
+}
+
+function withoutMarker(text) {
+  return text.split('\n').filter((l) => l !== MARKER).join('\n');
+}
+
 async function main(argv) {
   const [cmd, ...rest] = argv;
   if (cmd === 'keys') {
@@ -176,7 +191,7 @@ async function main(argv) {
     const report = lib.parseLayoutReport(readFileSync(pos[1], 'utf8'), pos[1]);
     const perBuild = new Set(opt['per-build'] ? readFileSync(opt['per-build'], 'utf8').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#')) : []);
     const { table, decisions, unresolved } = build(old, report, Number(opt.cl), perBuild);
-    const text = render(lib, table, opt.namespace);
+    const text = withMarker(render(lib, table, opt.namespace));
     if (opt.out) writeFileSync(opt.out, text);
     else process.stdout.write(text);
     if (opt['report-json']) writeFileSync(opt['report-json'], JSON.stringify({ cl: Number(opt.cl), decisions, unresolved }, null, 2) + '\n');
@@ -195,7 +210,7 @@ async function main(argv) {
       for (const r of c.rows) report.push({ key: `${c.name}::${r.member}`, result: 'OK', offset: r.offset, size: r.size, boolMask: r.mask });
     }
     const out = render(lib, build(table, report, table.cl, new Set()).table, ns);
-    const same = out === text.replace(/\r\n/g, '\n');
+    const same = out === withoutMarker(text.replace(/\r\n/g, '\n'));
     process.stdout.write(same ? `roundtrip: identical (${out.length} bytes)\n` : 'roundtrip: DIFFERENT\n');
     if (!same) process.exitCode = 3;
   } else {
