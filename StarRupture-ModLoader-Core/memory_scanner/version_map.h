@@ -407,6 +407,13 @@ namespace VersionMap
 	bool SelectField(const char* owner, const FieldRequest& request, const Exe& running,
 		FieldValue& out, std::string& error, bool* pending = nullptr, bool* absent = nullptr);
 
+	// Whether a key of a Resolve (a function or a data address, by the name the plugin passes) is
+	// listed as absent on the running build: the game has no such code. The list is the one SelectField
+	// reads, so a member and a function share it; it is compiled only. True: detail says "not in this
+	// game version (CL-n)", the [Map] line is logged, and the caller records the key as absent and
+	// scans nothing. Like a field, a plugin the map is switched off for (modloader.ini) is not held to it.
+	bool SelectAbsentKey(const char* owner, const char* key, const Exe& running, std::string& detail);
+
 	// How one size request (member empty) came out, for the compatibility report:
 	// the row it was set against, the size the game reflects, and which of the
 	// two it was served from. A repeat of the same plugin and key replaces the

@@ -200,9 +200,13 @@ namespace PluginHookReport
     // After the session closes the loader writes it only for the server's list
     // (ApplyHostRules) and a late resolve (LateResolved). False, with nothing declared,
     // for no session, an empty id, title or key list, or an id already declared.
+    // *notInBuild (may be null) is false now, and true while the feature has a key the
+    // game build does not have (RecordAbsent) and no other miss (a failed or waiting key).
+    // It is rewritten by every record and late resolve that changes that, and by the
+    // server's list (which never makes it true: it reflects the build alone).
     bool DeclareFeature(const IPluginSelf* self, const char* id, const char* title,
                         const std::vector<std::string>& keys, const std::vector<std::string>& configKeys,
-                        bool* enabled);
+                        bool* enabled, bool* notInBuild = nullptr);
 
     // True once a core failure has been recorded in this session (a miss on a
     // key no feature lists). What IPluginHookScanner's HasFailures() answers,
