@@ -2384,8 +2384,10 @@ int main()
 		Check(isStartRow(oldRow, 0x074E86D0) && isStartRow(newRow, 0x074E8710) && strcmp(oldRow->pattern, newRow->pattern) != 0,
 			"real function rows: building add and remove have a measured row on CL-130045 in the compiled table");
 		oldRow = functionRow("FAuAPSplineActorPayloadData::StaticStruct", 130045);
-		Check(oldRow && !oldRow->absent && oldRow->rva == 0x0668E770 && !oldRow->pattern,
-			"real function rows: the spline payload StaticStruct has an address-only row on CL-130045");
+		newRow = functionRow("FAuAPSplineActorPayloadData::StaticStruct", 131596);
+		Check(oldRow && !oldRow->absent && oldRow->rva == 0x0668E770 && !oldRow->pattern
+			&& newRow && !newRow->absent && newRow->rva == 0x0668F100 && !newRow->pattern,
+			"real function rows: the spline payload StaticStruct has an address-only row on CL-130045 and CL-131596");
 		oldRow = functionRow("UNetConnection::RemoteAddressToString", 129402);
 		newRow = functionRow("UNetConnection::RemoteAddressToString", 130045);
 		Check(isStartRow(oldRow, 0x0448F900) && isStartRow(newRow, 0x0448F280)
