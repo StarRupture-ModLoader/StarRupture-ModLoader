@@ -90,6 +90,9 @@
     not in the server table, and so cannot switch a server's plugins off. The
     list of files comes from the project file. Cannot be combined with
     -SdkClient or -Cl.
+    A server table for a game build newer than the SDK is not made here: it comes from
+    the game's symbol file with tools\Update-LayoutTable-FromPdb.mjs and carries a
+    marker line (line 2) saying so.
 
 .EXAMPLE
     .\tools\Update-LayoutTable.ps1 -Generator ..\starrupture-ci\ci\layout-table.mjs `
