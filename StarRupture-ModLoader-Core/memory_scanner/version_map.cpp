@@ -1795,6 +1795,15 @@ namespace VersionMap
 		return false;
 	}
 
+	bool SelectAbsentKey(const char* owner, const char* key, const Exe& running, std::string& detail)
+	{
+		if (!key || !AbsentOnBuild(owner, key, running))
+			return false;
+		detail = "not in this game version (" + ClText(running.cl) + ")";
+		LogPick(owner, key, detail);
+		return true;
+	}
+
 	FieldRequest LoaderFieldRequest(const char* key, uint32_t size, int32_t builtOffset)
 	{
 		FieldRequest request;
