@@ -476,6 +476,12 @@ namespace ScanPatterns
 #if defined(MODLOADER_SERVER_BUILD)
 	// Game and engine functions, server build only. Plugins ask for them by name;
 	// the server scan finds them on a new build with these.
+	// Measured by scanning the CL 131596 server exe: five of these patterns (the two
+	// ACrAPHelperActorCustom ones, ACrAPHelperDynamicPillar::CheckStability,
+	// UCrBuildingComponent::GetPlacementResourceConditionResult and
+	// UCrSaveSubsystem::OnPreLoadMap) match only the server code shape from CL 131596 on.
+	// UCrBuildingStabilitySubsystem::IsSocketFree and the StaticStruct call site
+	// below also still match client build 127004.
 
 	// ACrAPHelper::GetBoxCollisionResult
 	// The overload taking (FVector min, FVector max, TArray<AActor*>,
@@ -485,15 +491,15 @@ namespace ScanPatterns
 
 	// ACrAPHelperActorCustom::CheckMainMeshCollision
 	inline constexpr auto ACrAPHelperActorCustom_CheckMainMeshCollision =
-		"40 55 53 56 57 41 55 48 8D AC 24 ?? ?? ?? ?? 48 81 EC ?? ?? ?? ?? 48 83 B9 ?? ?? ?? ?? 00 4C 8B E9 48 8B 01 0F 84 ?? ?? ?? ?? 33 FF";
+		"40 55 53 41 55 48 8D AC 24 ?? ?? ?? ?? 48 81 EC ?? ?? ?? ?? 48 8B DA 4C 8B E9 E8 ?? ?? ?? ?? 49 8B CD 84 C0 74 ?? 48 8B D3 E8 ?? ?? ?? ??";
 
 	// ACrAPHelperActorCustom::CheckStability
 	inline constexpr auto ACrAPHelperActorCustom_CheckStability =
-		"40 53 57 48 81 EC ?? ?? ?? ?? 48 8B DA 48 8B F9 48 85 D2 75 ?? 32 C0 48 81 C4 ?? ?? ?? ?? 5F 5B C3 C7 81 ?? ?? ?? ?? 00 00 80 BF";
+		"40 53 55 56 48 81 EC ?? ?? ?? ?? 48 8B DA 48 8B F1 E8 ?? ?? ?? ?? 48 8B C8 E8 ?? ?? ?? ?? 88 84 24 ?? ?? ?? ?? 0F B6 E8 48 85 DB 75 ?? 32 C0";
 
 	// ACrAPHelperDynamicPillar::CheckStability
 	inline constexpr auto ACrAPHelperDynamicPillar_CheckStability =
-		"40 56 48 83 EC ?? 48 83 B9 ?? ?? ?? ?? 00 48 8B F1 75 ?? 32 C0 48 83 C4 ?? 5E C3 48 89 5C 24 ?? 48 89 6C 24 ??";
+		"48 89 74 24 18 57 48 83 EC ?? 48 8B F1 E8 ?? ?? ?? ?? 48 8B C8 E8 ?? ?? ?? ?? 48 83 BE ?? ?? ?? ?? 00 0F B6 F8 75 ?? 32 C0 48 8B B4 24 ?? ?? ?? ??";
 
 	// ACrGatherableBaseActor::DepleteResource
 	inline constexpr auto ACrGatherableBaseActor_DepleteResource =
@@ -505,11 +511,11 @@ namespace ScanPatterns
 
 	// UCrBuildingComponent::GetPlacementResourceConditionResult
 	inline constexpr auto UCrBuildingComponent_GetPlacementResourceConditionResult =
-		"48 89 5C 24 10 48 89 6C 24 18 56 57 41 56 48 83 EC ?? 48 8B F9 48 8B 89 ?? ?? ?? ?? 48 85 C9 74 ?? 48 8B 01 FF 90 ?? ?? ?? ?? 8B F0";
+		"48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 41 56 41 57 48 83 EC ?? 48 8B D9 45 33 F6 48 8B 89 ?? ?? ?? ?? 33 F6 48 85 C9 74 ?? 48 8B 01";
 
 	// UCrBuildingStabilitySubsystem::IsSocketFree
 	inline constexpr auto UCrBuildingStabilitySubsystem_IsSocketFree =
-		"4C 89 44 24 18 55 53 56 57 41 56 41 57 48 8D 6C 24 ?? 48 81 EC ?? ?? ?? ?? 4C 8B FA 48 8B F1 E8 ?? ?? ?? ?? 48 8B C8 E8 ?? ?? ?? ?? 33 FF 4C 8B F0";
+		"4C 89 44 24 18 55 53 56 57 41 56 41 57 48 8D 6C 24 ?? 48 81 EC ?? ?? ?? ?? 4C 8B ?? 48 8B F1 E8 ?? ?? ?? ?? 48 8B C8 E8 ?? ?? ?? ?? 33 FF 4C 8B ??";
 
 	// UCrSocketSnapPlacementMethod::GetSnappedSocket
 	inline constexpr auto UCrSocketSnapPlacementMethod_GetSnappedSocket =
@@ -517,13 +523,11 @@ namespace ScanPatterns
 
 	// FCrCraftingFragment::StaticStruct
 	// Taken from a call to it: its own code matches other StaticStruct getters.
-	// The match is FCrMassReplicationProcessorCraftingHandler::CacheFragmentViews.
-	// Expected to last because that handler exists for this one fragment and calls
-	// this getter once. It is game code, and the closest other place on build 127004
-	// differs in 13 of the 36 fixed bytes. A match count cannot tell which function
-	// is called, so check the callee against the PDB on a new build.
+	// The match is the StaticStruct call inside UCrBaseCoreSubsystem::OnBuildingConstructed;
+	// the rel32 of that call sits at match+43. A match count cannot tell which
+	// function is called, so check the target against the symbol on every new build.
 	inline constexpr auto FCrCraftingFragment_StaticStruct_CallSite =
-		"48 89 5C 24 18 48 89 74 24 20 57 48 83 EC ?? 48 8B FA 48 8B F1 E8 ?? ?? ?? ?? 48 8D 8F ?? ?? ?? ?? 8B D0 E8 ?? ?? ?? ?? 88 06 E8 ?? ?? ?? ?? 4C 8B 87 ?? ?? ?? ?? 48 8B DF";
+		"48 85 C0 74 ?? 48 8B 4F ?? 48 85 C9 74 ?? 48 8B D3 E8 ?? ?? ?? ?? 84 C0 74 ?? 48 8B 57 ?? 48 8D 4C 24 ?? 4C 8B C3 E8 ?? ?? ?? ?? E8 ?? ?? ?? ??";
 
 	// FCrMassEntityReplicationHelper::FCrMassEntityReplicationHelper
 	// The constructor taking (FMassEntityHandle, const UObject*).
@@ -581,7 +585,7 @@ namespace ScanPatterns
 
 	// UCrSaveSubsystem::OnPreLoadMap
 	inline constexpr auto UCrSaveSubsystem_OnPreLoadMap =
-		"40 53 48 83 EC ?? 48 8B D9 48 81 C1 ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B 93 ?? ?? ?? ?? 48 85 D2 74 ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ??";
+		"40 53 48 83 EC ?? 33 D2 48 8B D9 E8 ?? ?? ?? ?? 48 8D 8B ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B 93 ?? ?? ?? ?? 48 85 D2 74 ??";
 
 	// UMassSignalSubsystem::SignalEntities
 	inline constexpr auto UMassSignalSubsystem_SignalEntities =
@@ -978,7 +982,7 @@ namespace ScanPatterns
 		{ "UCrBuildingComponent::GetPlacementResourceConditionResult", UCrBuildingComponent_GetPlacementResourceConditionResult, false },
 		{ "UCrBuildingStabilitySubsystem::IsSocketFree", UCrBuildingStabilitySubsystem_IsSocketFree, false },
 		{ "UCrSocketSnapPlacementMethod::GetSnappedSocket", UCrSocketSnapPlacementMethod_GetSnappedSocket, false },
-		{ "FCrCraftingFragment::StaticStruct", FCrCraftingFragment_StaticStruct_CallSite, false, PatternKind::FunctionStart, 42 },
+		{ "FCrCraftingFragment::StaticStruct", FCrCraftingFragment_StaticStruct_CallSite, false, PatternKind::FunctionStart, 43 },
 		{ "FCrMassEntityReplicationHelper::FCrMassEntityReplicationHelper", FCrMassEntityReplicationHelper_ctor, false },
 		{ "FMassEntityManager::InternalGetFragmentDataPtr", FMassEntityManager_InternalGetFragmentDataPtr_CallSite, false, PatternKind::FunctionStart, 35 },
 		{ "FMassEntityManager::IsEntityValid", FMassEntityManager_IsEntityValid, false },
