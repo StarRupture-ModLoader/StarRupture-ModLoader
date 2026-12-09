@@ -207,7 +207,7 @@
     "id": "keepticking",
     "name": "KeepTicking",
     "author": "AlienXAXS",
-    "version": "0.19.0",
+    "version": "0.20.0",
     "summary": "Dedicated server plugin: keeps the server producing while no players are online.",
     "page_url": "https://github.com/StarRupture-ModLoader/StarRupture-Plugin-KeepTicking",
     "server_only": true,
