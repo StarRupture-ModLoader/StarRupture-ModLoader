@@ -47,6 +47,10 @@ struct HttpGetOptions
 	bool         noRedirect = false;
 	std::string* location   = nullptr;
 
+	// For a file that may not be published: a 404 answer is logged at Info, not
+	// Warn. Any other failure is still a Warn.
+	bool optionalFile = false;
+
 	// With status set, the answer's HTTP status; 0 when no answer arrived.
 	unsigned* status = nullptr;
 

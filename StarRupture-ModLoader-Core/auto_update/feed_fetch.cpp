@@ -186,6 +186,7 @@ namespace FeedFetch
 			options.deadlineMs = kDeadlineMs;
 			options.maxBytes = VersionFeed::kMaxFileBytes;
 			options.allowPlainHttp = cfg.allowPlainHttp;
+			options.optionalFile = true;
 
 			const std::string file = HttpGet(cfg.catalogUrl.c_str(), "plugin catalog", options);
 			if (file.empty())

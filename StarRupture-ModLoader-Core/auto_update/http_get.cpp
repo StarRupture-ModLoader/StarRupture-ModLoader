@@ -226,6 +226,12 @@ std::string HttpGet(const char* url, const char* label, const HttpGetOptions& op
 
 	if (statusCode != 200)
 	{
+		if (statusCode == 404 && options.optionalFile)
+		{
+			LogToFile::Info("[AutoUpdate] HttpGet [%s]: not published (HTTP 404, URL: %s)", label, shown.c_str());
+			return {};
+		}
+
 		// Promote to Warn so HTTP errors are always visible without debug logging.
 		// Common causes:
 		//   404 -- release does not exist or is a private/draft release
