@@ -633,6 +633,10 @@ namespace ScanPatterns
 	// UAuItemsComponent::AddNewItem
 	inline constexpr auto UAuItemsComponent_AddNewItem =
 		"44 89 4C 24 20 4C 89 44 24 18 53 56";
+
+	// ACrGameStateBase::UpdatePause
+	inline constexpr auto ACrGameStateBase_UpdatePause =
+		"40 53 55 56 41 56 41 57 48 83 EC ?? 45 33 FF 48 8B F1 41 8B EF";
 #endif
 
 	// -----------------------------------------------------------------------
@@ -1009,6 +1013,7 @@ namespace ScanPatterns
 		{ "UReplicationGraph::RemoveNetworkActor", UReplicationGraph_RemoveNetworkActor, false },
 		{ "FPaths::ProjectSavedDir", FPaths_ProjectSavedDir, false },
 		{ "UAuItemsComponent::AddNewItem", UAuItemsComponent_AddNewItem, false },
+		{ "ACrGameStateBase::UpdatePause", ACrGameStateBase_UpdatePause, false },
 #endif
 
 		// Optional: losing it only costs engine-command fallthrough in the -console window.
