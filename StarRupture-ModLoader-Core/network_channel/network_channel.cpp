@@ -375,6 +375,9 @@ namespace
 
     static std::string EncodeManifest()
     {
+        // Before the list is read: the name and version strings it hands back
+        // live in the plugins' own DLLs, which an unload frees once the gate is idle.
+        const PluginCallGate::Scope gate;
         const PluginInfo* infos[256] = {};
         const int n = PluginManager::GetLoadedPluginInfos(infos, 256);
 

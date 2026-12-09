@@ -59,7 +59,8 @@ extern "C" __declspec(dllexport) PluginInfo* GetPluginInfo()
 extern "C" __declspec(dllexport) bool PluginInit(IPluginSelf*)
 {
 	Note("init");
-	return true;
+	// A name that starts with "Fail" is a plugin whose start fails.
+	return strncmp(g_name, "Fail", 4) != 0;
 }
 
 // Says whether its DLL was still at the path it was loaded from.

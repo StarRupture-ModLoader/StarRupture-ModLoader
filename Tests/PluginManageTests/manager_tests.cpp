@@ -361,6 +361,18 @@ namespace
 		return -1;
 	}
 
+	// A plugin whose PluginInit says no: what it registered goes, and a second
+	// InitAllLoadedPlugins (the loader has two callers) does not start it again.
+	void FailedInit()
+	{
+		Expect(Count("init FailD") == 1, "FailD was started once");
+		Expect(ForgetSchemaCalls("FailD") >= 1, "what FailD registered before it said no was dropped");
+		Expect(ForgetSchemaCalls("A") == 0, "A, which started, kept its registrations");
+		InitAllLoadedPlugins();
+		Expect(Count("init FailD") == 1, "a second InitAllLoadedPlugins does not start FailD again");
+		Expect(Count("init A") == 1, "nor A");
+	}
+
 	void BusyCall()
 	{
 		std::atomic<bool> inside{ false }, leave{ false };
@@ -663,6 +675,7 @@ namespace
 		{ "copied-back", CopiedBack }, { "duplicate-name", RestoreBesideACopy }, { "vortex", VortexDeployed },
 		{ "install", Installing },
 		{ "busy-call", BusyCall },
+		{ "init-failed", FailedInit },
 	};
 
 	struct Game
@@ -747,6 +760,7 @@ void RunManagerTests(const std::wstring& root, int& checks, int& failures)
 		{ { L"A", L"B" }, { L"vortex" } },
 		{ { L"A", L"B", L"StuckC" }, { L"install" } },
 		{ { L"A", L"StuckC" }, { L"busy-call" } },
+		{ { L"A", L"FailD" }, { L"init-failed" } },
 	};
 
 	wchar_t self[MAX_PATH]{};

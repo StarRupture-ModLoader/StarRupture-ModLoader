@@ -2,6 +2,9 @@
 // test. This holds the move hook, the two folder paths (beside the running exe,
 // as beside the game's) and the game thread. The logging, UI, version map and
 // registry sinks go below as the linker names them; all of them do nothing.
+#include <algorithm>
+#include <string>
+#include <vector>
 #include "core/startup_utils.h"
 #include "utils/game_thread_dispatch.h"
 #include "logging/log.h"
@@ -45,6 +48,12 @@ namespace
 	int g_failFirst = 0;
 	int g_failSecond = 0;
 	const void* g_cutQuery = nullptr;
+}
+
+int ForgetSchemaCalls(const char* name)
+{
+	return static_cast<int>(std::count(ModLoaderLogger::g_schemaForgotten.begin(),
+		ModLoaderLogger::g_schemaForgotten.end(), std::string(name)));
 }
 
 const void* RegisteredCutQuery()
@@ -102,7 +111,8 @@ namespace ModLoaderLogger
 	IPluginHookScanner* GetPluginHookScanner() { return nullptr; }
 	unsigned SdkGlobalsCallsOnThisThread() { return 0; }
 	void ForgetPluginCallbacks(HMODULE) {}
-	void ForgetPluginSchema(const char*) {}
+	static std::vector<std::string> g_schemaForgotten;
+	void ForgetPluginSchema(const char* name) { g_schemaForgotten.push_back(name ? name : ""); }
 }
 
 namespace Splash

@@ -35,6 +35,7 @@
 #include "auto_update/vortex_notice.h"
 #include "auto_update/plugin_dll_version.h"
 #include <algorithm>
+#include <optional>
 #include <map>
 #include <set>
 #endif
@@ -367,6 +368,10 @@ namespace PluginManager
 		// be freed. UNLOAD frees it, and so does RELOAD unless the plugin has
 		// been disabled or uninstalled, or may not be loaded now.
 		bool awaitingFree = false;
+		// PluginInit has been run on this build of the plugin, whatever it returned.
+		// InitAllLoadedPlugins skips such a record, so a second call (it has two
+		// callers) does not start a plugin whose start already failed.
+		bool initAttempted = false;
 
 		// Cached display strings — valid even after FreeLibrary.
 		std::string cachedName;
@@ -796,6 +801,7 @@ namespace PluginManager
 		rec.loadHooks      = loadHooks;
 		rec.setHostInfo    = setHostInfo;
 		rec.isInitialized  = false;  // deferred -- InitAllLoadedPlugins() calls PluginInit
+		rec.initAttempted  = false;
 		rec.cachedName     = info->name    ? info->name    : "";
 		rec.cachedVersion  = info->version ? info->version : "";
 		rec.cachedAuthor   = info->author  ? info->author  : "";
@@ -1026,6 +1032,38 @@ namespace PluginManager
 		return nullptr;
 	}
 
+	// The gate for a call into plugin code made with g_pluginLock held once.
+	// Lock order is gate, then lock: a thread closing the gate waits for the
+	// calls running in it, and one of those may be waiting for g_pluginLock, so
+	// a Scope constructed while holding the lock could sit out the closer's whole
+	// timeout. The lock is released while the Scope is taken, with the record
+	// marked as unloading so that nothing else uses it meanwhile (as
+	// FreeShutDownPlugin does). A thread already inside a Scope never waits for
+	// a new one, so it keeps the lock.
+	class CallGateUnderLock
+	{
+	public:
+		explicit CallGateUnderLock(LoadedPlugin& p)
+		{
+			if (PluginCallGate::InsideCall())
+			{
+				m_gate.emplace();
+				return;
+			}
+			const bool wasUnloading = p.isUnloading;
+			p.isUnloading = true;
+			++g_recordsInUse;   // UnloadAllPlugins must not drop the records
+			LeaveCriticalSection(&g_pluginLock);
+			m_gate.emplace();
+			EnterCriticalSection(&g_pluginLock);
+			--g_recordsInUse;
+			p.isUnloading = wasUnloading;
+		}
+
+	private:
+		std::optional<PluginCallGate::Scope> m_gate;
+	};
+
 	// Runs the plugin's OnPluginLoadHooks event, if it has one, and reports
 	// whether the plugin may proceed to PluginInit.
 	//
@@ -1074,7 +1112,7 @@ namespace PluginManager
 		PluginGuard::RunningScope running(reinterpret_cast<const void*>(plugin.loadHooks));
 		bool survived = false;
 		{
-			const PluginCallGate::Scope gate;
+			const CallGateUnderLock gate(plugin);
 			survived = CallLoadHooksSEH(plugin.loadHooks, &plugin.self,
 				ModLoaderLogger::GetPluginHookScanner());
 		}
@@ -1128,6 +1166,7 @@ namespace PluginManager
 	// Caller must hold g_pluginLock. Returns true if the plugin is now initialized.
 	static bool InitPluginRecord(LoadedPlugin& plugin)
 	{
+		plugin.initAttempted = true;
 		plugin.self.logger  = ModLoaderLogger::GetPluginLogger();
 		plugin.self.config  = ModLoaderLogger::GetPluginConfig();
 		plugin.self.hooks   = nullptr;   // populated below, after the scan phase
@@ -1145,7 +1184,7 @@ namespace PluginManager
 			g_lastPluginCrash = {};
 			bool survived = false;
 			{
-				const PluginCallGate::Scope gate;
+				const CallGateUnderLock gate(plugin);
 				survived = PluginHostInfoCall::Run(plugin.setHostInfo, PluginCrashFilter);
 			}
 			if (!survived)
@@ -1190,7 +1229,7 @@ namespace PluginManager
 		InitSEHResult initResult = {};
 		{
 			// A reload or unload asked for in there is queued, not run under it.
-			const PluginCallGate::Scope gate;
+			const CallGateUnderLock gate(plugin);
 			initResult = CallInitSEH(plugin.init, &plugin.self);
 		}
 		const bool askedSdkGlobals = ModLoaderLogger::SdkGlobalsCallsOnThisThread() != globalsCallsBefore;
@@ -1229,6 +1268,8 @@ namespace PluginManager
 		else
 		{
 			ModLoaderLogger::LogMessage(L"Plugin initialization failed: %S", plugin.cachedName.c_str());
+			// Whatever it registered before it said no would go on being called.
+			ForgetRegistrations(plugin);
 		}
 
 #ifdef MODLOADER_CLIENT_BUILD
@@ -1252,7 +1293,7 @@ namespace PluginManager
 		// Pre-count deferred plugins so we can show accurate (i/total) progress.
 		int totalDeferred = 0;
 		for (const auto& plugin : g_loadedPlugins)
-			if (!plugin->isInitialized && !plugin->isUnloading && !plugin->awaitingFree && plugin->init)
+			if (!plugin->isInitialized && !plugin->initAttempted && !plugin->isUnloading && !plugin->awaitingFree && plugin->init)
 				totalDeferred++;
 
 		int initCount = 0;
@@ -1263,7 +1304,7 @@ namespace PluginManager
 		for (size_t i = 0; i < g_loadedPlugins.size(); ++i)
 		{
 			LoadedPlugin* const plugin = g_loadedPlugins[i].get();
-			if (plugin->isInitialized || plugin->isUnloading || plugin->awaitingFree || !plugin->init)
+			if (plugin->isInitialized || plugin->initAttempted || plugin->isUnloading || plugin->awaitingFree || !plugin->init)
 				continue;
 
 			current++;
@@ -2488,8 +2529,13 @@ namespace PluginManager
 						BaseFileNameA(nameHolder->fileName) + "). Remove or rename one of the two files.";
 					outResults->push_back(std::move(r));
 				}
+				// The lock is out while the DLL is freed, so another thread may
+				// have appended a record: remove this one by identity, not as
+				// the last element.
+				LoadedPlugin* const refusedRec = &added;
 				FreeRefused(added.hModule, path, true);
-				g_loadedPlugins.pop_back();
+				g_loadedPlugins.erase(std::find_if(g_loadedPlugins.begin(), g_loadedPlugins.end(),
+					[refusedRec](const std::unique_ptr<LoadedPlugin>& r) { return r.get() == refusedRec; }));
 				continue;
 			}
 

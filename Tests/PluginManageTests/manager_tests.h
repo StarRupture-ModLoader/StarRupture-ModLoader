@@ -5,6 +5,9 @@
 // The DLL file names the plugin updater would check in this Plugins folder.
 std::vector<std::string> UpdaterSidecars(const std::wstring& pluginsDir);
 
+// How many times the plugin manager dropped the config schema registered under this name.
+int ForgetSchemaCalls(const char* name);
+
 // The cut query the plugin manager gave the hook broker, or null.
 const void* RegisteredCutQuery();
 
