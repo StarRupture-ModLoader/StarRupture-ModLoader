@@ -36,6 +36,7 @@ A more detailed readme can be found on the [url=https://github.com/AlienXAXS/Sta
 [b][size=6]What's new[/size][/b]
 
 [list]
+[*][b]1.28.1, mods back on servers:[/b] dedicated servers on the newest game build run their mods again, with their features on. The loader has that build built in, so it works before the online version object map (version map) refresh arrives, and it finds its server functions again, plus the ones ServerUtility and KeepTicking use.
 [*]A server can now turn a plugin feature off for the players on it. It keeps a list of plugin and feature pairs; a feature on the list is off whatever the game build allows, and comes back when it leaves the list. The new console command [b]features[/b] shows every feature with its state and manages the list. See Server rules below
 [*]A server sends that list to its players: when a player's mod loader has sent its feature list, the server sends its list back, and the player's loader switches those features off within a moment, also for a plugin that loads or reloads later. A text the server sets with [b]features hostmessage[/b] goes with it into the player's ModLoader.log. A list a player set on their own PC is kept apart from the server's
 [*]A server's ModLoader.log now warns once when a player joins on a different game build than the server's, for example "Player 'X' runs game build CL-130045, this server runs CL-127004". Nothing is refused
