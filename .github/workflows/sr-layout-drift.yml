@@ -301,6 +301,10 @@ jobs:
           fail=0
           tables="$(ls "$C"/core/layout_table_server_[0-9]*.generated.h | sed -E 's/.*layout_table_server_([0-9]+)\.generated\.h$/\1/' | sort -n || true)"
           sdkcl="$(tr -d '[:space:]' 2>/dev/null < 'StarRupture SDK/Server/build_cl.txt' || true)"
+          if ! printf '%s' "$sdkcl" | grep -qE '^[0-9]+$'; then
+            echo "::error::the Game-SDK submodule's Server/build_cl.txt is empty or not a number ('$sdkcl')"
+            exit 1
+          fi
           if ! printf '%s\n' "$tables" | grep -qx "$sdkcl"; then
             echo "::error::there is no server layout table for CL '$sdkcl', the Game-SDK submodule's Server/build_cl.txt"
             fail=1
@@ -313,6 +317,11 @@ jobs:
           for cl in $tables; do
             if [ "$cl" -gt "$sdkcl" ] && ! sed -n 2p "$C/core/layout_table_server_$cl.generated.h" | grep -qF '// layout-table-source: game PDB (tools/Update-LayoutTable-FromPdb.mjs), not the SDK'; then
               echo "::error::server layout table $cl is newer than the SDK's $sdkcl, so it must come from the game's PDB: line 2 needs the layout-table-source marker"
+              fail=1
+            fi
+            if ! grep -qE "^namespace SrLayoutTable_Server_$cl \{" "$C/core/layout_table_server_$cl.generated.h" \
+              || ! grep -qE "kBuiltCL = $cl;" "$C/core/layout_table_server_$cl.generated.h"; then
+              echo "::error::server layout table $cl: its namespace and kBuiltCL must both say $cl, as its file name does"
               fail=1
             fi
           done
