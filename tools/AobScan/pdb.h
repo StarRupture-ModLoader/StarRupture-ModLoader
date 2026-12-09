@@ -5,6 +5,7 @@
 #include <cwctype>
 #include <optional>
 #include <string>
+#include <unordered_map>
 
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>
@@ -135,38 +136,52 @@ namespace AobScan
 			std::wstring wide(MultiByteToWideChar(CP_UTF8, 0, key.data(), static_cast<int>(key.size()), nullptr, 0), L'\0');
 			MultiByteToWideChar(CP_UTF8, 0, key.data(), static_cast<int>(key.size()), wide.data(),
 				static_cast<int>(wide.size()));
-			struct Search
-			{
-				DWORD64      address;
-				std::wstring wanted;
-				bool         found;
-			} search{ base_ + *rva, ComparableName(wide), false };
-			if (search.wanted.empty())
+			const std::wstring wanted = ComparableName(wide);
+			if (wanted.empty())
 				return false;
-
-			// DbgHelp's own undecoration would hide which publics are thunks.
-			SymSetOptions(SymGetOptions() & ~SYMOPT_UNDNAME);
-			// SYMSEARCH_ALLITEMS lists every name at the address, the public
-			// ones included; SymFromAddr gives only one of them.
-			const BOOL searched = SymSearchW(session(), base_, 0, 0, nullptr, search.address,
-				[](PSYMBOL_INFOW symbol, ULONG, PVOID context) -> BOOL
-				{
-					constexpr ULONG kFunction = 5, kPublicSymbol = 10;   // SymTagEnum
-					Search& s = *static_cast<Search*>(context);
-					if (symbol->Address != s.address)
-						return TRUE;
-					if (symbol->Tag == kFunction)
-						s.found = ComparableName(symbol->Name) == s.wanted;
-					else if (symbol->Tag == kPublicSymbol && (symbol->Flags & SYMFLAG_PUBLIC_CODE))
-						s.found = ComparablePublicName(symbol->Name) == s.wanted;
-					return !s.found;
-				}, &search, SYMSEARCH_ALLITEMS);
-			if (!searched && !search.found)
+			if (!indexed_)
+				indexed_ = IndexCodeSymbols();
+			if (!*indexed_)
 				return std::nullopt;
-			return search.found;
+
+			const auto [first, last] = codeNames_.equal_range(base_ + *rva);
+			for (auto it = first; it != last; ++it)
+			{
+				const CodeName& n = it->second;
+				if ((n.isFunction ? ComparableName(n.name.c_str()) : ComparablePublicName(n.name.c_str())) == wanted)
+					return true;
+			}
+			return false;
 		}
 
 	private:
+		struct CodeName
+		{
+			bool         isFunction;
+			std::wstring name;
+		};
+
+		// Every name of a function or public code symbol, by address, from one
+		// walk of the PDB. SymFromAddr gives only one of the names at an
+		// address, and asking DbgHelp for the rest takes seconds per call on a
+		// server PDB, so each lookup would cost that again.
+		bool IndexCodeSymbols()
+		{
+			// DbgHelp's own undecoration would hide which publics are thunks.
+			SymSetOptions(SymGetOptions() & ~SYMOPT_UNDNAME);
+			return SymEnumSymbolsW(session(), base_, L"*",
+				[](PSYMBOL_INFOW symbol, ULONG, PVOID context) -> BOOL
+				{
+					constexpr ULONG kFunction = 5, kPublicSymbol = 10;   // SymTagEnum
+					auto& names = *static_cast<std::unordered_multimap<DWORD64, CodeName>*>(context);
+					if (symbol->Tag == kFunction)
+						names.emplace(symbol->Address, CodeName{ true, symbol->Name });
+					else if (symbol->Tag == kPublicSymbol && (symbol->Flags & SYMFLAG_PUBLIC_CODE))
+						names.emplace(symbol->Address, CodeName{ false, symbol->Name });
+					return TRUE;
+				}, &codeNames_) != FALSE;
+		}
+
 		bool Loaded()
 		{
 			if (!tried_)
@@ -184,5 +199,7 @@ namespace AobScan
 		size_t       size_;
 		bool         tried_  = false;
 		bool         loaded_ = false;
+		std::optional<bool> indexed_;
+		std::unordered_multimap<DWORD64, CodeName> codeNames_;
 	};
 }
