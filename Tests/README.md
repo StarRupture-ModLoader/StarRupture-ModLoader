@@ -793,8 +793,8 @@ it.
 
 The plugin manager (`manager_tests.cpp`) runs the loader's own `plugin_manager.cpp` against small test plugin DLLs
 (`ManageTestPlugin.vcxproj`, built along with the tests). The preload step, the network and the other loader parts
-it calls are stand-ins, and work meant for the game thread runs on the caller. There are 9 made-up game folders
-and 15 game starts, each start a process of its own, so a restart is a real one. It checks:
+it calls are stand-ins, and work meant for the game thread runs on the caller. There are 11 made-up game folders
+and 17 game starts, each start a process of its own, so a restart is a real one. It checks:
 
 - Disable, uninstall and restore through the same calls the Browse tab makes, which plugin code runs after each,
   and that file contents do not change.
@@ -814,6 +814,11 @@ and 15 game starts, each start a process of its own, so a restart is a real one.
   refused even when it carries the install fields; and a second install while one runs is refused with
   "Another mod is installing. Try again when it finishes." (the first install is held in its download while
   the second is asked for).
+- A plugin whose PluginInit says no has what it registered dropped once and is not started again by a second
+  InitAllLoadedPlugins (`init-failed` step).
+- Two InitAllLoadedPlugins passes at once (`init-race` step): with the call gate closed the first pass waits at its
+  first PluginInit, a second pass starts, and the second plugin still starts only after the first one's PluginInit
+  has returned. The second pass returns once the first has finished.
 - While a plugin call has not returned, UNLOAD, RELOAD and Disable change nothing and ask for a retry (the
   unload notes never name RELOAD), a plugin disabled that way is refused a RELOAD with its reason in the plugin
   list, a plugin that cannot unload gets that reason instead, and UNLOAD works once

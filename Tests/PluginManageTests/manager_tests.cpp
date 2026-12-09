@@ -366,11 +366,59 @@ namespace
 	void FailedInit()
 	{
 		Expect(Count("init FailD") == 1, "FailD was started once");
-		Expect(ForgetSchemaCalls("FailD") >= 1, "what FailD registered before it said no was dropped");
+		Expect(ForgetSchemaCalls("FailD") == 1, "what FailD registered before it said no was dropped, once");
 		Expect(ForgetSchemaCalls("A") == 0, "A, which started, kept its registrations");
 		InitAllLoadedPlugins();
 		Expect(Count("init FailD") == 1, "a second InitAllLoadedPlugins does not start FailD again");
 		Expect(Count("init A") == 1, "nor A");
+	}
+
+	// The events a second InitAllLoadedPlugins left behind when it returned.
+	std::vector<std::string> g_eventsAtSecondReturn;
+
+	// The first pass waits at its first PluginInit with the call gate closed
+	// and g_pluginLock released. A second pass that starts then must wait for
+	// the first one, not begin the next plugin on its own thread.
+	void InitPassesAtOnce()
+	{
+		std::atomic<bool> held{ false };
+		PluginCallGate::SetFreeStep([](HMODULE) {});
+		std::thread closer([&]
+		{
+			PluginCallGate::FreeWhenIdle(GetModuleHandleW(nullptr), "gate-holder", 1000, [&]
+			{
+				held = true;
+				Sleep(600);
+			});
+		});
+		while (!held) Sleep(1);
+		std::thread second([]
+		{
+			Sleep(300);
+			InitAllLoadedPlugins();
+			g_eventsAtSecondReturn = Events();
+		});
+		InitAllLoadedPlugins();
+		second.join();
+		closer.join();
+		PluginCallGate::SetFreeStep(nullptr);
+	}
+
+	int EventIndex(const std::vector<std::string>& events, const std::string& line)
+	{
+		const auto it = std::find(events.begin(), events.end(), line);
+		return it == events.end() ? -1 : static_cast<int>(it - events.begin());
+	}
+
+	void TwoInitPasses()
+	{
+		const std::vector<std::string> events = Events();
+		const int dawdleDone = EventIndex(events, "initdone Dawdle");
+		const int tailStart = EventIndex(events, "init Tail");
+		Expect(Count("init Dawdle") == 1 && Count("init Tail") == 1, "each plugin was started once");
+		Expect(dawdleDone >= 0 && tailStart > dawdleDone, "the second plugin starts after the first one's PluginInit returned");
+		Expect(EventIndex(g_eventsAtSecondReturn, "init Tail") >= 0,
+			"the second pass returned only once the first had finished");
 	}
 
 	void BusyCall()
@@ -676,6 +724,7 @@ namespace
 		{ "install", Installing },
 		{ "busy-call", BusyCall },
 		{ "init-failed", FailedInit },
+		{ "init-race", TwoInitPasses },
 	};
 
 	struct Game
@@ -729,7 +778,10 @@ int RunManagerStart(const std::string& step)
 	// In place before the first plugin loads and can install a hook.
 	Expect(RegisteredCutQuery() == reinterpret_cast<const void*>(&PluginGuard::IsHookCut), "the hook broker has the cut query");
 	LoadAllPlugins();
-	InitAllLoadedPlugins();
+	if (step == "init-race")
+		InitPassesAtOnce();
+	else
+		InitAllLoadedPlugins();
 	MarkStartupComplete();
 	RefreshManagedFiles();
 
@@ -761,6 +813,7 @@ void RunManagerTests(const std::wstring& root, int& checks, int& failures)
 		{ { L"A", L"B", L"StuckC" }, { L"install" } },
 		{ { L"A", L"StuckC" }, { L"busy-call" } },
 		{ { L"A", L"FailD" }, { L"init-failed" } },
+		{ { L"Dawdle", L"Tail" }, { L"init-race" } },
 	};
 
 	wchar_t self[MAX_PATH]{};

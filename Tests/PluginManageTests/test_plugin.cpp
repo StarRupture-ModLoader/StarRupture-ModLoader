@@ -59,6 +59,12 @@ extern "C" __declspec(dllexport) PluginInfo* GetPluginInfo()
 extern "C" __declspec(dllexport) bool PluginInit(IPluginSelf*)
 {
 	Note("init");
+	// A name that starts with "Dawdle" is a plugin whose start takes a while.
+	if (strncmp(g_name, "Dawdle", 6) == 0)
+	{
+		Sleep(200);
+		Note("initdone");
+	}
 	// A name that starts with "Fail" is a plugin whose start fails.
 	return strncmp(g_name, "Fail", 4) != 0;
 }

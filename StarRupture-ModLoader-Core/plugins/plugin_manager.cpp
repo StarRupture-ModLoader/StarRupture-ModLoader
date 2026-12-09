@@ -406,6 +406,15 @@ namespace PluginManager
 	// you clicked onto another plugin and back.
 	static unsigned g_pluginGeneration = 0;
 	static HANDLE g_initCompleteEvent  = NULL;
+	// One InitAllLoadedPlugins pass runs at a time: it releases g_pluginLock while
+	// it waits at the call gate, so a second pass (the init thread and the first
+	// ProcessEvent both start one) would otherwise begin another record on its own
+	// thread. Another caller waits for the running pass on g_initPassIdle,
+	// signalled while no pass runs. The first two are only read or written with
+	// g_pluginLock held.
+	static bool   g_initPassRunning    = false;
+	static DWORD  g_initPassThread     = 0;
+	static HANDLE g_initPassIdle       = NULL;
 	// Set once InitAllLoadedPlugins has finished; GetDeclaredFeatures answers -1 before it.
 	static std::atomic<bool> g_featuresReady{ false };
 
@@ -428,8 +437,9 @@ namespace PluginManager
 	static std::string BaseFileNameA(const std::wstring& path);
 	static void ShowCrashToast(const std::string& name, const std::string& text);
 
-	// How many FreeRefused calls have g_pluginLock released while their caller
-	// still uses a record. Only read or written with g_pluginLock held.
+	// How many FreeRefused and CallGateUnderLock calls have g_pluginLock released
+	// while their caller still uses a record. Only read or written with
+	// g_pluginLock held.
 	static int g_recordsInUse = 0;
 
 	// Frees a DLL that never became a running plugin. Its DllMain has run, so
@@ -873,6 +883,7 @@ namespace PluginManager
 	{
 		InitializeCriticalSection(&g_pluginLock);
 		g_initCompleteEvent  = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+		g_initPassIdle       = CreateEventW(nullptr, TRUE, TRUE, nullptr);
 		PluginGuard::SetReporter(ReportGuardedCrash);
 		// Before any plugin loads: the hooks of one a server turns off are cut.
 		Hooks::Broker::SetCutQuery(&PluginGuard::IsHookCut);
@@ -885,6 +896,7 @@ namespace PluginManager
 		g_managerInitialized = false;
 		DeleteCriticalSection(&g_pluginLock);
 		if (g_initCompleteEvent) { CloseHandle(g_initCompleteEvent); g_initCompleteEvent = NULL; }
+		if (g_initPassIdle) { CloseHandle(g_initPassIdle); g_initPassIdle = NULL; }
 		ModLoaderLogger::LogMessage(L"Plugin manager shutdown");
 	}
 
@@ -1032,6 +1044,19 @@ namespace PluginManager
 		return nullptr;
 	}
 
+	// True when another record with rec's name (case-insensitive) is running.
+	// Caller must hold g_pluginLock.
+	static bool RunningPluginNamed(const LoadedPlugin& rec)
+	{
+		for (const auto& other : g_loadedPlugins)
+		{
+			if (other.get() != &rec && other->isInitialized && !rec.cachedName.empty()
+				&& _stricmp(other->cachedName.c_str(), rec.cachedName.c_str()) == 0)
+				return true;
+		}
+		return false;
+	}
+
 	// The gate for a call into plugin code made with g_pluginLock held once.
 	// Lock order is gate, then lock: a thread closing the gate waits for the
 	// calls running in it, and one of those may be waiting for g_pluginLock, so
@@ -1050,19 +1075,46 @@ namespace PluginManager
 				m_gate.emplace();
 				return;
 			}
-			const bool wasUnloading = p.isUnloading;
-			p.isUnloading = true;
-			++g_recordsInUse;   // UnloadAllPlugins must not drop the records
-			LeaveCriticalSection(&g_pluginLock);
+			LockWindow window(p);
 			m_gate.emplace();
-			EnterCriticalSection(&g_pluginLock);
-			--g_recordsInUse;
-			p.isUnloading = wasUnloading;
 		}
 
 	private:
+		// The lock is out, and the record marked, from construction to
+		// destruction; both are put back on every way out.
+		class LockWindow
+		{
+		public:
+			explicit LockWindow(LoadedPlugin& p) : m_plugin(p), m_wasUnloading(p.isUnloading)
+			{
+				p.isUnloading = true;
+				++g_recordsInUse;   // UnloadAllPlugins must not drop the records
+				LeaveCriticalSection(&g_pluginLock);
+			}
+			~LockWindow()
+			{
+				EnterCriticalSection(&g_pluginLock);
+				--g_recordsInUse;
+				m_plugin.isUnloading = m_wasUnloading;
+			}
+			LockWindow(const LockWindow&) = delete;
+			LockWindow& operator=(const LockWindow&) = delete;
+
+		private:
+			LoadedPlugin& m_plugin;
+			const bool m_wasUnloading;
+		};
+
 		std::optional<PluginCallGate::Scope> m_gate;
 	};
+
+	// PluginShutdown for a plugin still in service, with g_pluginLock held once:
+	// the gate is taken first, as for every other call made under the lock.
+	static bool CallShutdownUnderLock(LoadedPlugin& p)
+	{
+		const CallGateUnderLock gate(p);
+		return CallShutdown(p.shutdown);   // its own Scope nests in this one
+	}
 
 	// Runs the plugin's OnPluginLoadHooks event, if it has one, and reports
 	// whether the plugin may proceed to PluginInit.
@@ -1149,7 +1201,7 @@ namespace PluginManager
 	}
 
 	static bool ShutDownAndFree(LoadedPlugin& p);
-	static void ForgetRegistrations(LoadedPlugin&);
+	static void ForgetRegistrations(LoadedPlugin&, bool leaveNamed = false);
 	static void SayStillBusy(const std::string& name, const char* note, std::string* refusal);
 
 	// What the plugin says it is busy with. A plugin that crashed and was
@@ -1191,7 +1243,7 @@ namespace PluginManager
 			{
 				LogPluginCrash(plugin.cachedName.c_str(), plugin.hModule, L"PluginSetHostInfo");
 				ModLoaderLogger::LogError(L"Plugin '%S' crashed during PluginSetHostInfo -- it has been left unloaded", plugin.cachedName.c_str());
-				ForgetRegistrations(plugin);
+				ForgetRegistrations(plugin, RunningPluginNamed(plugin));
 				return false;
 			}
 		}
@@ -1242,7 +1294,7 @@ namespace PluginManager
 			LogPluginCrash(plugin.cachedName.c_str(), plugin.hModule, L"PluginInit");
 			ModLoaderLogger::LogError(L"Plugin '%S' crashed during PluginInit -- it has been left unloaded", plugin.cachedName.c_str());
 			// Whatever it registered before the crash would go on being called.
-			ForgetRegistrations(plugin);
+			ForgetRegistrations(plugin, RunningPluginNamed(plugin));
 		}
 		else if (initResult.retval && !lateRefusal.empty())
 		{
@@ -1269,7 +1321,7 @@ namespace PluginManager
 		{
 			ModLoaderLogger::LogMessage(L"Plugin initialization failed: %S", plugin.cachedName.c_str());
 			// Whatever it registered before it said no would go on being called.
-			ForgetRegistrations(plugin);
+			ForgetRegistrations(plugin, RunningPluginNamed(plugin));
 		}
 
 #ifdef MODLOADER_CLIENT_BUILD
@@ -1289,6 +1341,23 @@ namespace PluginManager
 		}
 
 		EnterCriticalSection(&g_pluginLock);
+
+		// One pass at a time. A second caller (this runs from the init thread and
+		// from the first ProcessEvent) waits for the running pass and starts
+		// nothing itself. A caller on the running pass's own thread (a PluginInit
+		// that reaches the game's first ProcessEvent) returns, since waiting for
+		// itself would never end.
+		if (g_initPassRunning)
+		{
+			const bool ownPass = g_initPassThread == GetCurrentThreadId();
+			LeaveCriticalSection(&g_pluginLock);
+			if (!ownPass && g_initPassIdle)
+				WaitForSingleObject(g_initPassIdle, INFINITE);
+			return;
+		}
+		g_initPassRunning = true;
+		g_initPassThread  = GetCurrentThreadId();
+		ResetEvent(g_initPassIdle);
 
 		// Pre-count deferred plugins so we can show accurate (i/total) progress.
 		int totalDeferred = 0;
@@ -1334,6 +1403,13 @@ namespace PluginManager
 		g_featuresReady = true;
 		WriteDeclaredFeaturesDump();
 		if (g_initCompleteEvent) SetEvent(g_initCompleteEvent);
+
+		// Last, so a caller that waited returns once everything above is done.
+		EnterCriticalSection(&g_pluginLock);
+		g_initPassRunning = false;
+		g_initPassThread  = 0;
+		SetEvent(g_initPassIdle);
+		LeaveCriticalSection(&g_pluginLock);
 	}
 
 	// Everything a plugin registered that points into its module: called after
@@ -1345,10 +1421,15 @@ namespace PluginManager
 	// This drops what is registered or queued and waits for nothing, so it may
 	// be called with the plugin lock held; PluginCallGate waits for the calls
 	// already running.
-	static void ForgetRegistrations(LoadedPlugin& p)
+	//
+	// leaveNamed: another running plugin has p's name, so what is filed under the
+	// name is that one's too and stays (the schema, console commands, pak
+	// callbacks, game-menu rows and key blocking).
+	static void ForgetRegistrations(LoadedPlugin& p, bool leaveNamed)
 	{
 		// The schema the config manager cached lives inside this module.
-		ModLoaderLogger::ForgetPluginSchema(p.cachedName.c_str());
+		if (!leaveNamed)
+			ModLoaderLogger::ForgetPluginSchema(p.cachedName.c_str());
 
 		// The feature catalog holds the address of each `enabled` flag the
 		// plugin declared, and those flags live inside this module.
@@ -1359,8 +1440,11 @@ namespace PluginManager
 		// console front-ends and the game's own menu would go on listing it and
 		// happily call it. Pak mounts are NOT unmounted here -- see
 		// pak_registry.h -- but their callbacks into this module go.
-		PluginConsole::ForgetPlugin(p.cachedName.c_str());
-		PakRegistry::ForgetPlugin(p.cachedName.c_str());
+		if (!leaveNamed)
+		{
+			PluginConsole::ForgetPlugin(p.cachedName.c_str());
+			PakRegistry::ForgetPlugin(p.cachedName.c_str());
+		}
 
 		// Every game-event, tick, input, network and HTTP callback.
 		ModLoaderLogger::ForgetPluginCallbacks(p.hModule);
@@ -1374,12 +1458,14 @@ namespace PluginManager
 		// registries keep its descriptor and renderFn, both inside the module.
 		UI::PluginPanelRegistry::ForgetModule(p.hModule, 0);
 		UI::PluginWidgetRegistry::ForgetModule(p.hModule, 0);
-		GameMenu::Registry::ForgetPlugin(p.cachedName.c_str());
+		if (!leaveNamed)
+			GameMenu::Registry::ForgetPlugin(p.cachedName.c_str());
 		Hooks::MouseWheel::ForgetModule(p.hModule);
 		UIState::ForgetModule(p.hModule);
 		// The keys it asked the game not to see: a plugin that is gone must not
 		// go on swallowing them. Loading it again applies its INI's Block flags.
-		Hooks::Input::ForgetPluginBlocking(p.cachedName.c_str());
+		if (!leaveNamed)
+			Hooks::Input::ForgetPluginBlocking(p.cachedName.c_str());
 		// So is an OnConfigChanged callback. The slot (and with it &p.self) is
 		// kept across an unload, so a callback the plugin did not unregister
 		// itself would still match this plugin and be called into freed memory.
@@ -1391,9 +1477,10 @@ namespace PluginManager
 #endif
 	}
 
-	// Caller holds g_pluginLock. True while some plugin is inside its
-	// PluginShutdown on another thread (UnloadPlugin, ReloadPlugin): that thread
-	// is still using the record, so the record must not be freed.
+	// Caller holds g_pluginLock. True while another thread is using a record with
+	// the lock released: a plugin inside its PluginShutdown (UnloadPlugin,
+	// ReloadPlugin), a call waiting at the gate (CallGateUnderLock) or a DLL being
+	// freed (FreeRefused). The records must not be freed meanwhile.
 	static bool AnyPluginUnloading()
 	{
 		if (g_recordsInUse > 0)
@@ -1448,7 +1535,7 @@ namespace PluginManager
 			if (plugin.isInitialized)
 			{
 				ModLoaderLogger::LogMessage(L"Shutting down plugin: %S", plugin.cachedName.c_str());
-				if (!CallShutdown(plugin.shutdown))
+				if (!CallShutdownUnderLock(plugin))
 					LogPluginCrash(plugin.cachedName.c_str(), plugin.hModule, L"PluginShutdown (unload all)");
 				plugin.isInitialized = false;
 			}
@@ -1730,7 +1817,7 @@ namespace PluginManager
 	// plugin that was only just initialized, inside InitPluginRecord.
 	static bool ShutDownAndFree(LoadedPlugin& p)
 	{
-		if (!CallShutdown(p.shutdown))
+		if (!CallShutdownUnderLock(p))
 			LogPluginCrash(p.cachedName.c_str(), p.hModule, L"PluginShutdown (unload)");
 		p.isInitialized = false;
 		ReloadPolicy::SetBusyReason(&p.self, nullptr);
@@ -2531,9 +2618,12 @@ namespace PluginManager
 				}
 				// The lock is out while the DLL is freed, so another thread may
 				// have appended a record: remove this one by identity, not as
-				// the last element.
+				// the last element. Its entry points go first, so that no init
+				// pass picks it up meanwhile.
 				LoadedPlugin* const refusedRec = &added;
-				FreeRefused(added.hModule, path, true);
+				const HMODULE refusedModule = added.hModule;
+				ForgetEntryPoints(added);
+				FreeRefused(refusedModule, path, true);
 				g_loadedPlugins.erase(std::find_if(g_loadedPlugins.begin(), g_loadedPlugins.end(),
 					[refusedRec](const std::unique_ptr<LoadedPlugin>& r) { return r.get() == refusedRec; }));
 				continue;
@@ -2548,7 +2638,7 @@ namespace PluginManager
 		for (size_t i = firstNew; i < g_loadedPlugins.size(); ++i)
 		{
 			LoadedPlugin& rec = *g_loadedPlugins[i];
-			if (rec.isInitialized || rec.isUnloading || rec.awaitingFree || !rec.init)
+			if (rec.isInitialized || rec.initAttempted || rec.isUnloading || rec.awaitingFree || !rec.init)
 				continue;
 
 			// The registrations in PluginInit report any one-time event they
