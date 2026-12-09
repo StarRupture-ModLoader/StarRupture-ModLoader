@@ -73,6 +73,16 @@ namespace
 	int g_checks = 0;
 	int g_failed = 0;
 
+	// tested_loader is empty (not stated) or a dotted version such as 1.28.0
+	bool IsWellFormedTestedLoader(const std::string& v)
+	{
+		if (v.empty())
+			return true;
+		if (v.find_first_not_of("0123456789.") != std::string::npos || v.front() == '.' || v.back() == '.' || v.find("..") != std::string::npos)
+			return false;
+		return v.find('.') != std::string::npos;
+	}
+
 	void Check(bool ok, const char* what)
 	{
 		++g_checks;
@@ -422,7 +432,8 @@ namespace
 		for (const Entry& e : r.entries)
 			Check(IsAllowedPageUrl(e.pageUrl) && !e.id.empty() && !e.name.empty() && e.interfaceVersionMin > 0, ("sample: complete entry " + e.id).c_str());
 		for (const Entry& e : r.entries)
-			Check((e.testedLoader.empty() || e.testedLoader == "1.27.0") && IsAllowedReadmeUrl(e.readmeUrl), ("sample: tested_loader and readme_url on " + e.id).c_str());
+			Check(IsWellFormedTestedLoader(e.testedLoader) && IsAllowedReadmeUrl(e.readmeUrl), ("sample: tested_loader and readme_url on " + e.id).c_str());
+		Check(IsWellFormedTestedLoader("") && IsWellFormedTestedLoader("1.28.0") && !IsWellFormedTestedLoader("banana") && !IsWellFormedTestedLoader("1") && !IsWellFormedTestedLoader("1..2"), "sample: tested_loader check accepts versions and refuses junk");
 		// every entry but the two server-only ones installs, as the loader reads it
 		for (const Entry& e : r.entries)
 			Check(e.install.dllFile.empty() == (e.id == "serverutility" || e.id == "keepticking"), ("sample: install fields on " + e.id).c_str());
