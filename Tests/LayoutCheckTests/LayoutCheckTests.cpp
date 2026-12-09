@@ -1323,10 +1323,15 @@ namespace
         using LayoutCheck::kClientTables;
         using LayoutCheck::kServerTables;
 
-        Check(std::size(kServerTables) == 1 && LayoutCheck::TablesStrictlyIncreasing(kServerTables),
-            "the loader lists one server table");
+        Check(std::size(kServerTables) == 2 && LayoutCheck::TablesStrictlyIncreasing(kServerTables),
+            "the loader lists two server tables, oldest first");
         Check(kServerTables[0].cl == 127004 && kServerTables[0].cl == SrLayoutTable_Server_127004::kBuiltCL,
-            "it is the server's 127004 one, with its own CL");
+            "the first is the server's 127004 one, with its own CL");
+        Check(kServerTables[1].cl == 131596 && kServerTables[1].cl == SrLayoutTable_Server_131596::kBuiltCL,
+            "the second is the 131596 one, with its own CL");
+        Check(std::size(SrLayoutTable_Server_131596::kClasses) == SrLayoutTable_Server_131596::kClassCount
+            && std::size(SrLayoutTable_Server_131596::kRows) == SrLayoutTable_Server_131596::kRowCount,
+            "the 131596 arrays are as long as its constants say");
         Check(std::size(SrLayoutTable_Server_127004::kClasses) == SrLayoutTable_Server_127004::kClassCount
             && std::size(SrLayoutTable_Server_127004::kRows) == SrLayoutTable_Server_127004::kRowCount,
             "its arrays are as long as its constants say");
@@ -1349,11 +1354,12 @@ namespace
         Check(std::size(LayoutCheck::kTables) == std::size(kClientTables), "a client build reads the client list");
 #endif
 
-        // A server game build with a CL the table is not for, or none, is
-        // checked against the only (newest) table.
-        Check(LayoutCheck::SelectTable(kServerTables, 127004) == 0 && LayoutCheck::SelectTable(kServerTables, 130045) == 0
-            && LayoutCheck::SelectTable(kServerTables, 0) == 0,
-            "a server build with any CL gets the server table");
+        // A server game build gets the table of its own CL; one with a CL no
+        // table is for, or none, is checked against the newest.
+        Check(LayoutCheck::SelectTable(kServerTables, 127004) == 0 && LayoutCheck::SelectTable(kServerTables, 131596) == 1,
+            "a server build gets the table of its own CL");
+        Check(LayoutCheck::SelectTable(kServerTables, 130045) == 1 && LayoutCheck::SelectTable(kServerTables, 0) == 1,
+            "a server build with an unknown CL gets the newest table");
 
         // What the server reads: never a menu-layer class, and every class has
         // a consumer, so a change to any of them is judged by a tag.
@@ -1374,6 +1380,47 @@ namespace
         Check(same.mismatched == 0 && same.missing == 0 && same.checked == same.classes && same.lines.empty()
             && !LayoutCheck::FoundChanges(same) && !LayoutCheck::Decide(server, same).safeOff,
             "its own layout finds nothing changed");
+
+        // The 131596 table: the members the build moved, and the one class
+        // that keeps its 127004 values because compiled code reads it.
+        const std::vector<LayoutCheck::TableClass> server131596 = kServerTables[1].read();
+        const auto offsetOf = [](const std::vector<LayoutCheck::TableClass>& table, const char* cls, const char* member) -> int64_t
+        {
+            const LayoutCheck::TableClass* c = ClassNamed(table, cls);
+            if (!c)
+                return -1;
+            for (const auto& r : c->rows)
+                if (std::string(r.name) == member)
+                    return r.offset;
+            return -1;
+        };
+        const auto sizeOfClass = [](const std::vector<LayoutCheck::TableClass>& table, const char* cls) -> int64_t
+        {
+            const LayoutCheck::TableClass* c = ClassNamed(table, cls);
+            return c ? static_cast<int64_t>(c->sizeOf) : -1;
+        };
+        Check(sizeOfClass(server131596, "FCrCraftingFragment") == 0xA0
+                && sizeOfClass(server131596, "FCrLogisticsAgentFragment") == 0xF0
+                && sizeOfClass(server131596, "FCrLogisticsVerticalConnectorFragment") == 0x28,
+            "the 131596 table has the new sizes of the three crafting and logistics fragments");
+        Check(sizeOfClass(server, "FCrCraftingFragment") != 0xA0, "the 127004 table keeps the old size of FCrCraftingFragment");
+        Check(ClassNamed(server131596, "FTransform") != nullptr
+                && sizeOfClass(server131596, "FTransform") == sizeOfClass(server, "FTransform")
+                && offsetOf(server131596, "FTransform", "Translation") == offsetOf(server, "FTransform", "Translation")
+                && offsetOf(server131596, "FTransform", "Scale3D") == offsetOf(server, "FTransform", "Scale3D"),
+            "FTransform, which compiled code reads, keeps its 127004 values in the 131596 table");
+
+        // A 131596 game against the 131596 table: nothing changed, no safe-off.
+        const LayoutCheck::Result same131596 = CompareWith(server131596, AsGame(server131596));
+        Check(same131596.mismatched == 0 && same131596.missing == 0 && same131596.checked == same131596.classes
+            && same131596.lines.empty() && !LayoutCheck::FoundChanges(same131596)
+            && !LayoutCheck::Decide(server131596, same131596).safeOff,
+            "a 131596 game on the 131596 table: nothing changed, plugins stay on");
+        // The same game on the 127004 table: the moved classes are found.
+        const LayoutCheck::Result old131596 = CompareWith(server, AsGame(server131596));
+        Check(old131596.mismatched > 0, "a 131596 game on the 127004 table: the moved classes are found");
+        std::printf("  info: 131596 game on the 127004 table: %d mismatched, safeOff %d\n", old131596.mismatched,
+            LayoutCheck::Decide(server, old131596).safeOff ? 1 : 0);
 
         // A member the loader's own code reads moves: safe-off, as on a client.
         const LayoutCheck::TableClass* world = ClassNamed(server, "UWorld");
@@ -1473,6 +1520,7 @@ namespace
         // The net: each compiled table with the row put back, against a game
         // that reflects every member but ULevel::Actors.
         std::vector<std::vector<LayoutCheck::TableClass>> tables = { withActors(server) };
+        tables.push_back(withActors(LayoutCheck::kServerTables[1].read()));
         for (const LayoutCheck::TableEntry& entry : LayoutCheck::kClientTables)
             tables.push_back(withActors(entry.read()));
         for (const std::vector<LayoutCheck::TableClass>& table : tables)
