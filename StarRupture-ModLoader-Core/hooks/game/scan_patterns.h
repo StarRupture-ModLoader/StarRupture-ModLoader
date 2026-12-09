@@ -629,6 +629,10 @@ namespace ScanPatterns
 	// FPaths::ProjectSavedDir
 	inline constexpr auto FPaths_ProjectSavedDir =
 		"4C 89 74 24 20 55 48 8B EC 48 83 EC ?? E8 ?? ?? ?? ?? 4C 8B F0 80 B8 ?? ?? ?? ?? 00 0F 85 ?? ?? ?? ??";
+
+	// UAuItemsComponent::AddNewItem
+	inline constexpr auto UAuItemsComponent_AddNewItem =
+		"44 89 4C 24 20 4C 89 44 24 18 53 56";
 #endif
 
 	// -----------------------------------------------------------------------
@@ -1004,6 +1008,7 @@ namespace ScanPatterns
 		{ "UReplicationGraph::AddNetworkActor", UReplicationGraph_AddNetworkActor, false },
 		{ "UReplicationGraph::RemoveNetworkActor", UReplicationGraph_RemoveNetworkActor, false },
 		{ "FPaths::ProjectSavedDir", FPaths_ProjectSavedDir, false },
+		{ "UAuItemsComponent::AddNewItem", UAuItemsComponent_AddNewItem, false },
 #endif
 
 		// Optional: losing it only costs engine-command fallthrough in the -console window.
