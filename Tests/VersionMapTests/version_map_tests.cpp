@@ -2413,20 +2413,20 @@ int main()
 			}
 			Check(nativeRows, "real field rows: the policy map, its key and OuterPrivate on all four builds and on no other");
 		}
-		// The GC's unreachable bit of the native FUObjectItem::Flags: the same byte and mask on all four builds.
+		// The GC's unreachable bit of the native FUObjectItem::Flags: the same byte and mask on all five builds.
 		{
 			bool unreachableRows = true;
-			for (const uint32_t cl : { 127004u, 128786u, 129402u, 130045u })
+			for (const uint32_t cl : { 127004u, 128786u, 129402u, 130045u, 131596u })
 			{
 				const Real::VersionMap::FieldRow* row = fieldRow("FUObjectItem::Unreachable", cl);
 				unreachableRows = unreachableRows && row && row->offset == 0xB && row->size == 1 && row->boolMask == 0x10;
 			}
-			Check(unreachableRows && !fieldRow("FUObjectItem::Unreachable", 130046),
-				"real field rows: FUObjectItem::Unreachable on all four builds and on no other");
+			Check(unreachableRows && !fieldRow("FUObjectItem::Unreachable", 131597),
+				"real field rows: FUObjectItem::Unreachable on all five builds and on no other");
 			// The loader's own request (ResolveUnreachableBit) against those rows: served as ModLoader on each build,
 			// with no reflection to bound it.
 			bool served = true;
-			for (const uint32_t cl : { 127004u, 128786u, 129402u, 130045u })
+			for (const uint32_t cl : { 127004u, 128786u, 129402u, 130045u, 131596u })
 			{
 				VersionMap::FieldRequest request = VersionMap::LoaderFieldRequest("FUObjectItem::Unreachable", sizeof(uint8_t), -1);
 				request.flags     = PLUGIN_FIELD_NATIVE | PLUGIN_FIELD_BITFIELD;
@@ -2445,7 +2445,7 @@ int main()
 				served = served && VersionMap::SelectField("ModLoader", request, VersionMap::Exe{ cl, 0, 0 }, value, error)
 					&& value.offset == 0xB && value.boolMask == 0x10;
 			}
-			Check(served, "real field rows: the loader's plainType request for FUObjectItem::Unreachable is served on all four builds");
+			Check(served, "real field rows: the loader's plainType request for FUObjectItem::Unreachable is served on all five builds");
 		}
 		// The hotbar subsystem exists only on CL-129402: a row there, none on the older builds.
 		const Real::VersionMap::FieldRow* index = fieldRow("UCrHotbarLocalPlayerSubsystem::CurrentHotbarIndex", 129402);
