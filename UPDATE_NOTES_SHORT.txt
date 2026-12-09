@@ -1,3 +1,11 @@
 Mods run again on servers using the latest game update, with their features on
 The latest game update's version object map entries are built in, so mods work before the online version map refresh arrives
 The loader finds its server functions again, plus the ones ServerUtility and KeepTicking use
+Fixed a crash that could happen on some PCs when a mod hooks a game function
+
+Number settings: a mod can show common values as buttons plus a number box instead of a slider (plugin authors: GetPluginConfigDisplay)
+
+Developer rows: a mod can hide some settings from players behind its own switch (plugin authors: developerOnly in GetPluginConfigDisplay)
+
+Loader bar: hide it in Settings or drag it while the loader window is open
+Loader start: game-data and plugin-list checks now run in the background after your mods load

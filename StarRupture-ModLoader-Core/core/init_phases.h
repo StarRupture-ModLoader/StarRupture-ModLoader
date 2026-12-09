@@ -2,6 +2,7 @@
 #include <windows.h>
 
 DWORD WINAPI AutoUpdateThreadProc(LPVOID param);
+DWORD WINAPI FeedRefreshThreadProc(LPVOID param);
 void InitSubsystems();
 void InstallHooksPhase();
 

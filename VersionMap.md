@@ -3,7 +3,7 @@
 How the mod loader finds game functions and game-class members across game builds, how a new
 build reaches players without a loader release, and what each failure looks like. For plugin
 authors the request side is in the
-[SDK guide](https://github.com/AlienXAXS/StarRupture-Plugin-SDK/blob/main/PluginDevelopment.md);
+[SDK guide](https://github.com/StarRupture-ModLoader/StarRupture-Plugin-SDK/blob/main/PluginDevelopment.md);
 for players the short version is the README's [Game updates](README.md#game-updates).
 
 A game update moves functions and fields. The version object map (v map) is the one place that says where they
@@ -23,7 +23,7 @@ image size). There are four kinds of row.
 | data | a global's name | A function row of kind `DATA` |
 | field | `Class::Member` | `offset`, `size`, a bool mask, and the member's new name when it was renamed |
 | absent | any function key | No locator: CI could not place the key on that build |
-| absent (field) | `Class::Member` | A member the game build does not have. It is the `kAbsentFields` array in the generated header, which the loader reads; the version map file has no such line |
+| absent (key) | `Class::Member`, or the key of a function or global | A member or function the game build does not have. It is the `kAbsentFields` array in the generated header, which the loader reads; the version map file has no such line |
 
 **Key.** A key names a function, a global or a member in Dumper-7 naming. A global key (kinds
 `FUNCTION_START` and `DATA`) names one game symbol, the same for every plugin, and has no `/`. A
@@ -47,9 +47,10 @@ a global key it lists the owners whose requests CI tested; for a site key it car
 tested. It binds only those requests: they fail with no fallback, because their locators were
 found unsafe on that build. A verified row replaces an `absent` row; nothing else does.
 
-An absent field is a member the game build does not have, for example a class that arrives in a
-later build. A request for it on that build is answered "not in this game version" and nothing
-else is tried, not even a row the plugin brings. That answer is not a failure: see
+An absent key is a member or a function the game build does not have, for example a class that
+arrives in a later build, or a function that build lacks. A request for it on that build, by
+`ResolveField` or by `Resolve` with that key as the hook name, is answered "not in this game
+version" and nothing else is tried, not even a row or a pattern the plugin brings. That answer is not a failure: see
 [Features](#features). The list is compiled into the loader (`kAbsentFields`); the version map
 file cannot carry it.
 On CL-127004 the hotbar members `UCrHotbarLocalPlayerSubsystem::CurrentHotbarIndex` and `::Hotbars`,
@@ -259,6 +260,14 @@ The loader writes `[UnknownBuild] Session` in `modloader.ini` before it hooks an
 it on a clean exit. A session that ends any other way keeps mods off at the next start on that
 build until `Retry=1` is set. `Enabled=0` keeps the old refusal. The server always refuses.
 
+## Native members the object search reads
+
+`FUObjectItem::Unreachable` is the bit of the engine's object table that says the garbage collector
+has found an object unreachable: a one-byte bit field row. The loader's object search
+(`IPluginObjectWalker` and the loader's own searches) skips such an object. `FUObjectItem` is a plain
+C++ type, so the row alone places the bit: reflection is not asked. On a build without the row that one
+check is skipped, `ModLoader.log` says so, and nothing else changes.
+
 ## Native members the image library reads
 
 The image library reads a game texture through eight native members. Each is a field row for the
@@ -289,20 +298,27 @@ rows. On a build that does not have all six, it returns null, the same as the im
 
 A plugin can group the keys one part of it needs into a feature, with a plain-English title and
 the config entries it drives. How to declare one is in the SDK guide
-([Features](https://github.com/AlienXAXS/StarRupture-Plugin-SDK/blob/main/PluginDevelopment.md#features----declarefeature)).
+([Features](https://github.com/StarRupture-ModLoader/StarRupture-Plugin-SDK/blob/main/PluginDevelopment.md#features----declarefeature)).
 
 What the loader does with it:
 - A key that fails (step 4 of [Selection](#selection)) and belongs to a declared feature turns
   that feature off. The plugin still loads, `refused` stays false, and `GetCommitSerial()` still
   bumps so the failure window opens.
 - A key that fails and belongs to no feature refuses the plugin, as before.
-- A field key the version map lists as absent on the running build is not a failure. The feature
-  goes off and the plugin loads, but it is not in the failure window, `GetCommitSerial()` does
+- A key (a member or a function) the version map lists as absent on the running build is not a
+  failure. The feature goes off and the plugin loads, but it is not in the failure window, `GetCommitSerial()` does
   not bump, and the log line is
   `[Map] <plugin>: feature "<title>" is not in this game version: <keys>`. The hook failures
   report lists it under "Not in this game version", and the config page says
   `<title> is not in this game version`. With no feature listing the key, the plugin is refused
   as for any other key.
+- A feature can also have a `notInBuild` flag (an appended member of `PluginFeatureDesc`, next to
+  `enabled`). The loader sets it true when a key of the feature is absent on the running build and
+  no other key of it failed or waits, and false otherwise, so `!enabled && notInBuild` means this
+  build has no such code. The server's list never sets it. A late field resolve and the
+  server's list rewrite it, so it follows the build. It is written like `enabled`: read it with
+  `std::atomic_ref<bool>` from another thread. A loader without it never writes it, so a plugin
+  starts it false, which reads as unknown.
 - The failure window lists the feature by its title; the log has one line,
   `[Map] <plugin>: feature "<title>" is off: <keys> (<reason>)`.
 - Its config entries are reported as off (`PluginHookReport::ConfigOffReason`) so the config page
@@ -507,7 +523,7 @@ applies it on that start.
   built-in version map nor the cache, the splash shows "Downloading game data for CL-n" while it waits;
 - after the version check or the pattern preflight refuses the game build, it is asked once more for the
   next launch, before the process exits, if the startup request did not already ask;
-- the auto-update thread asks for the next launch only if nothing asked at startup this launch.
+- the feed refresh thread, started once the plugins are loaded, asks for the next launch only if nothing asked at startup this launch.
 
 `ModLoader.log` says what the check found: a newer version object map was stored (and then "Newer rows for
 the version object map were fetched and are read on this start"), none is newer, or it could not be
@@ -632,7 +648,7 @@ of refusing the plugin. Older plugins are accepted too, as [Admission](#admissio
 A plugin's own rows are only as current as its last release. A released plugin reads every game value from
 the shared version map and loads on every current game build, so its rows move there before its release.
 To have the pipeline keep a value current on every game build, open an issue on the
-[SDK repository](https://github.com/AlienXAXS/StarRupture-Plugin-SDK/issues) with your plugin's name and the
+[SDK repository](https://github.com/StarRupture-ModLoader/StarRupture-Plugin-SDK/issues) with your plugin's name and the
 `Class::Member` list. We add the key to the shared version map and to the CI key list, and sign and publish
 the rows. What we add:
 

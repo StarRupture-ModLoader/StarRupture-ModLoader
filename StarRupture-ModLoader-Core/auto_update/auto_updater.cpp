@@ -25,8 +25,11 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <winhttp.h>
+#include <algorithm>
+#include <atomic>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 #pragma comment(lib, "winhttp.lib")
@@ -586,18 +589,14 @@ void SetInstalledPluginVersion(const wchar_t* dllFileName, const char* version)
     WritePluginVersion(stateIniPath, key, version);
 }
 
-// Fetch and process a single per-plugin manifest.
-// Downloads the plugin DLL if the remote version is newer than stored.
+// Process a single per-plugin manifest, already fetched ("" when the fetch
+// failed). Downloads the plugin DLL if the remote version is newer than stored.
 static void ProcessPluginSidecar(const PluginSidecar& sc,
+                                  const std::string& json,
                                   const wchar_t* pluginsDir,
                                   const wchar_t* stateIniPath,
                                   int index, int total)
 {
-    LogToFile::Debug("[AutoUpdate][Sidecar] Checking '%s' via %s",
-                     sc.dllFilename.c_str(), sc.manifestUrl.c_str());
-
-    std::string json = HttpGetUpdate(sc.manifestUrl, sc.manifestUrl, UpdateHosts::Owner::Plugin,
-                                     sc.dllFilename.c_str());
     if (json.empty())
     {
         LogToFile::Warn("[AutoUpdate][Sidecar] '%s' — manifest fetch failed, skipping",
@@ -723,8 +722,78 @@ static void ProcessPluginSidecar(const PluginSidecar& sc,
     }
 }
 
+// The most manifests fetched at once.
+static constexpr size_t kSidecarFetchWorkers = 4;
+
+// Fetch every plugin's manifest, up to `workers` at a time (the calling thread
+// is one of them), and return when all are done. Each fetch lands in its own
+// slot, "" for one that failed, so a slow or failed one changes no other. The
+// fetch is the only part that waits on the network: the version check, the ini
+// and the download stay on the caller, in plugin order, and so do the per-plugin
+// results and the summary in the log. The "Checking" line, the log lines
+// HttpGetUpdate writes, and the refusal warning for a host that is not allowed
+// come from whichever thread fetches that plugin, so their order across plugins
+// can interleave; the "Checking" line always comes first for its own plugin.
+static std::vector<std::string> FetchSidecarManifests(const std::vector<PluginSidecar>& sidecars, size_t workers)
+{
+    std::vector<std::string> manifests(sidecars.size());
+    std::atomic<size_t> next{0};
+#ifdef MODLOADER_CLIENT_BUILD
+    // The bar shows the count of fetches finished so far. The count and the
+    // call that shows it are taken together, so the bar never steps back.
+    std::mutex progressLock;
+    size_t finished = 0;
+#endif
+    auto work = [&]()
+    {
+        for (size_t i = next.fetch_add(1); i < sidecars.size(); i = next.fetch_add(1))
+        {
+            // Nothing may leave a pool thread: an exception there ends the game.
+            try
+            {
+                LogToFile::Debug("[AutoUpdate][Sidecar] Checking '%s' via %s",
+                                 sidecars[i].dllFilename.c_str(), sidecars[i].manifestUrl.c_str());
+#ifdef MODLOADER_CLIENT_BUILD
+                wchar_t msg[128];
+                swprintf_s(msg, L"Checking %S (%d/%d)", sidecars[i].dllFilename.c_str(),
+                           static_cast<int>(i) + 1, static_cast<int>(sidecars.size()));
+                Splash::SetSubStatus(msg);
+#endif
+                manifests[i] = HttpGetUpdate(sidecars[i].manifestUrl, sidecars[i].manifestUrl,
+                                             UpdateHosts::Owner::Plugin, sidecars[i].dllFilename.c_str());
+            }
+            catch (...)
+            {
+                manifests[i].clear();
+            }
+#ifdef MODLOADER_CLIENT_BUILD
+            try
+            {
+                std::lock_guard<std::mutex> lock(progressLock);
+                Splash::SetSubProgress(static_cast<float>(++finished) / static_cast<float>(sidecars.size()));
+            }
+            catch (...) {}
+#endif
+        }
+    };
+
+    // A thread that cannot start leaves its share to the others and to this thread.
+    std::vector<std::thread> pool;
+    try
+    {
+        pool.reserve(workers);
+        for (size_t n = std::min(workers, sidecars.size()); n > 1; --n)
+            pool.emplace_back(work);
+    }
+    catch (...) {}
+    work();
+    for (std::thread& t : pool)
+        t.join();
+    return manifests;
+}
+
 // Scan the Plugins directory for sidecar JSON files and process each one.
-static void RunPerPluginUpdates(const wchar_t* pluginsDir)
+static void RunPerPluginUpdates(const wchar_t* pluginsDir, size_t workers = kSidecarFetchWorkers)
 {
     auto sidecars = ScanForSidecars(pluginsDir);
 
@@ -740,17 +809,11 @@ static void RunPerPluginUpdates(const wchar_t* pluginsDir)
     wchar_t stateIniPath[MAX_PATH]{};
     GetUpdateStateIniPath(stateIniPath, MAX_PATH);
 
+    const std::vector<std::string> manifests = FetchSidecarManifests(sidecars, workers);
+
     int total = static_cast<int>(sidecars.size());
     for (int i = 0; i < total; ++i)
-    {
-#ifdef MODLOADER_CLIENT_BUILD
-        wchar_t msg[128];
-        swprintf_s(msg, L"Checking %S (%d/%d)", sidecars[i].dllFilename.c_str(), i + 1, total);
-        Splash::SetSubStatus(msg);
-        Splash::SetSubProgress(static_cast<float>(i) / static_cast<float>(total));
-#endif
-        ProcessPluginSidecar(sidecars[i], pluginsDir, stateIniPath, i, total);
-    }
+        ProcessPluginSidecar(sidecars[i], manifests[i], pluginsDir, stateIniPath, i, total);
 
 #ifdef MODLOADER_CLIENT_BUILD
     Splash::ClearSubBar();
@@ -1091,8 +1154,11 @@ void ModLoaderLogger::RunAutoUpdate()
 	Splash::SetSubProgress(0.0f);
 #endif
 	RunPerPluginUpdates(pluginsDir);
+}
 
-	// The signed version-map feed, for the next launch.
+void ModLoaderLogger::RunFeedRefresh()
+{
+	// The signed version-map feed and the plugin catalog, for the next launch.
 	FeedFetch::Stage3(FeedFetch::LoaderConfig());
 #ifdef MODLOADER_CLIENT_BUILD
 	FeedFetch::RefreshCatalog(FeedFetch::LoaderConfig());

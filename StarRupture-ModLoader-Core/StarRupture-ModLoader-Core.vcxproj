@@ -446,6 +446,7 @@
     <ClInclude Include="hooks\game\log_verbosity\log_verbosity.h" />
     <ClInclude Include="hooks\game\delegate_hook\delegate_hook.h" />
     <ClInclude Include="hooks\game\gobject_walk\gobject_walk.h" />
+    <ClInclude Include="hooks\game\gobject_walk\object_liveness.h" />
     <ClInclude Include="hooks\game\text_input_focus\text_input_focus.h" />
     <ClInclude Include="hooks\game\object_properties\object_properties.h" />
     <ClInclude Include="hooks\game\engine_init\engine_init.h" />
@@ -474,6 +475,7 @@
     <ClInclude Include="hooks\game\world_begin_play\world_begin_play.h" />
     <ClInclude Include="hooks\game\world_end_play\world_end_play.h" />
     <ClInclude Include="hooks\hooks_common.h" />
+    <ClInclude Include="hooks\trampoline_reach.h" />
     <ClInclude Include="hooks\hook_broker.h" />
     <ClInclude Include="hooks\symbol_resolver.h" />
     <ClInclude Include="hooks\hooks_interface.h" />
@@ -496,6 +498,8 @@
     <ClInclude Include="UI\imgui_backend.h" />
     <ClInclude Include="UI\console_window.h" />
     <ClInclude Include="UI\global_settings.h" />
+    <ClInclude Include="UI\config_presets.h" />
+    <ClInclude Include="UI\hud_bar_layout.h" />
     <ClInclude Include="UI\theme.h" />
     <ClInclude Include="UI\named_entry_utils.h" />
     <ClInclude Include="UI\logging_tab.h" />
@@ -556,6 +560,7 @@
     <ClInclude Include="plugins\plugin_hook_report.h" />
     <ClInclude Include="plugins\plugin_host_info.h" />
     <ClInclude Include="plugins\plugin_manager.h" />
+    <ClInclude Include="plugins\plugin_timing.h" />
     <ClInclude Include="plugins\plugin_manage.h" />
     <ClInclude Include="plugins\reload_policy.h" />
     <ClInclude Include="plugins\host_rules.h" />

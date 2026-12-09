@@ -1,7 +1,10 @@
 #include "pch.h"
 #include "gobject_walk.h"
+#include "object_liveness.h"
 #include "logging/logger.h"
 #include "hooks/game/engine_init/engine_init.h"
+#include "memory_scanner/version_map.h"
+#include "plugins/plugin_interface.h"
 #include "Basic.hpp"
 #include <atomic>
 #include <fstream>
@@ -83,17 +86,54 @@ namespace Hooks::GObjectWalk
 		return (prev == 0) ? candidate : prev;
 	}
 
+	void ResolveUnreachableBit()
+	{
+		// One bit of the native FUObjectItem::Flags, which reflection does not
+		// describe, so only the version object map's row for this build places it.
+		VersionMap::FieldRequest request = VersionMap::LoaderFieldRequest("FUObjectItem::Unreachable", sizeof(uint8_t), -1);
+		request.flags     = PLUGIN_FIELD_NATIVE | PLUGIN_FIELD_BITFIELD;
+		request.builtCL   = 0;
+		request.plainType = true;   // the row stands even when reflection cannot be read
+		VersionMap::FieldValue value;
+		std::string error;
+		if (VersionMap::SelectField("ModLoader", request, VersionMap::RunningExe(), value, error))
+		{
+			// plainType leaves the row unbounded by reflection, and the feed is fetched, so
+			// hold it to what it names: one bit of a byte inside the item.
+			const bool oneBit = value.boolMask != 0 && (value.boolMask & (value.boolMask - 1)) == 0;
+			if (oneBit && value.offset >= 0 && value.offset < static_cast<int32_t>(sizeof(SDK::FUObjectItem)))
+				g_unreachableBit.store({ value.offset, value.boolMask }, std::memory_order_relaxed);
+			else
+				ModLoaderLogger::LogWarn(L"[GObjectWalk] FUObjectItem::Unreachable row is not one bit inside the item (offset %d, mask 0x%X): unreachable objects are not skipped", value.offset, static_cast<unsigned>(value.boolMask));
+		}
+		else
+			ModLoaderLogger::LogInfo(L"[GObjectWalk] Unreachable objects are not skipped on this build (%S)", error.c_str());
+	}
+
+	bool IsDeadObject(const SDK::UObject* obj)
+	{
+		if (IsDead(obj->Flags))
+			return true;
+
+		const UnreachableBit bit = g_unreachableBit.load(std::memory_order_relaxed);
+		if (!bit.mask)
+			return false;
+
+		// The same chunk math as GetUObjectItem, which logs a bad index.
+		auto* arr = SDK::UObject::GObjects.GetTypedPtr();
+		if (!arr || obj->Index < 0 || obj->Index >= arr->NumElements)
+			return false;
+
+		const int32_t chunkIndex = obj->Index / SDK::TUObjectArray::ElementsPerChunk;
+		if (chunkIndex >= arr->NumChunks)
+			return false;
+		const SDK::FUObjectItem* chunk = arr->GetDecrytedObjPtr()[chunkIndex];
+		return chunk && IsUnreachable(&chunk[obj->Index % SDK::TUObjectArray::ElementsPerChunk], bit);
+	}
+
 	static bool ShouldSkip(SDK::UObject* obj)
 	{
-		if (!obj || !obj->Class)
-			return true;
-
-		if (obj->Flags & SDK::EObjectFlags::BeginDestroyed)
-			return true;
-		if (obj->Flags & SDK::EObjectFlags::FinishDestroyed)
-			return true;
-
-		return false;
+		return !obj || !obj->Class || IsDeadObject(obj);
 	}
 
 	static bool PassesLookupMode(SDK::UObject* obj, LookupMode mode)
@@ -235,7 +275,15 @@ namespace Hooks::GObjectWalk
 		if (!className || !funcName)
 			return nullptr;
 
-		SDK::UClass* cls = SDK::UObject::FindClassFast(className);
+		// Not FindClassFast: it stops at the first class of that name, dead or not.
+		SDK::UClass* cls = nullptr;
+		const int32_t num = SDK::UObject::GObjects->Num();
+		for (int32_t i = 0; i < num && !cls; ++i)
+		{
+			SDK::UObject* obj = SDK::UObject::GObjects->GetByIndex(i);
+			if (obj && obj->Class && obj->HasTypeFlag(SDK::EClassCastFlags::Class) && !ShouldSkip(obj) && obj->GetName() == className)
+				cls = static_cast<SDK::UClass*>(obj);
+		}
 		if (!cls)
 		{
 			ModLoaderLogger::LogWarn(L"[GObjectWalk] ResolveUFunction: class '%S' not found", className);
@@ -243,7 +291,7 @@ namespace Hooks::GObjectWalk
 		}
 
 		SDK::UFunction* fn = cls->GetFunction(className, funcName);
-		if (!fn)
+		if (!fn || IsDeadObject(fn))
 		{
 			ModLoaderLogger::LogWarn(L"[GObjectWalk] ResolveUFunction: '%S::%S' not found", className, funcName);
 			return nullptr;

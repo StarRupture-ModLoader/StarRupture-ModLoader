@@ -385,6 +385,27 @@ build\tests\hook_broker_tests.exe
 
 It prints each test's name and any failed check, and exits 0 when every check passes.
 
+## TrampolineReachTests
+
+A console program for where a hook's trampoline goes and whether the stolen bytes still work from
+there (`hooks/trampoline_reach.h` and `hooks_common.cpp`). It feeds byte strings to `RelocateStolen`
+and checks the result: a `[rip+disp32]` operand and every branch kind (`EB`, `7x`, `E8`, `E9`, `0F 8x`)
+get a new displacement, short branches grow, bytes with no relative operand are copied unchanged,
+the edge of the 32-bit range works, and an operand that cannot reach fails with the instruction named
+and the direction the trampoline would have to move. It feeds a fake memory map to `FindNearestBlocks`
+(free space only above, only below, both, nothing free, blocks too small, a block that does not reach)
+and checks that the nearest block that reaches is chosen. It also puts one real patch on a function in
+a page of its own: a hook whose operand reaches is installed and still works, a hook whose operand cannot
+reach is refused with a WARN, and a form the decoder does not read is copied and flagged with a WARN.
+The logger is the only test double.
+
+```
+msbuild Tests\TrampolineReachTests\TrampolineReachTests.vcxproj /p:Configuration="Client Release" /p:Platform=x64
+build\tests\trampoline_reach_tests.exe
+```
+
+It prints each test's name and any failed check, and exits 0 when every check passes.
+
 ## VersionMapTests
 
 A console program like LayoutCheckTests, for the loader's map keys (interface v72): a plugin's
@@ -414,6 +435,12 @@ The pattern scan, the scan cache, the game version and the log are test doubles
 - A key the map does not hold: the own pattern, or with none a failure; a global key with a `/`
   reads nothing; a plugin named `ModLoader` is refused.
 - Two loaded plugins with the same name: neither reads site keys, and a global key is unaffected.
+- Function keys in the absent list (a list injected for the test, never a real row): a `Resolve` on a listed
+  key returns 0 without a scan and is not a failure, a feature that lists it goes off with `notInBuild` true, an
+  absent key plus a real miss leaves `notInBuild` false whichever came first, a key no feature lists still
+  refuses the plugin, a row for another build changes nothing, and a description that ends before
+  `notInBuild` leaves the flag untouched. A late field resolve and the server's list write `notInBuild` again
+  from the build alone.
 - Fields: a native member only the map holds takes the map's row; an own row that agrees passes,
   one that disagrees for any build is refused, and one for a build the map lacks is used. A key
   naming another class or member is set aside; a row recording a rename is used. A map row that
@@ -796,13 +823,19 @@ it.
 
 The plugin manager (`manager_tests.cpp`) runs the loader's own `plugin_manager.cpp` against small test plugin DLLs
 (`ManageTestPlugin.vcxproj`, built along with the tests). The preload step, the network and the other loader parts
-it calls are stand-ins, and work meant for the game thread runs on the caller. There are 9 made-up game folders
-and 15 game starts, each start a process of its own, so a restart is a real one. It checks:
+it calls are stand-ins, and work meant for the game thread runs on the caller. There are 10 made-up game folders
+and 16 game starts, each start a process of its own, so a restart is a real one. It checks:
 
 - Disable, uninstall and restore through the same calls the Browse tab makes, which plugin code runs after each,
   and that file contents do not change.
 - A plugin that cannot unload keeps running until the restart.
 - The auto-updater's sidecar scan skips disabled and uninstalled plugins, and a `.json` left without its DLL.
+- The auto-updater's manifest checks (`sidecar-pass` step, 13 checks), with the network a stand-in: a mixed set
+  (new, same, offline, no version, truncated, failed download, a fetch that throws) leaves the same files and
+  versions whether the pass runs one fetch at a time or in the pool, over five runs; a slow fetch neither holds up
+  nor changes any other plugin; the pool never runs more than its four fetches, and runs 2 to 4 at once for 9 slow ones; and the progress bar
+  only moves forward and ends full. The 9 made-up 0.38 s answers print the one-at-a-time and pooled times for
+  information; no check depends on them.
 - Recovery after a rollback that could not finish.
 - Restore leaves a disabled plugin disabled, and is refused when the same plugin is installed under another file
   name.
@@ -831,7 +864,7 @@ build\tests\plugin_manage_tests.exe
 ```
 
 It prints one line per failed check and a total, and exits 0 when every check passes. The last run was
-`656 checks, 0 failed`.
+`684 checks, 0 failed`.
 
 ## ImageShrinkTests
 
@@ -881,3 +914,18 @@ build\tests\command_line_log_tests.exe
 ```
 
 It prints the number of checks and how many failed, and exits 0 when none did.
+
+## ObjectLivenessTests
+
+A console program that includes the loader's own `hooks/game/gobject_walk/object_liveness.h`, the
+filter that keeps destroyed and unreachable objects from being handed out of GObjects. It checks that
+each of the three flags it names counts as dead and that ordinary flags do not, and that the
+unreachable bit is read only where a row places it (none: nothing is unreachable). It needs only the
+SDK's `Basic.hpp`, not the game. `VersionMapTests` covers the rows and how they are selected.
+
+```
+msbuild Tests\ObjectLivenessTests\ObjectLivenessTests.vcxproj /p:Configuration="Client Release" /p:Platform=x64
+build\tests\object_liveness_tests.exe
+```
+
+It prints one line per check and how many failed, and exits 0 when none did.

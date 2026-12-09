@@ -168,6 +168,9 @@
     <ClInclude Include="hooks\hooks_common.h">
       <Filter>Source Files\hooks</Filter>
     </ClInclude>
+    <ClInclude Include="hooks\trampoline_reach.h">
+      <Filter>Source Files\hooks</Filter>
+    </ClInclude>
     <ClInclude Include="hooks\symbol_resolver.h">
       <Filter>Source Files\hooks</Filter>
     </ClInclude>
@@ -315,6 +318,9 @@
     <ClInclude Include="plugins\plugin_manage.h">
       <Filter>Source Files\plugins</Filter>
     </ClInclude>
+    <ClInclude Include="plugins\plugin_timing.h">
+      <Filter>Source Files\plugins</Filter>
+    </ClInclude>
     <ClInclude Include="plugins\reload_policy.h">
       <Filter>Source Files\plugins</Filter>
     </ClInclude>
@@ -433,6 +439,9 @@
       <Filter>Source Files\hooks\game\log_verbosity</Filter>
     </ClInclude>
     <ClInclude Include="hooks\game\gobject_walk\gobject_walk.h">
+      <Filter>Source Files\hooks\game\gobject_walk</Filter>
+    </ClInclude>
+    <ClInclude Include="hooks\game\gobject_walk\object_liveness.h">
       <Filter>Source Files\hooks\game\gobject_walk</Filter>
     </ClInclude>
     <ClInclude Include="hooks\game\text_input_focus\text_input_focus.h">
@@ -619,6 +628,12 @@
       <Filter>Source Files\console</Filter>
     </ClInclude>
     <ClInclude Include="UI\global_settings.h">
+      <Filter>Source Files\UI</Filter>
+    </ClInclude>
+    <ClInclude Include="UI\config_presets.h">
+      <Filter>Source Files\UI</Filter>
+    </ClInclude>
+    <ClInclude Include="UI\hud_bar_layout.h">
       <Filter>Source Files\UI</Filter>
     </ClInclude>
     <ClInclude Include="UI\theme.h">

@@ -16,6 +16,8 @@ namespace TestDoubles
 	extern std::map<std::string, int> g_resolveCalls;
 	// Every LogInfo and LogWarn line, formatted.
 	extern std::vector<std::wstring> g_log;
+	// What GetGameVersionString answers; set before the first VersionMap::RunningExe() call, which keeps it.
+	extern std::wstring g_gameVersion;
 	// Every LogDebug line, formatted.
 	extern std::vector<std::wstring> g_debugLog;
 }
