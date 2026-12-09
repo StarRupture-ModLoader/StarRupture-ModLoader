@@ -14,9 +14,13 @@
 //                  alignment, consumer tags). Names, kinds, paths, alignments and consumer
 //                  tags come from it; only offsets, sizes and masks can change.
 //   <layout.json>  `sr-aobscan <game.exe> --layout <keys.txt> --json` for the new build, with
-//                  the keys the `keys` command wrote. A key the PDB cannot resolve keeps its
-//                  old row (a UFunction parameter block of an engine library, for one).
-//   --lib          ci/layout-table.mjs of starrupture-ci (parseHeader, renderHeader).
+//                  the keys the `keys` command wrote. A key the PDB says the class no longer
+//                  has (NOMEMBER) drops its row and is printed. Any other key the PDB cannot
+//                  resolve keeps its old row (a UFunction parameter block of an engine
+//                  library, for one). A key the file has no answer for is an error.
+//   --lib          ci/layout-table.mjs of starrupture-ci (parseHeader, parseLayoutReport,
+//                  renderHeader). parseLayoutReport is on the starrupture-ci branch
+//                  ci/server-layout-keys; starrupture-ci main does not have it yet.
 //   --per-build    keys (`Class::Member`, or `Class` for its size) the loader resolves per
 //                  build, by the version map or the per-build field list, rather than by the
 //                  offset compiled in.
@@ -27,8 +31,10 @@
 //     - a class no `core` or `plugin-sdk` consumer reads (tag `keys` only, or none) takes
 //       the PDB values;
 //     - a class a `core` or `plugin-sdk` consumer reads takes the PDB values only when every
-//       changed key of it is in --per-build; otherwise the whole class keeps its old values,
-//       so the runtime check still reports it.
+//       changed key of it is in --per-build; otherwise the whole class keeps its old values.
+//   A class that keeps its old values (FTransform, for one) keeps what the compiled consumers
+//   believe. When that is also what the game's reflection reports, as for FTransform at 24,
+//   the runtime check finds no change; when it is not, the check reports the class.
 //   A class that did not move is written as it was. The output is deterministic.
 //
 // gen writes the marker line `// layout-table-source: game PDB ...` as the header's second line.
@@ -91,11 +97,13 @@ function rowOrder(a, b) {
   return a.offset - b.offset || cmp(a.member, b.member);
 }
 
-// Returns { table, decisions, unresolved }.
+// Returns { table, decisions, unresolved, dropped, noKey }.
 function build(old, report, cl, perBuild) {
   const byKey = new Map(report.map((k) => [k.key, k]));
   const decisions = [];
   const unresolved = [];
+  const dropped = [];
+  const noKey = [];
   const ok = (k) => k && k.result === 'OK';
   const classes = old.classes.map((c) => {
     const changes = [];
@@ -103,17 +111,28 @@ function build(old, report, cl, perBuild) {
     if (c.kind !== KIND_BLUEPRINT) {
       if (c.sizeOf) {
         const k = byKey.get(c.name);
-        if (!ok(k)) unresolved.push({ key: c.name, result: k ? k.result : 'NOKEY', kind: c.kind, old: `sizeof ${c.sizeOf}` });
+        if (!k) noKey.push(c.name);
+        else if (!ok(k)) unresolved.push({ key: c.name, result: k.result, kind: c.kind, old: `sizeof ${c.sizeOf}` });
         else if (k.size !== c.sizeOf) {
           changes.push({ key: c.name, what: 'sizeof', old: c.sizeOf, new: k.size });
           next.sizeOf = k.size;
         }
       }
+      const gone = new Set();
       next.rows.forEach((r, i) => {
         const key = `${c.name}::${r.member}`;
         const k = byKey.get(key);
+        if (!k) {
+          noKey.push(key);
+          return;
+        }
+        if (k.result === 'NOMEMBER') {
+          dropped.push({ key, kind: c.kind, old: `${r.offset}/${r.size}/${r.mask}` });
+          gone.add(r.member);
+          return;
+        }
         if (!ok(k)) {
-          unresolved.push({ key, result: k ? k.result : 'NOKEY', kind: c.kind, old: `${r.offset}/${r.size}/${r.mask}` });
+          unresolved.push({ key, result: k.result, kind: c.kind, old: `${r.offset}/${r.size}/${r.mask}` });
           return;
         }
         const offset = k.offset ?? r.offset;
@@ -124,6 +143,7 @@ function build(old, report, cl, perBuild) {
           next.rows[i] = { member: r.member, offset, size, mask };
         }
       });
+      next.rows = next.rows.filter((r) => !gone.has(r.member));
     }
     const bits = c.consumers ?? [];
     const hard = bits.some((b) => HARD.includes(b));
@@ -141,14 +161,14 @@ function build(old, report, cl, perBuild) {
       } else {
         decision = 'kept-old';
         reason = `read by ${bits.join('+')} at compiled offsets; not per build: ${notPerBuild.map((x) => x.key).join(', ')}`;
-        out = { ...c, rows: c.rows.map((r) => ({ ...r })) };
+        out = { ...c, rows: c.rows.filter((r) => !dropped.some((d) => d.key === `${c.name}::${r.member}`)).map((r) => ({ ...r })) };
       }
     }
     if (decision !== 'unchanged' || changes.length) decisions.push({ name: c.name, kind: c.kind, consumers: bits, decision, reason, changes });
     out.rows.sort(rowOrder);
     return out;
   });
-  return { table: { ...old, cl, classes }, decisions, unresolved };
+  return { table: { ...old, cl, classes }, decisions, unresolved, dropped, noKey };
 }
 
 function render(lib, table, namespace) {
@@ -190,13 +210,15 @@ async function main(argv) {
     const { table: old } = readTable(lib, pos[0]);
     const report = lib.parseLayoutReport(readFileSync(pos[1], 'utf8'), pos[1]);
     const perBuild = new Set(opt['per-build'] ? readFileSync(opt['per-build'], 'utf8').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#')) : []);
-    const { table, decisions, unresolved } = build(old, report, Number(opt.cl), perBuild);
+    const { table, decisions, unresolved, dropped, noKey } = build(old, report, Number(opt.cl), perBuild);
+    if (noKey.length) throw new Error(`the layout file has no answer for ${noKey.length} keys: ${noKey.join(', ')}`);
     const text = withMarker(render(lib, table, opt.namespace));
     if (opt.out) writeFileSync(opt.out, text);
     else process.stdout.write(text);
-    if (opt['report-json']) writeFileSync(opt['report-json'], JSON.stringify({ cl: Number(opt.cl), decisions, unresolved }, null, 2) + '\n');
+    if (opt['report-json']) writeFileSync(opt['report-json'], JSON.stringify({ cl: Number(opt.cl), decisions, unresolved, dropped }, null, 2) + '\n');
     const rows = table.classes.reduce((s, c) => s + c.rows.length, 0);
-    process.stderr.write(`gen: ${table.classes.length} classes, ${rows} rows; ${decisions.length} classes moved, ${decisions.filter((d) => d.decision === 'kept-old').length} kept at the old values; ${unresolved.length} keys unresolved\n`);
+    process.stderr.write(`gen: ${table.classes.length} classes, ${rows} rows; ${decisions.length} classes moved, ${decisions.filter((d) => d.decision === 'kept-old').length} kept at the old values; ${unresolved.length} keys unresolved, ${dropped.length} rows dropped\n`);
+    for (const d of dropped) process.stderr.write(`gen: dropped ${d.key} (the build no longer has it; was ${d.old})\n`);
   } else if (cmd === 'roundtrip') {
     const { opt, pos } = parseArgs(rest, ['lib']);
     if (pos.length !== 1) throw new Error('usage: roundtrip <old.h> --lib <layout-table.mjs>');
