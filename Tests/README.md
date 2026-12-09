@@ -227,11 +227,14 @@ the other the running game. It covers:
   class. Members that moved between the builds in other classes (the loader's own, the menu layer, the
   version-map keys) are only counted, not asserted: each build is compared with its own table, and a move
   there only matters to a build that has no table of its own.
-- The server's table (`core/layout_table_server_127004.generated.h`): one table, with the counts its header
+- The server's tables (`core/layout_table_server_127004.generated.h`, and the newer
+  `core/layout_table_server_131596.generated.h`, made from the game's PDB): each with the counts its header
   states; no class is tagged for the menu layer and the client's menu classes are not in it; it finds nothing
   changed on its own layout; a moved member of a class the loader's own code reads (`UWorld`) or a missing
   class is a safe-off, and a moved member of a class only a version map key names is listed as changed with no
-  safe-off. The test build is a client build, so it reads the client's list of tables.
+  safe-off. The 131596 table has no row for the three members that build removed, and every row it shares with
+  the 130045 client table (made from the game's own SDK) is equal. The test build is a client build, so it
+  reads the client's list of tables.
 - A member the game does not reflect (`ULevel::Actors`, listed in `kUnreflectedMembers`): the table generator
   leaves it out, so none of the three tables has the row and each finds nothing changed on a game without it, with
   nothing skipped. The list stays as a net for a member the generator misses, so the same cases run on each table

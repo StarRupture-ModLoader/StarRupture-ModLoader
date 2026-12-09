@@ -387,7 +387,7 @@ namespace LayoutCheck
 }
 
 // The reflection reader below and Run are in both game builds; each build is
-// compared against the layout tables of its own SDK (layout_tables.h).
+// compared against its own layout table (layout_tables.h).
 #if defined(MODLOADER_CLIENT_BUILD) || defined(MODLOADER_SERVER_BUILD)
 
 #include "sdk_globals.h"
@@ -697,7 +697,7 @@ namespace LayoutCheck
         void (*const log)(const wchar_t*, ...) =
             FoundChanges(result) ? ModLoaderLogger::LogWarn : ModLoaderLogger::LogInfo;
         log(
-            L"[LayoutCheck] SDK CL %u against the game: %d classes, %d checked, %d mismatched, %d missing, %d deferred,"
+            L"[LayoutCheck] table CL %u against the game: %d classes, %d checked, %d mismatched, %d missing, %d deferred,"
             L" %d rows resolved per build, %d rows the game does not reflect -- GObjects pass %.1f ms (%d objects, %d types), %.1f ms in all; game build %u%s",
             tableEntry.cl, result.classes, result.checked, result.mismatched, result.missing, result.deferred,
             result.perBuild, static_cast<int>(result.notReflected.size()),

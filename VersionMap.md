@@ -445,9 +445,11 @@ The file has the same format, the same Ed25519 signatures and the same trusted k
   own beside the client's, with its own `seq`, and refuses a file of the wrong kind. The server leg does
   nothing until the `vmap-feed` release holds a server file, and the first one needs a manual run with
   `first_publish` set, as the client's did.
-- **The layout check.** The server runs the same start-up layout check as the client, against its own table
+- **The layout check.** The server runs the same start-up layout check as the client, against its own tables
   (`core/layout_table_server_127004.generated.h`, made from the Game-SDK's Server folder with
-  `tools\Update-LayoutTable.ps1 -Server`). It lists the classes the server build reads, not the client's UI
+  `tools\Update-LayoutTable.ps1 -Server`, and `core/layout_table_server_131596.generated.h`, made from that
+  build's PDB with `tools/Update-LayoutTable-FromPdb.mjs`; a server reads the table for its own game build,
+  or the newest one). It lists the classes the server build reads, not the client's UI
   and input ones. A changed class that the loader's own code, or a layout plugins keep compiled in, reads
   switches the plugins off for the session, with the changed classes in `ModLoader.log` (`[LayoutCheck]`
   lines, then `plugins are switched off for this session`). A class only a version map key names does not: a
