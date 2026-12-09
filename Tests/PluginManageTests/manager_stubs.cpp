@@ -48,12 +48,13 @@ namespace
 	int g_failFirst = 0;
 	int g_failSecond = 0;
 	const void* g_cutQuery = nullptr;
+	std::vector<std::string> g_schemaForgotten;
 }
 
 int ForgetSchemaCalls(const char* name)
 {
-	return static_cast<int>(std::count(ModLoaderLogger::g_schemaForgotten.begin(),
-		ModLoaderLogger::g_schemaForgotten.end(), std::string(name)));
+	return static_cast<int>(std::count(g_schemaForgotten.begin(),
+		g_schemaForgotten.end(), std::string(name)));
 }
 
 const void* RegisteredCutQuery()
@@ -111,7 +112,6 @@ namespace ModLoaderLogger
 	IPluginHookScanner* GetPluginHookScanner() { return nullptr; }
 	unsigned SdkGlobalsCallsOnThisThread() { return 0; }
 	void ForgetPluginCallbacks(HMODULE) {}
-	static std::vector<std::string> g_schemaForgotten;
 	void ForgetPluginSchema(const char* name) { g_schemaForgotten.push_back(name ? name : ""); }
 }
 
