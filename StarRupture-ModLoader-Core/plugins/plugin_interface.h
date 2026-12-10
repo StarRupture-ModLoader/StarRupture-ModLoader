@@ -5037,6 +5037,8 @@ typedef const PluginWireInfo* (*PluginWireInfoFunc)();
 //   extern "C" __declspec(dllexport) const PluginConfigDisplayList* GetPluginConfigDisplay() { return &kDisplayList; }
 #define PLUGIN_CONFIG_PRESETS_MAX 8
 
+// This layout is fixed: the loader strides the array by its own sizeof, so a new
+// field means a new export, not a longer struct.
 struct PluginConfigDisplay
 {
 	const char* section;

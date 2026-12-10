@@ -736,9 +736,11 @@ if (len > 0)
 
 `hooks->Registry->GetFeatureCatalog(buf, size)` (interface 80) copies the plugin catalog into `buf` as text: the
 project's own list of plugins and the features they declare. It is published by the project's CI next to the version
-object map and signed with the same key. The mod loader checks the signature, fetches the file once per launch, keeps
-the last good copy on disk and refuses an older file, so the text is a snapshot of the last verified file. It can be
-older than the plugins you are running; use `GetDeclaredFeatures` for what is running now. It works like
+object map and signed with the same key. The mod loader checks the signature, keeps the last good copy on disk and
+refuses an older file, so the text is a snapshot of the last verified file. A new one is fetched once per launch, in the
+background after the plugins load: at `PluginInit` and in the first ticks you may still read the copy an earlier launch
+stored, and the text can change while the game runs. It can be older than the plugins you are running; use
+`GetDeclaredFeatures` for what is running now. It works like
 `GetDeclaredFeatures`: the full length comes back, the text is cut to `size` and ends in a NUL, and a null `buf` with
 a `size` of 0 only measures (a cut can fall inside a character, so measure first). It returns -1 when the mod loader
 holds no verified catalog: until a catalog is published, on a first launch that could not fetch it, and
