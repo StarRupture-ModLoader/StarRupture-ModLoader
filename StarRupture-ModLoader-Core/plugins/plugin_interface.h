@@ -1022,9 +1022,17 @@
 //      layout change, and the bit needs no higher declared need.
 // --- v83 ---
 //
+// v84 (2026-12-10): Adds IPluginParamBlocks and IPluginHooks::ParamBlocks: the
+//      engine builds and destroys the parameter block of a UFunction, so a plugin
+//      can pass and receive strings, containers and text through ProcessEvent.
+//      ParamBlocks is at offset 224. Offset 216 is reserved and always null.
+//      Optional use needs no higher declared need: ask through
+//      PluginOptParamBlocks.
+// --- v84 ---
+//
 #define PLUGIN_INTERFACE_VERSION_MIN 70
-#define PLUGIN_INTERFACE_VERSION_MAX 83
-#define PLUGIN_INTERFACE_VERSION 83
+#define PLUGIN_INTERFACE_VERSION_MAX 84
+#define PLUGIN_INTERFACE_VERSION 84
 
 // The lowest level every loader since v1.23.0 accepts (their MAX is 75 or higher). A plugin that
 // does not set PLUGIN_NEEDS_INTERFACE gets this one.
@@ -4572,6 +4580,44 @@ static_assert(offsetof(IPluginRegistry, GetDeclaredFeatures) == 1 * sizeof(void*
 static_assert(offsetof(IPluginRegistry, GetFeatureCatalog)   == 2 * sizeof(void*), "v80 layout");
 static_assert(sizeof(IPluginRegistry)                        == 3 * sizeof(void*), "v80 layout");
 
+// ---------------------------------------------------------------------------
+// Engine-built parameter blocks (v84)
+//
+// The block ProcessEvent takes for one UFunction, constructed and destroyed by
+// the engine, so every string, array, set, map, text and struct in it starts
+// valid and is freed properly.
+//
+// Ownership: the block owns everything in it, and Destroy frees it all. Never
+// memcpy a string, array, set, map or text from a game object or another block
+// into it. Object pointers in a block are not seen by the garbage collector:
+// create, call and destroy in the same tick.
+//
+// Create and Destroy are game thread only, which excludes PluginInit and any
+// other call before the first tick. IsAvailable is false when this game build
+// lacks the engine functions: turn the feature off then.
+// ---------------------------------------------------------------------------
+struct IPluginParamBlocks
+{
+	bool  (*IsAvailable)();
+	// function: a UFunction*. Null on failure, with the reason in the log.
+	void* (*Create)(const IPluginSelf* self, void* function);
+	// Address of the named parameter inside the block (the return value is
+	// "ReturnValue"), or null for an unknown block or name. Case is ignored.
+	// outSize, which may be null, gets the parameter's size in bytes.
+	void* (*GetParam)(void* block, const char* name, uint32_t* outSize);
+	// True when the block was destroyed or released. False, with nothing
+	// touched, for a pointer that is not a live block, and off the game thread,
+	// where the block stays allocated. When the function has since been
+	// unloaded, the block's memory is freed but what it holds is leaked.
+	bool  (*Destroy)(const IPluginSelf* self, void* block);
+};
+
+static_assert(offsetof(IPluginParamBlocks, IsAvailable) == 0 * sizeof(void*), "v84 layout");
+static_assert(offsetof(IPluginParamBlocks, Create)      == 1 * sizeof(void*), "v84 layout");
+static_assert(offsetof(IPluginParamBlocks, GetParam)    == 2 * sizeof(void*), "v84 layout");
+static_assert(offsetof(IPluginParamBlocks, Destroy)     == 3 * sizeof(void*), "v84 layout");
+static_assert(sizeof(IPluginParamBlocks)                == 4 * sizeof(void*), "v84 layout");
+
 struct IPluginHooks
 {
 	IPluginSpawnerHooks*   Spawner;        // v14
@@ -4598,7 +4644,8 @@ struct IPluginHooks
 	IPluginConsole*        Console;         // v63 -- appended at end, do not relocate
 	IPluginGameMenu*       GameMenu;        // v64 -- client only, null on server/generic; appended at end, do not relocate
 	IPluginPak*            Pak;             // v67 -- all builds; appended at end, do not relocate
-	// Raise PLUGIN_NEEDS_INTERFACE to 77 to use Images, 79 for HostRules, 80 for Registry.
+	// Raise PLUGIN_NEEDS_INTERFACE to 77 to use Images, 79 for HostRules, 80 for Registry,
+	// 84 for ParamBlocks.
 #if PLUGIN_NEEDS_INTERFACE >= 77
 	IPluginImages*         Images;          // v77 -- client only, null on server/generic; appended at end, do not relocate
 #endif
@@ -4607,6 +4654,10 @@ struct IPluginHooks
 #endif
 #if PLUGIN_NEEDS_INTERFACE >= 80
 	IPluginRegistry*       Registry;        // v80 -- every build; absent below v80; appended at end, do not relocate
+#endif
+#if PLUGIN_NEEDS_INTERFACE >= 84
+	void*                  ReservedConfigAdmin; // v84 -- reserved, always null; do not relocate
+	IPluginParamBlocks*    ParamBlocks;     // v84 -- server and client builds, null on generic; absent below v84; appended at end, do not relocate
 #endif
 };
 
@@ -4619,6 +4670,10 @@ static_assert(offsetof(IPluginHooks, HostRules) == 200, "v79 starts where v77 en
 #endif
 #if PLUGIN_NEEDS_INTERFACE >= 80
 static_assert(offsetof(IPluginHooks, Registry)  == 208, "v80 starts where v79 ended");
+#endif
+#if PLUGIN_NEEDS_INTERFACE >= 84
+static_assert(offsetof(IPluginHooks, ReservedConfigAdmin) == 216, "v84 starts where v80 ended");
+static_assert(offsetof(IPluginHooks, ParamBlocks)         == 224, "v84 layout");
 #endif
 
 // ---------------------------------------------------------------------------
@@ -4644,6 +4699,7 @@ constexpr size_t PLUGIN_OPT_OFFSET_HOST_RULES_STATE       = 136;    // IPluginNe
 constexpr size_t PLUGIN_OPT_OFFSET_HOST_DENIED            = 144;    // IPluginNetworkChannel::IsDeniedByHost, v82
 constexpr size_t PLUGIN_OPT_OFFSET_SEND_TO_SERVER_PLUGIN  = 152;    // IPluginNetworkChannel::SendPacketToServerPlugin, v83
 constexpr size_t PLUGIN_OPT_OFFSET_SEND_TO_CLIENT_PLUGIN  = 160;    // IPluginNetworkChannel::SendPacketToClientPlugin, v83
+constexpr size_t PLUGIN_OPT_OFFSET_PARAM_BLOCKS           = 224;    // IPluginHooks::ParamBlocks, v84
 
 #if PLUGIN_NEEDS_INTERFACE >= 77
 static_assert(offsetof(IPluginHooks, Images) == PLUGIN_OPT_OFFSET_IMAGES, "optional offset: Images");
@@ -4667,6 +4723,9 @@ static_assert(offsetof(IPluginNetworkChannel, IsDeniedByHost) == PLUGIN_OPT_OFFS
 #if PLUGIN_NEEDS_INTERFACE >= 83
 static_assert(offsetof(IPluginNetworkChannel, SendPacketToServerPlugin) == PLUGIN_OPT_OFFSET_SEND_TO_SERVER_PLUGIN, "optional offset: SendPacketToServerPlugin");
 static_assert(offsetof(IPluginNetworkChannel, SendPacketToClientPlugin) == PLUGIN_OPT_OFFSET_SEND_TO_CLIENT_PLUGIN, "optional offset: SendPacketToClientPlugin");
+#endif
+#if PLUGIN_NEEDS_INTERFACE >= 84
+static_assert(offsetof(IPluginHooks, ParamBlocks) == PLUGIN_OPT_OFFSET_PARAM_BLOCKS, "optional offset: ParamBlocks");
 #endif
 
 // The slot of a table at a byte offset, read only after PluginHostHas said the table has it.
@@ -4755,6 +4814,14 @@ inline PluginSendToServerPluginFunc PluginOptSendToServerPlugin(const IPluginNet
 inline PluginSendToClientPluginFunc PluginOptSendToClientPlugin(const IPluginNetworkChannel* network)
 {
 	return (network && PluginHostHas(83)) ? PluginOptSlot<PluginSendToClientPluginFunc>(network, PLUGIN_OPT_OFFSET_SEND_TO_CLIENT_PLUGIN) : nullptr;
+}
+#endif
+
+#if PLUGIN_OPTIONAL_INTERFACE >= 84
+// IPluginHooks::ParamBlocks. Null on a generic build as the member is.
+inline IPluginParamBlocks* PluginOptParamBlocks(const IPluginHooks* hooks)
+{
+	return (hooks && PluginHostHas(84)) ? PluginOptSlot<IPluginParamBlocks*>(hooks, PLUGIN_OPT_OFFSET_PARAM_BLOCKS) : nullptr;
 }
 #endif
 

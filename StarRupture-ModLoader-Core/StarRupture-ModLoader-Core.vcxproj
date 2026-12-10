@@ -527,6 +527,7 @@
     <ClInclude Include="UI\image_disk.h" />
     <ClInclude Include="UI\plugin_call_tracker.h" />
     <ClInclude Include="hooks\memory\engine_allocator.h" />
+    <ClInclude Include="params\param_blocks.h" />
     <ClInclude Include="logging\log.h" />
     <ClInclude Include="logging\logger.h" />
     <ClInclude Include="logging\plugin_log_levels.h" />
@@ -816,6 +817,7 @@
       <ExcludedFromBuild Condition="'$(Configuration)' != 'Client Debug' And '$(Configuration)' != 'Client Release' And '$(Configuration)' != 'Local SDK Client Debug' And '$(Configuration)' != 'Local SDK Client Release'">true</ExcludedFromBuild>
     </ClCompile>
     <ClCompile Include="hooks\memory\engine_allocator.cpp" />
+    <ClCompile Include="params\param_blocks.cpp" />
     <ClCompile Include="logging\logger.cpp" />
     <ClCompile Include="logging\plugin_log_levels.cpp" />
     <ClCompile Include="logging\game_log_filter.cpp" />

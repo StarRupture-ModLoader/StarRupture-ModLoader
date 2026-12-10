@@ -112,6 +112,9 @@
     <Filter Include="Source Files\hooks\game\playerJoined">
       <UniqueIdentifier>{59697777-3178-4bb6-a286-27728ad0088f}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Source Files\params">
+      <UniqueIdentifier>{5e1b9d46-8c27-4a0f-b3e9-71d4a2c6f805}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Source Files\hooks\memory">
       <UniqueIdentifier>{cf7c46f1-b2f1-46ea-8e7e-8f7b5d7b2f69}</UniqueIdentifier>
     </Filter>
@@ -401,6 +404,9 @@
     </ClInclude>
     <ClInclude Include="hooks\memory\engine_allocator.h">
       <Filter>Source Files\hooks\memory</Filter>
+    </ClInclude>
+    <ClInclude Include="params\param_blocks.h">
+      <Filter>Source Files\params</Filter>
     </ClInclude>
     <ClInclude Include="hooks\game\actor_begin_play\actor_begin_play.h">
       <Filter>Source Files\hooks\game\actor_begin_play</Filter>
@@ -760,6 +766,9 @@
     </ClCompile>
     <ClCompile Include="hooks\memory\engine_allocator.cpp">
       <Filter>Source Files\hooks\memory</Filter>
+    </ClCompile>
+    <ClCompile Include="params\param_blocks.cpp">
+      <Filter>Source Files\params</Filter>
     </ClCompile>
     <ClCompile Include="UI\imgui_backend_shim.cpp">
       <Filter>Source Files\UI\modloader</Filter>

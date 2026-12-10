@@ -17,6 +17,7 @@ template<class T> concept HasOptRulesState  = requires(const T* t) { PluginOptHo
 template<class T> concept HasOptHostDenied  = requires(const T* t) { PluginOptHostDenied(t); };
 template<class T> concept HasOptSendToServer = requires(const T* t) { PluginOptSendToServerPlugin(t); };
 template<class T> concept HasOptSendToClient = requires(const T* t) { PluginOptSendToClientPlugin(t); };
+template<class T> concept HasOptParamBlocks = requires(const T* t) { PluginOptParamBlocks(t); };
 
 static_assert(HasOptImages<IPluginHooks>             == (OPT >= 77), "PluginOptImages exists from level 77");
 static_assert(HasOptDrawTris<IModLoaderImGui>        == (OPT >= 78), "PluginOptDL_AddTexturedTriangles exists from level 78");
@@ -27,6 +28,7 @@ static_assert(HasOptRulesState<IPluginNetworkChannel> == (OPT >= 81), "PluginOpt
 static_assert(HasOptHostDenied<IPluginNetworkChannel> == (OPT >= 82), "PluginOptHostDenied exists from level 82");
 static_assert(HasOptSendToServer<IPluginNetworkChannel> == (OPT >= 83), "PluginOptSendToServerPlugin exists from level 83");
 static_assert(HasOptSendToClient<IPluginNetworkChannel> == (OPT >= 83), "PluginOptSendToClientPlugin exists from level 83");
+static_assert(HasOptParamBlocks<IPluginHooks>         == (OPT >= 84), "PluginOptParamBlocks exists from level 84");
 
 // The offsets the accessors read, against the table as laid out in the header.
 static_assert(PLUGIN_OPT_OFFSET_IMAGES                 == 192,  "Images offset");
@@ -38,6 +40,7 @@ static_assert(PLUGIN_OPT_OFFSET_HOST_RULES_STATE       == 136,  "GetHostRulesSta
 static_assert(PLUGIN_OPT_OFFSET_HOST_DENIED            == 144,  "IsDeniedByHost offset");
 static_assert(PLUGIN_OPT_OFFSET_SEND_TO_SERVER_PLUGIN  == 152,  "SendPacketToServerPlugin offset");
 static_assert(PLUGIN_OPT_OFFSET_SEND_TO_CLIENT_PLUGIN  == 160,  "SendPacketToClientPlugin offset");
+static_assert(PLUGIN_OPT_OFFSET_PARAM_BLOCKS           == 224,  "ParamBlocks offset");
 
 // The export macro and the level helpers are there at every level.
 static_assert(sizeof(PluginHostInfo) == 8, "PluginHostInfo layout");

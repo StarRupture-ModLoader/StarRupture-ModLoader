@@ -288,7 +288,7 @@ It prints one line per check and exits 0 when every check passes.
 
 A compile test for `plugins/plugin_interface.h`, which hides every host-table member added after the
 interface level a plugin declares with `PLUGIN_NEEDS_INTERFACE` (default: 75). It builds one small
-source file per level (72 to 82), one file with nothing set, and one with
+source file per level (72 to 83), one file with nothing set, and one with
 `PLUGIN_INTERFACE_HOST_BUILD` (what the loader itself uses). Each file includes `need_checks.h`,
 which checks with `static_assert` that:
 
@@ -929,3 +929,28 @@ build\tests\object_liveness_tests.exe
 ```
 
 It prints one line per check and how many failed, and exits 0 when none did.
+
+## ParamBlockTests
+
+A console program for the bookkeeping behind `IPluginParamBlocks` (interface v84). It compiles the
+loader's `params/param_blocks.cpp` against a stand-in engine whose constructor gives each parameter
+memory of its own and whose destructor releases it, with every allocation counted. It covers:
+
+- One block each for `FString`, `TArray`, `TSet`, `TMap` and `FText`: built once, the parameter found
+  by name, destroyed once, and no allocation left.
+- Off the game thread: `Create` gives null and `Destroy` false with no engine call, and the block can
+  still be destroyed later on the game thread.
+- The refusals and their log lines: engine functions unavailable, not a live function, bad alignment,
+  over 1 MiB, out of memory.
+- A second `Destroy`, an unknown pointer, a function unloaded since `Create`, and `GetParam` answering
+  from what was read at `Create`.
+
+The engine's own constructors are not covered: those need the game.
+
+```
+msbuild Tests\ParamBlockTests\ParamBlockTests.vcxproj /p:Configuration="Client Release" /p:Platform=x64
+build\tests\param_block_tests.exe
+```
+
+It prints one line per owning type and per failed check, then a count, and exits 0 when every check
+passes.

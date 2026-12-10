@@ -1925,6 +1925,8 @@ namespace ModLoaderLogger
 		nullptr,             // v79 -- HostRules; filled in below by GetPluginHooks() next to
 		                     //        Network, and left null on generic builds
 		&g_pluginRegistry,   // v80 -- Registry; every build
+		nullptr,             // v84 -- reserved, always null
+		nullptr,             // v84 -- ParamBlocks
 	};
 	static bool g_networkChannelInitialized = false;
 

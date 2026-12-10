@@ -56,6 +56,8 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "ImageShrinkHarness", "Tests
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "ObjectLivenessTests", "Tests\ObjectLivenessTests\ObjectLivenessTests.vcxproj", "{3F7C9A21-6D4E-4B8A-9C17-52E8D0A4B6F3}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "ParamBlockTests", "Tests\ParamBlockTests\ParamBlockTests.vcxproj", "{9A4D2C7E-1B86-4F3A-A5D0-6C2E8F917B34}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Client Debug|x64 = Client Debug|x64
@@ -314,6 +316,16 @@ Global
 		{6D3F8A21-B4C7-4E95-8A10-27C5E9B3D648}.Server Release|x64.ActiveCfg = Client Release|x64
 		{3B8D5E17-92A4-4C0F-A6D1-5E7F20C48B93}.Server Release|x64.ActiveCfg = Client Release|x64
 		{3F7C9A21-6D4E-4B8A-9C17-52E8D0A4B6F3}.Server Release|x64.ActiveCfg = Client Release|x64
+		{9A4D2C7E-1B86-4F3A-A5D0-6C2E8F917B34}.Client Debug|x64.ActiveCfg = Client Debug|x64
+		{9A4D2C7E-1B86-4F3A-A5D0-6C2E8F917B34}.Client Release|x64.ActiveCfg = Client Release|x64
+		{9A4D2C7E-1B86-4F3A-A5D0-6C2E8F917B34}.Debug|x64.ActiveCfg = Client Debug|x64
+		{9A4D2C7E-1B86-4F3A-A5D0-6C2E8F917B34}.Local SDK Client Debug|x64.ActiveCfg = Client Debug|x64
+		{9A4D2C7E-1B86-4F3A-A5D0-6C2E8F917B34}.Local SDK Client Release|x64.ActiveCfg = Client Release|x64
+		{9A4D2C7E-1B86-4F3A-A5D0-6C2E8F917B34}.Local SDK Server Debug|x64.ActiveCfg = Client Debug|x64
+		{9A4D2C7E-1B86-4F3A-A5D0-6C2E8F917B34}.Local SDK Server Release|x64.ActiveCfg = Client Release|x64
+		{9A4D2C7E-1B86-4F3A-A5D0-6C2E8F917B34}.Release|x64.ActiveCfg = Client Release|x64
+		{9A4D2C7E-1B86-4F3A-A5D0-6C2E8F917B34}.Server Debug|x64.ActiveCfg = Client Debug|x64
+		{9A4D2C7E-1B86-4F3A-A5D0-6C2E8F917B34}.Server Release|x64.ActiveCfg = Client Release|x64
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -336,6 +348,7 @@ Global
 		{6D3F8A21-B4C7-4E95-8A10-27C5E9B3D648} = {3C7F92A8-1E64-4B0D-A5F7-8D24B6E01C39}
 		{3B8D5E17-92A4-4C0F-A6D1-5E7F20C48B93} = {3C7F92A8-1E64-4B0D-A5F7-8D24B6E01C39}
 		{3F7C9A21-6D4E-4B8A-9C17-52E8D0A4B6F3} = {3C7F92A8-1E64-4B0D-A5F7-8D24B6E01C39}
+		{9A4D2C7E-1B86-4F3A-A5D0-6C2E8F917B34} = {3C7F92A8-1E64-4B0D-A5F7-8D24B6E01C39}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {821D00E1-6E9E-43A6-9817-CEF50642F49B}
