@@ -155,7 +155,7 @@ namespace
 			// As the game answers a type it does not find (LayoutCheck::FindType). The game names types without
 			// the prefix letter, so the class Texture (UTexture) carries the name FTexture asks for too.
 			const bool classSeen = className.size() > 1 && className.substr(1) == "Texture";
-			f.unreflected = LayoutCheck::IsPlainType(className[0], false, classSeen);
+			f.unreflected = LayoutCheck::IsTemplateName(className) || LayoutCheck::IsPlainType(className[0], false, classSeen);
 			f.error = "no native " + std::string(className[0] == 'F' ? "struct " : "class ") + className
 				+ (f.unreflected ? std::string() : " (the name exists under another module or kind)");
 		}
@@ -1669,6 +1669,11 @@ int main()
 			"field: an unreflected type's member with no row is refused, even on the build it was compiled for");
 		Check(!Field("FPlain::Block", "FPlain", "Block", PLUGIN_FIELD_NATIVE, 0xB0, {}, v, e, later)
 			&& e.find("no row for CL-130000") == 0, "field: an unreflected type's member on a build with no row is refused");
+		// A template's member follows the same rule as any unreflected type's.
+		Check(Field("TBox<FPlain>::Block", "TBox<FPlain>", "Block", PLUGIN_FIELD_NATIVE, 8, { FieldRow(128786, 0x30, 8) }, v, e)
+			&& v.offset == 0x30, "field: a template's member resolves from this build's row, with no class bound");
+		Check(!Field("TBox<FPlain>::Block", "TBox<FPlain>", "Block", PLUGIN_FIELD_NATIVE, 8, { FieldRow(128786, 0x30, 8) }, v, e, later)
+			&& e.find("no row for CL-130000") == 0, "field: a template's member with only another build's row is refused");
 		Check(!Field("AUnready::X", "AUnready", "X", PLUGIN_FIELD_NATIVE, 4, { FieldRow(128786, 0, 4) }, v, e)
 			&& e == "reflection, for the size of AUnready: the game's reflection data is not ready",
 			"field: reflection that is not ready is not an unreflected type");
