@@ -1,5 +1,6 @@
 #include "startup_utils.h"
 #include "globals.h"
+#include "core/quiet_load.h"
 #include "command_line_log.h"
 #include "../logging/log.h"
 
@@ -116,7 +117,7 @@ void LoadUE4SS()
 
     LogToFile::Info("Loading UE4SS from: %ls", fullPath.c_str());
 
-    HMODULE hUE4SS = LoadLibraryW(fullPath.c_str());
+    HMODULE hUE4SS = LoadLibraryQuiet(fullPath.c_str());
     if (hUE4SS)
     {
         LogToFile::Info("UE4SS loaded successfully (handle 0x%llX)",

@@ -7,6 +7,7 @@
 // stays small.
 #include "dwmapi_proxy.h"
 #include "proxy_log.h"
+#include "../StarRupture-ModLoader-Core/core/quiet_load.h"
 #include <cstdio>   // swprintf_s
 #include "updater_launch.h"
 #if defined(MODLOADER_CLIENT_BUILD)
@@ -68,7 +69,7 @@ static bool LoadAndAttachCore()
     }
 
     ProxyLog::Debug("Calling LoadLibraryW on Core DLL...");
-    g_coreModule = LoadLibraryW(corePath);
+    g_coreModule = LoadLibraryQuiet(corePath);
     if (!g_coreModule)
     {
         DWORD err = GetLastError();

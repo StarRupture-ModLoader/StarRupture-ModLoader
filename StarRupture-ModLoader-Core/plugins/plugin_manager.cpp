@@ -1,4 +1,5 @@
 #include "plugin_manager.h"
+#include "core/quiet_load.h"
 
 #include <atomic>
 #include <memory>
@@ -278,7 +279,7 @@ namespace PluginManager
 	{
 		LoadLibrarySEHResult r = {};
 		g_lastPluginCrash = {};
-		__try { r.hModule = LoadLibraryW(path); }
+		__try { r.hModule = LoadLibraryQuiet(path); }
 		__except (PluginCrashFilter(GetExceptionInformation())) { r.crashed = true; }
 		return r;
 	}

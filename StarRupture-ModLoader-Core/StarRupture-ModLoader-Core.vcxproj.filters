@@ -528,6 +528,9 @@
     <ClInclude Include="core\command_line_log.h">
       <Filter>Source Files\core</Filter>
     </ClInclude>
+    <ClInclude Include="core\quiet_load.h">
+      <Filter>Source Files\core</Filter>
+    </ClInclude>
     <ClInclude Include="core\startup_utils.h">
       <Filter>Source Files\core</Filter>
     </ClInclude>
