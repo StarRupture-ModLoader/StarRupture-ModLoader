@@ -91,7 +91,8 @@ namespace SdkGlobals
     // build. GWorld only while there is no engine or no viewport (before the
     // engine is up; a dedicated server has no viewport), or when a member
     // did not resolve: Offsets::GWorld on kBuiltCL, else the GWorld that
-    // ResolveAndApply found (null when none).
+    // ResolveAndApply found (null when none). A dedicated server takes the
+    // found GWorld first, on every build.
     SDK::UWorld* GetWorld();
 
     // True when the SDK walks objects and names through the GObjects and

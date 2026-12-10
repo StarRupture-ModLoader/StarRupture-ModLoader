@@ -311,8 +311,14 @@ namespace SdkGlobals
     // one ResolveAndApply found (null when none). GetWorld's fallback.
     // A server exe the map does not serve is not the SDK's build, even when it
     // reports its CL; the client's map serves every exe.
+    // A dedicated server takes the found one first: in its SDK headers,
+    // Offsets::GWorld is a world pointer another singleton caches.
     static SDK::UWorld* GetGWorld()
     {
+#if defined(MODLOADER_SERVER_BUILD)
+        if (g_gWorld)
+            return *reinterpret_cast<SDK::UWorld**>(g_gWorld);
+#endif
         const VersionMap::Exe running = VersionMap::RunningExe();
         if (running.cl == VersionMap::kBuiltCL && VersionMap::ServesExe(running))
             return SDK::UWorld::GetWorld();
