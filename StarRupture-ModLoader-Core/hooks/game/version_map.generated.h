@@ -1496,7 +1496,7 @@ inline constexpr std::array<FunctionRow, 1225> kFunctionRows = {{
 	{ 131596, 0x6DEEC2A7, 0x0F52E000, 1, 0x00000000, false, "4C 8B DC 55 56 57 41 55 41 57 48 81 EC 80 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 60 01 00 00 4D 89 63 D0 45 0F B6 E0 4D 89 73 C8 4D 8B F9 44 0F B6 EA 48 8B E9", 0, -1, -1, 0x053B07A0, nullptr },
 }};
 
-inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
+inline constexpr std::array<FieldRow, 1337> kFieldRows = {{
 	// AActor
 	{ 127004, 0x0, 0x2A8, 0x00, nullptr },
 	{ 129402, 0x0, 0x2A8, 0x00, nullptr },
@@ -1511,11 +1511,15 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 127004, 0x158, 0x8, 0x00, nullptr },
 	{ 128786, 0x158, 0x8, 0x00, nullptr },
 	{ 130045, 0x158, 0x8, 0x00, nullptr },
+	// AActor::RootComponent
+	{ 131596, 0x1B8, 0x8, 0x00, nullptr },
 	// AActor::bActorInitialized
 	{ 127004, 0x5C, 0x1, 0x02, nullptr },
 	{ 129402, 0x5C, 0x1, 0x02, nullptr },
 	{ 130045, 0x5C, 0x1, 0x02, nullptr },
 	{ 131596, 0x5C, 0x1, 0x02, nullptr },
+	// AActor::bActorIsBeingDestroyed
+	{ 131596, 0x5D, 0x1, 0x02, nullptr },
 	// AActor::bAlwaysRelevant
 	{ 127004, 0x58, 0x1, 0x08, nullptr },
 	{ 130045, 0x58, 0x1, 0x08, nullptr },
@@ -1536,6 +1540,10 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 129402, 0x2998, 0x4, 0x00, nullptr },
 	{ 130045, 0x2998, 0x4, 0x00, nullptr },
 	{ 131596, 0x2998, 0x4, 0x00, nullptr },
+	// AController
+	{ 131596, 0x0, 0x358, 0x00, nullptr },
+	// AController::Pawn
+	{ 131596, 0x2F8, 0x8, 0x00, nullptr },
 	// ACrAPHelper::BuildingData
 	{ 127004, 0x6D8, 0x8, 0x00, nullptr },
 	{ 128786, 0x830, 0x8, 0x00, nullptr },
@@ -1550,6 +1558,8 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 129402, 0x0, 0x410, 0x00, nullptr },
 	// ACrAudiologBase
 	{ 129402, 0x0, 0x308, 0x00, nullptr },
+	// ACrAudiologBase::Guid
+	{ 131596, 0x2B8, 0x10, 0x00, nullptr },
 	// ACrBaseCore::IsInfected
 	{ 128786, 0x6D3, 0x1, 0xFF, nullptr },
 	{ 129402, 0x6D3, 0x1, 0xFF, nullptr },
@@ -1566,6 +1576,12 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 128786, 0x6D0, 0x8, 0x00, nullptr },
 	{ 129402, 0x6D0, 0x8, 0x00, nullptr },
 	{ 130045, 0x6D0, 0x8, 0x00, nullptr },
+	// ACrCharacterDroneBase
+	{ 131596, 0x0, 0x4C8, 0x00, nullptr },
+	// ACrCharacterDroneBase::OwnerPlayer
+	{ 131596, 0x360, 0x8, 0x00, nullptr },
+	// ACrCharacterPlayerBase
+	{ 131596, 0x0, 0x1600, 0x00, nullptr },
 	// ACrCharacterPlayerBase::ADSMoveSpeed
 	{ 128786, 0x13C8, 0x4, 0x00, nullptr },
 	{ 129402, 0x13C8, 0x4, 0x00, nullptr },
@@ -1574,6 +1590,8 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 128786, 0x13C0, 0x4, 0x00, nullptr },
 	{ 129402, 0x13C0, 0x4, 0x00, nullptr },
 	{ 130045, 0x13C0, 0x4, 0x00, nullptr },
+	// ACrCharacterPlayerBase::BuildingDrone
+	{ 131596, 0xB30, 0x8, 0x00, nullptr },
 	// ACrCharacterPlayerBase::CrouchedMoveSpeed
 	{ 128786, 0x13A8, 0x4, 0x00, nullptr },
 	{ 129402, 0x13A8, 0x4, 0x00, nullptr },
@@ -1602,10 +1620,16 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 128786, 0x13A4, 0x4, 0x00, nullptr },
 	{ 129402, 0x13A4, 0x4, 0x00, nullptr },
 	{ 130045, 0x13A4, 0x4, 0x00, nullptr },
+	// ACrCharacterPlayerBase::PlayerMapMenuDataComponent
+	{ 131596, 0x7D0, 0x8, 0x00, nullptr },
 	// ACrCharacterPlayerBase::SprintMoveSpeed
 	{ 128786, 0x13AC, 0x4, 0x00, nullptr },
 	{ 129402, 0x13AC, 0x4, 0x00, nullptr },
 	{ 130045, 0x13AC, 0x4, 0x00, nullptr },
+	// ACrCharacterPlayerBase::Status
+	{ 131596, 0x1180, 0x4, 0x00, nullptr },
+	// ACrCharacterPlayerBase::bDead
+	{ 131596, 0xD60, 0x1, 0xFF, nullptr },
 	// ACrCorporationsOwner::DataPoints
 	{ 131596, 0x5E0, 0x4, 0x00, nullptr },
 	// ACrCorporationsOwner::TechnologyKeeper
@@ -1622,10 +1646,16 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 130045, 0x6EC, 0xC, 0x00, nullptr },
 	// ACrDatapadBase
 	{ 129402, 0x0, 0x338, 0x00, nullptr },
+	// ACrDatapadBase::Guid
+	{ 131596, 0x2B8, 0x10, 0x00, nullptr },
 	// ACrGameStateBase
 	{ 127004, 0x0, 0xBC0, 0x00, nullptr },
 	{ 129402, 0x0, 0xC08, 0x00, nullptr },
 	{ 131596, 0x0, 0xC10, 0x00, nullptr },
+	// ACrGameStateBase::AbandonBaseInfoReplicator
+	{ 131596, 0x3A8, 0x8, 0x00, nullptr },
+	// ACrGameStateBase::MapMenuDataReplicationHelper
+	{ 131596, 0x368, 0x8, 0x00, nullptr },
 	// ACrGameStateBase::PlayerPersonalMarkers
 	{ 128786, 0x430, 0x10, 0x00, nullptr },
 	{ 129402, 0x430, 0x10, 0x00, nullptr },
@@ -1634,6 +1664,12 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 127004, 0x320, 0x8, 0x00, nullptr },
 	{ 128786, 0x320, 0x8, 0x00, nullptr },
 	{ 130045, 0x320, 0x8, 0x00, nullptr },
+	// ACrMapMenuDataReplicationHelper
+	{ 131596, 0x0, 0x910, 0x00, nullptr },
+	// ACrMapMenuDataReplicationHelper::CurrentRadiationLevelReplicated
+	{ 131596, 0x468, 0x4, 0x00, nullptr },
+	// ACrModularRampWalkway
+	{ 131596, 0x0, 0x728, 0x00, nullptr },
 	// ACrModularRampWalkway::SplineMesh
 	{ 127004, 0x6F8, 0x8, 0x00, nullptr },
 	{ 129402, 0x700, 0x8, 0x00, nullptr },
@@ -1642,18 +1678,24 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	// ACrModularRampWalkway::Splines
 	{ 129402, 0x6F0, 0x10, 0x00, nullptr },
 	{ 130045, 0x6F0, 0x10, 0x00, nullptr },
+	// ACrPackageTransportReplicator::SenderReceiversContainer
+	{ 131596, 0x388, 0x120, 0x00, nullptr },
 	// ACrPackageTransportReplicator::SendingTime
 	{ 127004, 0x2C0, 0x4, 0x00, nullptr },
 	{ 128786, 0x2C0, 0x4, 0x00, nullptr },
 	{ 129402, 0x2C0, 0x4, 0x00, nullptr },
 	{ 130045, 0x2C0, 0x4, 0x00, nullptr },
 	{ 131596, 0x2C0, 0x4, 0x00, nullptr },
+	// ACrPlayerControllerBase
+	{ 131596, 0x0, 0x1258, 0x00, nullptr },
 	// ACrPlayerControllerBase::PlayerControlState
 	{ 127004, 0xE88, 0x1, 0x00, nullptr },
 	{ 128786, 0xE88, 0x1, 0x00, nullptr },
 	{ 129402, 0xE88, 0x1, 0x00, nullptr },
 	{ 130045, 0xE88, 0x1, 0x00, nullptr },
 	{ 131596, 0xE88, 0x1, 0x00, nullptr },
+	// ACrPlayerControllerBase::PlayerMainCharacter
+	{ 131596, 0x788, 0x8, 0x00, nullptr },
 	// ACrPlayerControllerBase::bMapMenuOpen
 	{ 127004, 0xF68, 0x1, 0xFF, nullptr },
 	{ 128786, 0xF68, 0x1, 0xFF, nullptr },
@@ -1662,6 +1704,14 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 131596, 0xF68, 0x1, 0xFF, nullptr },
 	// ACrPointOfInterestMarkerActor
 	{ 129402, 0x0, 0x368, 0x00, nullptr },
+	// ACrPointOfInterestMarkerActor::AbandonBaseStoryItemsAssigned
+	{ 131596, 0x330, 0x10, 0x00, nullptr },
+	// ACrPointOfInterestMarkerActor::Guid
+	{ 131596, 0x354, 0x10, 0x00, nullptr },
+	// ACrPointOfInterestMarkerActor::PointOfInterestState
+	{ 131596, 0x2E8, 0x1, 0x00, nullptr },
+	// ACrPointOfInterestMarkerActor::PointOfInterestType
+	{ 131596, 0x2E9, 0x1, 0x00, nullptr },
 	// ACrTechnologyKeeper::bUnlockAllBuildings
 	{ 127004, 0x3A8, 0x1, 0xFF, nullptr },
 	{ 128786, 0x3A8, 0x1, 0xFF, nullptr },
@@ -1674,6 +1724,12 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 127004, 0x2C0, 0x10, 0x00, nullptr },
 	{ 128786, 0x2C0, 0x10, 0x00, nullptr },
 	{ 130045, 0x2C0, 0x10, 0x00, nullptr },
+	// APawn
+	{ 131596, 0x0, 0x328, 0x00, nullptr },
+	// APawn::Controller
+	{ 131596, 0x2D8, 0x8, 0x00, nullptr },
+	// APlayerController
+	{ 131596, 0x0, 0x750, 0x00, nullptr },
 	// APlayerController::PlayerState
 	{ 127004, 0x2B0, 0x8, 0x00, nullptr },
 	{ 128786, 0x2B0, 0x8, 0x00, nullptr },
@@ -1690,6 +1746,8 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 129402, 0x4D0, 0x1, 0x04, nullptr },
 	{ 130045, 0x4D0, 0x1, 0x04, nullptr },
 	{ 131596, 0x4D0, 0x1, 0x04, nullptr },
+	// APlayerController::bIsLocalPlayerController
+	{ 131596, 0x6DC, 0x1, 0xFF, nullptr },
 	// APlayerController::bPlayerIsWaiting
 	{ 127004, 0x4D0, 0x1, 0x10, nullptr },
 	{ 128786, 0x4D0, 0x1, 0x10, nullptr },
@@ -1721,11 +1779,17 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	// FAuAPMassFragment
 	{ 130045, 0x0, 0x50, 0x00, nullptr },
 	{ 131596, 0x0, 0x50, 0x00, nullptr },
+	// FAuAPMassFragment::Payload
+	{ 131596, 0x0, 0x20, 0x00, nullptr },
 	// FAuAPMassSpawnedEntityType
 	{ 127004, 0x0, 0x38, 0x00, nullptr },
 	{ 129402, 0x0, 0x38, 0x00, nullptr },
 	{ 130045, 0x0, 0x38, 0x00, nullptr },
 	{ 131596, 0x0, 0x38, 0x00, nullptr },
+	// FAuAPMassSpawnedEntityType::EntityConfig
+	{ 131596, 0x0, 0x28, 0x00, nullptr },
+	// FAuAPMassSpawnedEntityType::EntityConfigPtr
+	{ 131596, 0x30, 0x8, 0x00, nullptr },
 	// FAuAPPayloadData
 	{ 127004, 0x0, 0x68, 0x00, nullptr },
 	{ 129402, 0x0, 0x68, 0x00, nullptr },
@@ -1736,27 +1800,59 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 129402, 0x0, 0xE8, 0x00, nullptr },
 	{ 130045, 0x0, 0xE8, 0x00, nullptr },
 	{ 131596, 0x0, 0xE8, 0x00, nullptr },
+	// FAuAPSplineActorPayloadData::Data
+	{ 131596, 0x68, 0x50, 0x00, nullptr },
+	// FAuAPSplineData
+	{ 131596, 0x0, 0x50, 0x00, nullptr },
+	// FAuAPSplineData::SplineData
+	{ 131596, 0x8, 0x10, 0x00, nullptr },
 	// FAuAPSplinePointData
 	{ 127004, 0x0, 0x40, 0x00, nullptr },
 	{ 129402, 0x0, 0x40, 0x00, nullptr },
 	{ 130045, 0x0, 0x40, 0x00, nullptr },
 	{ 131596, 0x0, 0x40, 0x00, nullptr },
+	// FAuAPSplinePointData::Index
+	{ 131596, 0x8, 0x1, 0x00, nullptr },
+	// FAuAPSplinePointData::Position
+	{ 131596, 0x10, 0x18, 0x00, nullptr },
+	// FAuAPSplinePointData::Tangent
+	{ 131596, 0x28, 0x18, 0x00, nullptr },
 	// FAuAddedItem
 	{ 127004, 0x0, 0x14, 0x00, nullptr },
 	{ 129402, 0x0, 0x14, 0x00, nullptr },
 	{ 130045, 0x0, 0x14, 0x00, nullptr },
 	{ 131596, 0x0, 0x14, 0x00, nullptr },
+	// FAuItemId::Handle
+	{ 131596, 0x0, 0x10, 0x00, nullptr },
 	// FAuSimpleItem
 	{ 127004, 0x0, 0x30, 0x00, nullptr },
 	{ 129402, 0x0, 0x30, 0x00, nullptr },
 	{ 130045, 0x0, 0x30, 0x00, nullptr },
 	{ 131596, 0x0, 0x30, 0x00, nullptr },
+	// FAuSimpleItem::Count
+	{ 131596, 0x28, 0x4, 0x00, nullptr },
+	// FAuSimpleItem::ItemDataBase
+	{ 131596, 0x20, 0x8, 0x00, nullptr },
+	// FAuSimpleItem::ItemId
+	{ 131596, 0xC, 0x10, 0x00, nullptr },
 	// FAuSplineConnectionFragment
 	{ 130045, 0x0, 0xE0, 0x00, nullptr },
 	{ 131596, 0x0, 0xE0, 0x00, nullptr },
+	// FAuSplineConnectionFragment::Data
+	{ 131596, 0x0, 0x50, 0x00, nullptr },
+	// FAuSplineConnectionFragment::SplineCurves
+	{ 131596, 0x70, 0x68, 0x00, nullptr },
+	// FAuSplineConnectionFragment::bSplineCurvesInitialized
+	{ 131596, 0xD8, 0x1, 0xFF, nullptr },
 	// FBaseCoreReplicationSaveData
 	{ 130045, 0x0, 0x38, 0x00, nullptr },
 	{ 131596, 0x0, 0x38, 0x00, nullptr },
+	// FBaseCoreReplicationSaveData::BaseCoreAwaitingForBaseAttackAfterUpgradeSaved
+	{ 131596, 0x0, 0x10, 0x00, nullptr },
+	// FBaseCoreReplicationSaveData::BaseCoreSaveData
+	{ 131596, 0x20, 0x10, 0x00, nullptr },
+	// FBaseCoreReplicationSaveData::CurrentBaseCoreBaseAttackTargetSaved
+	{ 131596, 0x10, 0x10, 0x00, nullptr },
 	// FBatchedLine
 	{ 127004, 0x0, 0x50, 0x00, nullptr },
 	{ 129402, 0x0, 0x50, 0x00, nullptr },
@@ -1765,6 +1861,8 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	// FBuildingCustomNameSaveData
 	{ 130045, 0x0, 0x58, 0x00, nullptr },
 	{ 131596, 0x0, 0x58, 0x00, nullptr },
+	// FBuildingCustomNameSaveData::CustomNames
+	{ 131596, 0x0, 0x50, 0x00, nullptr },
 	// FBuildingMarkerDataFastArrayItem
 	{ 127004, 0x0, 0x40, 0x00, nullptr },
 	{ 129402, 0x0, 0x40, 0x00, nullptr },
@@ -1785,11 +1883,21 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 129402, 0x0, 0x78, 0x00, nullptr },
 	{ 130045, 0x0, 0x78, 0x00, nullptr },
 	{ 131596, 0x0, 0x78, 0x00, nullptr },
+	// FCrAbandonBaseData::AbandonBasePOIId
+	{ 131596, 0xC, 0x10, 0x00, nullptr },
+	// FCrAbandonBaseData::StoryItemsCollectedStatus
+	{ 131596, 0x50, 0x10, 0x00, nullptr },
 	// FCrAbandonBaseDataCollectedStatus
 	{ 127004, 0x0, 0x14, 0x00, nullptr },
 	{ 129402, 0x0, 0x14, 0x00, nullptr },
 	{ 130045, 0x0, 0x14, 0x00, nullptr },
 	{ 131596, 0x0, 0x14, 0x00, nullptr },
+	// FCrAbandonBaseDataCollectedStatus::Item
+	{ 131596, 0x0, 0x10, 0x00, nullptr },
+	// FCrAbandonBaseDataCollectedStatus::Status
+	{ 131596, 0x10, 0x1, 0xFF, nullptr },
+	// FCrAbandonBaseDataContainer::AbandonBaseData
+	{ 131596, 0x108, 0x10, 0x00, nullptr },
 	// FCrAlienObeliskFragment
 	{ 130045, 0x0, 0x38, 0x00, nullptr },
 	{ 131596, 0x0, 0x38, 0x00, nullptr },
@@ -1799,9 +1907,13 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	// FCrAntennaSaveData
 	{ 130045, 0x0, 0x50, 0x00, nullptr },
 	{ 131596, 0x0, 0x50, 0x00, nullptr },
+	// FCrAntennaSaveData::Antennas
+	{ 131596, 0x0, 0x50, 0x00, nullptr },
 	// FCrBaseCoreSaveData
 	{ 130045, 0x0, 0x28, 0x00, nullptr },
 	{ 131596, 0x0, 0x28, 0x00, nullptr },
+	// FCrBaseCoreSaveData::BaseCore
+	{ 131596, 0x0, 0x10, 0x00, nullptr },
 	// FCrBuildingGraphData
 	{ 130045, 0x0, 0xB0, 0x00, nullptr },
 	{ 131596, 0x0, 0xB0, 0x00, nullptr },
@@ -1811,6 +1923,10 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	// FCrBuildingInfectionFragment
 	{ 130045, 0x0, 0x30, 0x00, nullptr },
 	{ 131596, 0x0, 0x30, 0x00, nullptr },
+	// FCrBuildingParameters
+	{ 131596, 0x0, 0x18, 0x00, nullptr },
+	// FCrBuildingParameters::PlacementData
+	{ 131596, 0x0, 0x8, 0x00, nullptr },
 	// FCrBuildingStabilitySubsystemState
 	{ 130045, 0x0, 0x1A0, 0x00, nullptr },
 	{ 131596, 0x0, 0x1A0, 0x00, nullptr },
@@ -1820,8 +1936,20 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	// FCrCharacterPlayerBaseSaveDataPerPlayer
 	{ 130045, 0x0, 0x700, 0x00, nullptr },
 	{ 131596, 0x0, 0x700, 0x00, nullptr },
+	// FCrCharacterPlayerBaseSaveDataPerPlayer::DiscoveredBuildings
+	{ 131596, 0x568, 0x10, 0x00, nullptr },
+	// FCrCharacterPlayerBaseSaveDataPerPlayer::FloorPersistentEntityID
+	{ 131596, 0x550, 0x10, 0x00, nullptr },
+	// FCrCharacterPlayerBaseSaveDataPerPlayer::GemsStoreState
+	{ 131596, 0x1A0, 0xC0, 0x00, nullptr },
+	// FCrCharacterPlayerBaseSaveDataPerPlayer::ItemsStoreState
+	{ 131596, 0x298, 0xC0, 0x00, nullptr },
+	// FCrCharacterPlayerBaseSaveDataPerPlayer::MapMenuState
+	{ 131596, 0x438, 0x50, 0x00, nullptr },
 	// FCrCharacterPlayersBaseSaveData
 	{ 130045, 0x0, 0x50, 0x00, nullptr },
+	{ 131596, 0x0, 0x50, 0x00, nullptr },
+	// FCrCharacterPlayersBaseSaveData::AllPlayersSaveData
 	{ 131596, 0x0, 0x50, 0x00, nullptr },
 	// FCrContextualInputBinding
 	{ 127004, 0x0, 0x10, 0x00, nullptr },
@@ -1835,6 +1963,8 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 128786, 0x8C, 0x4, 0x00, nullptr },
 	{ 129402, 0x8C, 0x4, 0x00, nullptr },
 	{ 130045, 0x8C, 0x4, 0x00, nullptr },
+	// FCrCraftingFragment::LastStartTime
+	{ 131596, 0x58, 0x8, 0x00, nullptr },
 	// FCrCraftingParameters
 	{ 127004, 0x0, 0x20, 0x00, nullptr },
 	{ 129402, 0x0, 0x20, 0x00, nullptr },
@@ -1873,6 +2003,8 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 129402, 0x0, 0x8, 0x00, nullptr },
 	{ 130045, 0x0, 0x8, 0x00, nullptr },
 	{ 131596, 0x0, 0x8, 0x00, nullptr },
+	// FCrHeaterCoolerConnectionData
+	{ 131596, 0x0, 0x28, 0x00, nullptr },
 	// FCrHeaterCoolerFragment
 	{ 130045, 0x0, 0x28, 0x00, nullptr },
 	{ 131596, 0x0, 0x28, 0x00, nullptr },
@@ -1892,11 +2024,17 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 129402, 0x0, 0x250, 0x00, nullptr },
 	{ 130045, 0x0, 0x250, 0x00, nullptr },
 	{ 131596, 0x0, 0x250, 0x00, nullptr },
+	// FCrInventoryFragment::InputInventoryContainer
+	{ 131596, 0x0, 0x120, 0x00, nullptr },
+	// FCrInventoryFragment::MainInventoryContainer
+	{ 131596, 0x120, 0x120, 0x00, nullptr },
 	// FCrInventorySlot
 	{ 127004, 0x0, 0x24, 0x00, nullptr },
 	{ 129402, 0x0, 0x24, 0x00, nullptr },
 	{ 130045, 0x0, 0x24, 0x00, nullptr },
 	{ 131596, 0x0, 0x24, 0x00, nullptr },
+	// FCrItemsStorageContainer::Items
+	{ 131596, 0x108, 0x10, 0x00, nullptr },
 	// FCrLogisticsAgentFragment
 	{ 130045, 0x0, 0xF0, 0x00, nullptr },
 	{ 131596, 0x0, 0xF0, 0x00, nullptr },
@@ -1906,18 +2044,36 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	// FCrLogisticsIntersectionFragment
 	{ 130045, 0x0, 0x50, 0x00, nullptr },
 	{ 131596, 0x0, 0x50, 0x00, nullptr },
+	// FCrLogisticsIntersectionItem
+	{ 131596, 0x0, 0x40, 0x00, nullptr },
+	// FCrLogisticsIntersectionMoveSpeedPerLine
+	{ 131596, 0x0, 0x20, 0x00, nullptr },
 	// FCrLogisticsLineFragment
 	{ 130045, 0x0, 0x58, 0x00, nullptr },
+	{ 131596, 0x0, 0x58, 0x00, nullptr },
+	// FCrLogisticsLineItem
+	{ 131596, 0x0, 0x28, 0x00, nullptr },
+	// FCrLogisticsLineWaitingItem
+	{ 131596, 0x0, 0x28, 0x00, nullptr },
+	// FCrLogisticsPathSegmentData
 	{ 131596, 0x0, 0x58, 0x00, nullptr },
 	// FCrLogisticsRequestContainerFragment
 	{ 130045, 0x0, 0x28, 0x00, nullptr },
 	{ 131596, 0x0, 0x28, 0x00, nullptr },
+	// FCrLogisticsRequestData
+	{ 131596, 0x0, 0x78, 0x00, nullptr },
 	// FCrLogisticsRequestOptionsFragment
 	{ 130045, 0x0, 0x1, 0x00, nullptr },
 	{ 131596, 0x0, 0x1, 0x00, nullptr },
+	// FCrLogisticsRequestRuntimeData
+	{ 131596, 0x0, 0x68, 0x00, nullptr },
 	// FCrLogisticsRoundaboutFragment
 	{ 130045, 0x0, 0x40, 0x00, nullptr },
 	{ 131596, 0x0, 0x40, 0x00, nullptr },
+	// FCrLogisticsRoundaboutItem
+	{ 131596, 0x0, 0x38, 0x00, nullptr },
+	// FCrLogisticsSocketRuntimeData
+	{ 131596, 0x0, 0x50, 0x00, nullptr },
 	// FCrLogisticsSocketsFragment
 	{ 130045, 0x0, 0x10, 0x00, nullptr },
 	{ 131596, 0x0, 0x10, 0x00, nullptr },
@@ -1927,6 +2083,10 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	// FCrLogisticsVerticalConnectorFragment::CachedMoveSpeedPerLine
 	{ 130045, 0x18, 0x10, 0x00, nullptr },
 	{ 131596, 0x18, 0x10, 0x00, nullptr },
+	// FCrLogisticsVerticalConnectorFragment::FixedLength
+	{ 131596, 0x10, 0x4, 0x00, nullptr },
+	// FCrLogisticsVerticalConnectorFragment::LaneStates
+	{ 131596, 0x0, 0x10, 0x00, nullptr },
 	// FCrMassActorReplicationHelper
 	{ 127004, 0x0, 0x18, 0x00, nullptr },
 	{ 128786, 0x0, 0x18, 0x00, nullptr },
@@ -1953,6 +2113,8 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 129402, 0x0, 0x18, 0x00, nullptr },
 	{ 130045, 0x0, 0x18, 0x00, nullptr },
 	{ 131596, 0x0, 0x18, 0x00, nullptr },
+	// FCrMassEntityReplicationHelper::Entity
+	{ 131596, 0x8, 0x10, 0x00, nullptr },
 	// FCrMassEntityStabilityData
 	{ 130045, 0x0, 0x8, 0x00, nullptr },
 	{ 131596, 0x0, 0x8, 0x00, nullptr },
@@ -1964,9 +2126,15 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 129402, 0x0, 0xC, 0x00, nullptr },
 	{ 130045, 0x0, 0xC, 0x00, nullptr },
 	{ 131596, 0x0, 0xC, 0x00, nullptr },
+	// FCrMassFoundableParameters::FoundableType
+	{ 131596, 0x0, 0x1, 0x00, nullptr },
 	// FCrMassPersistentEntityID
 	{ 130045, 0x0, 0x10, 0x00, nullptr },
 	{ 131596, 0x0, 0x10, 0x00, nullptr },
+	// FCrMassPersistentEntityID::CachedHandle
+	{ 131596, 0x8, 0x8, 0x00, nullptr },
+	// FCrMassPersistentEntityID::ID
+	{ 131596, 0x0, 0x4, 0x00, nullptr },
 	// FCrMassPersistentEntityIDArray
 	{ 130045, 0x0, 0x10, 0x00, nullptr },
 	{ 131596, 0x0, 0x10, 0x00, nullptr },
@@ -1978,6 +2146,8 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	// FCrMassSaveData
 	{ 130045, 0x0, 0x4F8, 0x00, nullptr },
 	{ 131596, 0x0, 0x4F8, 0x00, nullptr },
+	// FCrMassSaveData::MaxPersistentID
+	{ 131596, 0x440, 0x4, 0x00, nullptr },
 	// FCrMassTemperatureFragment
 	{ 130045, 0x0, 0x80, 0x00, nullptr },
 	{ 131596, 0x0, 0x80, 0x00, nullptr },
@@ -2009,8 +2179,12 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	// FCrPlayersMapMenuState
 	{ 130045, 0x0, 0x50, 0x00, nullptr },
 	{ 131596, 0x0, 0x50, 0x00, nullptr },
+	// FCrPlayersMapMenuState::AntennasUncoveredFogOfWar
+	{ 131596, 0x40, 0x10, 0x00, nullptr },
 	// FCrSaveGameData
 	{ 131596, 0x0, 0xE0, 0x00, nullptr },
+	// FCrSaveGameData::ItemData
+	{ 131596, 0x0, 0x50, 0x00, nullptr },
 	// FCrSkillData
 	{ 127004, 0x0, 0xC, 0x00, nullptr },
 	{ 129402, 0x0, 0xC, 0x00, nullptr },
@@ -2024,11 +2198,19 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 129402, 0x0, 0x68, 0x00, nullptr },
 	{ 130045, 0x0, 0x68, 0x00, nullptr },
 	{ 131596, 0x0, 0x68, 0x00, nullptr },
+	// FCrStorageItem::Item
+	{ 131596, 0x10, 0x30, 0x00, nullptr },
 	// FCrTerrainSegmentData
 	{ 127004, 0x0, 0x170, 0x00, nullptr },
 	{ 129402, 0x0, 0x170, 0x00, nullptr },
 	{ 130045, 0x0, 0x170, 0x00, nullptr },
 	{ 131596, 0x0, 0x170, 0x00, nullptr },
+	// FCrTerrainSegmentData::TerrainSegmentGridIndex
+	{ 131596, 0x0, 0x8, 0x00, nullptr },
+	// FCrTerrainSegmentData::TerrainSegmentTexture
+	{ 131596, 0x10, 0xB0, 0x00, nullptr },
+	// FCrTerrainSegmentData::TerrainSegmentTextureRadiation2
+	{ 131596, 0xC0, 0xB0, 0x00, nullptr },
 	// FCrWeakSpotRuntimeData
 	{ 127004, 0x0, 0x38, 0x00, nullptr },
 	{ 129402, 0x0, 0x38, 0x00, nullptr },
@@ -2037,8 +2219,12 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	// FCrZiplineReplicatorSaveData
 	{ 130045, 0x0, 0x50, 0x00, nullptr },
 	{ 131596, 0x0, 0x50, 0x00, nullptr },
+	// FCrZiplineReplicatorSaveData::ZiplinesActivity
+	{ 131596, 0x0, 0x50, 0x00, nullptr },
 	// FCrZiplineSaveData
 	{ 130045, 0x0, 0x50, 0x00, nullptr },
+	{ 131596, 0x0, 0x50, 0x00, nullptr },
+	// FCrZiplineSaveData::ZiplineConnections
 	{ 131596, 0x0, 0x50, 0x00, nullptr },
 	// FD3D12Heap::Heap
 	{ 127004, 0x20, 0x8, 0x00, nullptr },
@@ -2105,6 +2291,10 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	// FGameStateSaveData
 	{ 130045, 0x0, 0x490, 0x00, nullptr },
 	{ 131596, 0x0, 0x490, 0x00, nullptr },
+	// FGameStateSaveData::AllCharactersBaseSaveData
+	{ 131596, 0x218, 0x50, 0x00, nullptr },
+	// FGameStateSaveData::DevicesCustomData
+	{ 131596, 0xA8, 0x50, 0x00, nullptr },
 	// FGameplayEffectSpec
 	{ 131596, 0x0, 0x298, 0x00, nullptr },
 	// FGameplayEffectSpec::SetByCallerNameMagnitudes
@@ -2207,11 +2397,19 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 131596, 0x0, 0x1, 0x00, nullptr },
 	// FMassEntityConfig
 	{ 131596, 0x0, 0x30, 0x00, nullptr },
+	// FMassEntityConfig::Parent
+	{ 131596, 0x0, 0x8, 0x00, nullptr },
+	// FMassEntityConfig::Traits
+	{ 131596, 0x8, 0x10, 0x00, nullptr },
 	// FMassEntityHandle
 	{ 127004, 0x0, 0x8, 0x00, nullptr },
 	{ 129402, 0x0, 0x8, 0x00, nullptr },
 	{ 130045, 0x0, 0x8, 0x00, nullptr },
 	{ 131596, 0x0, 0x8, 0x00, nullptr },
+	// FMassEntityHandle::Index
+	{ 131596, 0x0, 0x4, 0x00, nullptr },
+	// FMassEntityHandle::SerialNumber
+	{ 131596, 0x4, 0x4, 0x00, nullptr },
 	// FMassEntityManager::ConstSharedFragmentsContainer
 	{ 127004, 0x120, 0xB0, 0x00, nullptr },
 	{ 128786, 0x120, 0xB0, 0x00, nullptr },
@@ -2268,6 +2466,12 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 129402, 0x0, 0x40, 0x00, nullptr },
 	{ 130045, 0x0, 0x40, 0x00, nullptr },
 	{ 131596, 0x0, 0x40, 0x00, nullptr },
+	// FQuat::X
+	{ 131596, 0x0, 0x8, 0x00, nullptr },
+	// FQuat::Y
+	{ 131596, 0x8, 0x8, 0x00, nullptr },
+	// FQuat::Z
+	{ 131596, 0x10, 0x8, 0x00, nullptr },
 	// FRootViewportLayoutInfo
 	{ 127004, 0x0, 0x18, 0x00, nullptr },
 	{ 129402, 0x0, 0x18, 0x00, nullptr },
@@ -2278,6 +2482,12 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 129402, 0x0, 0x18, 0x00, nullptr },
 	{ 130045, 0x0, 0x18, 0x00, nullptr },
 	{ 131596, 0x0, 0x18, 0x00, nullptr },
+	// FRotator::Pitch
+	{ 131596, 0x0, 0x8, 0x00, nullptr },
+	// FRotator::Roll
+	{ 131596, 0x10, 0x8, 0x00, nullptr },
+	// FRotator::Yaw
+	{ 131596, 0x8, 0x8, 0x00, nullptr },
 	// FSlateChildSize
 	{ 127004, 0x0, 0x8, 0x00, nullptr },
 	{ 129402, 0x0, 0x8, 0x00, nullptr },
@@ -2288,6 +2498,14 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 129402, 0x0, 0x60, 0x00, nullptr },
 	{ 130045, 0x0, 0x60, 0x00, nullptr },
 	{ 131596, 0x0, 0x60, 0x00, nullptr },
+	// FSplineCurves::Position
+	{ 131596, 0x0, 0x18, 0x00, nullptr },
+	// FSplineCurves::Rotation
+	{ 131596, 0x18, 0x18, 0x00, nullptr },
+	// FSplineCurves::Scale
+	{ 131596, 0x30, 0x18, 0x00, nullptr },
+	// FSplineCurves::Version
+	{ 131596, 0x60, 0x4, 0x00, nullptr },
 	// FStreamingLevelsToConsider
 	{ 131596, 0x0, 0x28, 0x00, nullptr },
 	// FStreamingLevelsToConsider::LevelsToProcess
@@ -2335,11 +2553,17 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 129402, 0x10, 0x8, 0x00, nullptr },
 	{ 130045, 0x10, 0x8, 0x00, nullptr },
 	{ 131596, 0x10, 0x8, 0x00, nullptr },
+	// FTopLevelAssetPath::PackageName
+	{ 131596, 0x0, 0x8, 0x00, nullptr },
 	// FTransform
 	{ 127004, 0x0, 0x60, 0x00, nullptr },
 	{ 129402, 0x0, 0x60, 0x00, nullptr },
 	{ 130045, 0x0, 0x60, 0x00, nullptr },
 	{ 131596, 0x0, 0x60, 0x00, nullptr },
+	// FTransform::Rotation
+	{ 131596, 0x0, 0x20, 0x00, nullptr },
+	// FTransform::Scale3D
+	{ 131596, 0x40, 0x18, 0x00, nullptr },
 	// FTransform::Translation
 	{ 127004, 0x20, 0x18, 0x00, nullptr },
 	{ 128786, 0x20, 0x18, 0x00, nullptr },
@@ -2350,6 +2574,8 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 127004, 0x0, 0x60, 0x00, nullptr },
 	{ 129402, 0x0, 0x60, 0x00, nullptr },
 	{ 130045, 0x0, 0x60, 0x00, nullptr },
+	{ 131596, 0x0, 0x60, 0x00, nullptr },
+	// FTransformFragment::Transform
 	{ 131596, 0x0, 0x60, 0x00, nullptr },
 	// FUObjectItem::Flags
 	{ 127004, 0x8, 0x4, 0x00, nullptr },
@@ -2367,11 +2593,27 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 129402, 0x0, 0x10, 0x00, nullptr },
 	{ 130045, 0x0, 0x10, 0x00, nullptr },
 	{ 131596, 0x0, 0x10, 0x00, nullptr },
+	// FVector2D::X
+	{ 131596, 0x0, 0x8, 0x00, nullptr },
+	// FVector2D::Y
+	{ 131596, 0x8, 0x8, 0x00, nullptr },
 	// FVector3f
 	{ 127004, 0x0, 0xC, 0x00, nullptr },
 	{ 129402, 0x0, 0xC, 0x00, nullptr },
 	{ 130045, 0x0, 0xC, 0x00, nullptr },
 	{ 131596, 0x0, 0xC, 0x00, nullptr },
+	// FVector3f::X
+	{ 131596, 0x0, 0x4, 0x00, nullptr },
+	// FVector3f::Y
+	{ 131596, 0x4, 0x4, 0x00, nullptr },
+	// FVector3f::Z
+	{ 131596, 0x8, 0x4, 0x00, nullptr },
+	// FVector::X
+	{ 131596, 0x0, 0x8, 0x00, nullptr },
+	// FVector::Y
+	{ 131596, 0x8, 0x8, 0x00, nullptr },
+	// FVector::Z
+	{ 131596, 0x10, 0x8, 0x00, nullptr },
 	// FWorldContext
 	{ 131596, 0x0, 0x2C8, 0x00, nullptr },
 	// FWorldContext::ThisCurrentWorld
@@ -2404,6 +2646,10 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 129402, 0x0, 0x18, 0x00, nullptr },
 	{ 130045, 0x0, 0x18, 0x00, nullptr },
 	{ 131596, 0x0, 0x18, 0x00, nullptr },
+	// KismetSystemLibrary_Conv_SoftClassReferenceToString::ReturnValue
+	{ 131596, 0x28, 0x10, 0x00, nullptr },
+	// KismetSystemLibrary_Conv_SoftClassReferenceToString::SoftClassReference
+	{ 131596, 0x0, 0x28, 0x00, nullptr },
 	// KismetSystemLibrary_GetPathName
 	{ 131596, 0x0, 0x18, 0x00, nullptr },
 	// KismetSystemLibrary_MakeTopLevelAssetPath
@@ -2423,16 +2669,24 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 129402, 0x0, 0x10, 0x00, nullptr },
 	{ 130045, 0x0, 0x10, 0x00, nullptr },
 	{ 131596, 0x0, 0x10, 0x00, nullptr },
+	// UActorComponent
+	{ 131596, 0x0, 0xB8, 0x00, nullptr },
 	// UActorComponent::OwnerPrivate
 	{ 127004, 0xA0, 0x8, 0x00, nullptr },
 	{ 129402, 0xA0, 0x8, 0x00, nullptr },
 	{ 130045, 0xA0, 0x8, 0x00, nullptr },
 	{ 131596, 0xA0, 0x8, 0x00, nullptr },
+	// UActorComponent::PrimaryComponentTick
+	{ 131596, 0x38, 0x30, 0x00, nullptr },
 	// UActorComponent::WorldPrivate
 	{ 127004, 0xA8, 0x8, 0x00, nullptr },
 	{ 129402, 0xA8, 0x8, 0x00, nullptr },
 	{ 130045, 0xA8, 0x8, 0x00, nullptr },
 	{ 131596, 0xA8, 0x8, 0x00, nullptr },
+	// UActorComponent::bAutoActivate
+	{ 131596, 0x96, 0x1, 0x08, nullptr },
+	// UActorComponent::bCanEverAffectNavigation
+	{ 131596, 0x96, 0x1, 0x80, nullptr },
 	// UActorComponent::bHasBeenInitialized
 	{ 127004, 0x97, 0x1, 0x08, nullptr },
 	{ 129402, 0x97, 0x1, 0x08, nullptr },
@@ -2453,6 +2707,12 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 129402, 0x94, 0x1, 0x02, nullptr },
 	{ 130045, 0x94, 0x1, 0x02, nullptr },
 	{ 131596, 0x94, 0x1, 0x02, nullptr },
+	// UActorComponent::bReplicates
+	{ 131596, 0x94, 0x1, 0x80, nullptr },
+	// UAuActorPlacementData
+	{ 131596, 0x0, 0x208, 0x00, nullptr },
+	// UAuActorPlacementData::ActorClass
+	{ 131596, 0x38, 0x28, 0x00, nullptr },
 	// UAuActorPlacementData::BuildingID
 	{ 127004, 0x170, 0x4, 0x00, nullptr },
 	{ 128786, 0x180, 0x4, 0x00, nullptr },
@@ -2469,6 +2729,8 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 128786, 0xE8, 0x40, 0x00, nullptr },
 	{ 129402, 0xE8, 0x40, 0x00, nullptr },
 	{ 130045, 0xE8, 0x40, 0x00, nullptr },
+	// UAuItemDataBase::UIItemType
+	{ 131596, 0x329, 0x1, 0x00, nullptr },
 	// UAuWeaponComponent::EquippedWeapon
 	{ 128786, 0xA78, 0x100, 0x00, nullptr },
 	{ 129402, 0xA78, 0x100, 0x00, nullptr },
@@ -2482,6 +2744,8 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 129402, 0x0, 0x360, 0x00, nullptr },
 	{ 130045, 0x0, 0x360, 0x00, nullptr },
 	{ 131596, 0x0, 0x360, 0x00, nullptr },
+	// UBlueprintGeneratedClass::ComponentTemplates
+	{ 131596, 0x220, 0x10, 0x00, nullptr },
 	// UCanvas
 	{ 127004, 0x0, 0x390, 0x00, nullptr },
 	{ 129402, 0x0, 0x390, 0x00, nullptr },
@@ -2494,6 +2758,8 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 131596, 0x0, 0x200, 0x00, nullptr },
 	// UCrBuildingCustomNameSubsystem
 	{ 129402, 0x0, 0x1A8, 0x00, nullptr },
+	// UCrBuildingData
+	{ 131596, 0x0, 0x4D0, 0x00, nullptr },
 	// UCrBuildingData::BuildingDescription
 	{ 128786, 0x2D0, 0x10, 0x00, nullptr },
 	{ 129402, 0x2D0, 0x10, 0x00, nullptr },
@@ -2641,6 +2907,44 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 128786, 0x9F0, 0x10, 0x00, nullptr },
 	{ 129402, 0x9F0, 0x10, 0x00, nullptr },
 	{ 130045, 0x9F0, 0x10, 0x00, nullptr },
+	// UCrMapMenuCategoryData::CanBeHiddenByFogOfWar
+	{ 131596, 0x101, 0x1, 0xFF, nullptr },
+	// UCrMapMenuCategoryData::CategoryBlocked
+	{ 131596, 0x30, 0x1, 0xFF, nullptr },
+	// UCrMapMenuCategoryData::Icon
+	{ 131596, 0x50, 0xB0, 0x00, nullptr },
+	// UCrMapMenuCategoryData::LegendFilter
+	{ 131596, 0x108, 0x1, 0x00, nullptr },
+	// UCrMapMenuDevSettings
+	{ 131596, 0x0, 0x490, 0x00, nullptr },
+	// UCrMapMenuDevSettings::TerrainData
+	{ 131596, 0x3C8, 0x28, 0x00, nullptr },
+	// UCrMapMenuPOIData::AbandonBaseCompletedIcon
+	{ 131596, 0x1C0, 0xB0, 0x00, nullptr },
+	// UCrMapMenuPOIData::UnknownIcon
+	{ 131596, 0x110, 0xB0, 0x00, nullptr },
+	// UCrMapMenuTerrainData
+	{ 131596, 0x0, 0xB0, 0x00, nullptr },
+	// UCrMapMenuTerrainData::MapTerrainSegmentSize
+	{ 131596, 0x3C, 0xC, 0x00, nullptr },
+	// UCrMapMenuTerrainData::MapTerrainTopLeftPivotPoint
+	{ 131596, 0x30, 0xC, 0x00, nullptr },
+	// UCrMapMenuTerrainData::TerrainSegmentsData
+	{ 131596, 0x70, 0x10, 0x00, nullptr },
+	// UCrMassPersistentIDSubsystem::HandleIDMap
+	{ 131596, 0x80, 0x50, 0x00, nullptr },
+	// UCrMassPersistentIDSubsystem::IDHandleMap
+	{ 131596, 0x30, 0x50, 0x00, nullptr },
+	// UCrMassPersistentIDSubsystem::MaxID
+	{ 131596, 0xD0, 0x4, 0x00, nullptr },
+	// UCrMassRepVisCosmeticsTrait
+	{ 131596, 0x0, 0xF0, 0x00, nullptr },
+	// UCrMassRepVisCosmeticsTrait::HighResTemplateActor
+	{ 131596, 0xD0, 0x8, 0x00, nullptr },
+	// UCrMassRepVisCosmeticsTrait::LowResTemplateActor
+	{ 131596, 0xD8, 0x8, 0x00, nullptr },
+	// UCrPlayerMapMenuDataComponent
+	{ 131596, 0x0, 0x128, 0x00, nullptr },
 	// UCrPlayerMapMenuDataComponent::FOWData
 	{ 127004, 0x100, 0x10, 0x00, nullptr },
 	{ 128786, 0x100, 0x10, 0x00, nullptr },
@@ -2649,6 +2953,10 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 131596, 0x100, 0x10, 0x00, nullptr },
 	// UCrSaveSubsystem::OnSaveLoaded
 	{ 130045, 0x1B0, 0x18, 0x00, nullptr },
+	// UCrSaveSubsystem::SaveData
+	{ 131596, 0x30, 0xE0, 0x00, nullptr },
+	// UCrUW_BuildingMenu::Player
+	{ 131596, 0x738, 0x8, 0x00, nullptr },
 	// UCrUW_InventoryContainer::InventoryComponent
 	{ 127004, 0x468, 0x8, 0x00, nullptr },
 	{ 128786, 0x468, 0x8, 0x00, nullptr },
@@ -2701,6 +3009,20 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 129402, 0x0, 0x480, 0x00, nullptr },
 	{ 130045, 0x0, 0x480, 0x00, nullptr },
 	{ 131596, 0x0, 0x480, 0x00, nullptr },
+	// UDirectionalLightComponent::ForwardShadingPriority
+	{ 131596, 0x3FC, 0x4, 0x00, nullptr },
+	// UDirectionalLightComponent::LightSourceAngle
+	{ 131596, 0x400, 0x4, 0x00, nullptr },
+	// UDirectionalLightComponent::bAtmosphereSunLight
+	{ 131596, 0x410, 0x1, 0x02, nullptr },
+	// UDirectionalLightComponent::bCastCloudShadows
+	{ 131596, 0x428, 0x1, 0x08, nullptr },
+	// UDirectionalLightComponent::bCastShadowsOnAtmosphere
+	{ 131596, 0x428, 0x1, 0x04, nullptr },
+	// UDirectionalLightComponent::bCastShadowsOnClouds
+	{ 131596, 0x428, 0x1, 0x02, nullptr },
+	// UDirectionalLightComponent::bPerPixelAtmosphereTransmittance
+	{ 131596, 0x428, 0x1, 0x01, nullptr },
 	// UEngine
 	{ 127004, 0x0, 0x12C0, 0x00, nullptr },
 	{ 129402, 0x0, 0x12C0, 0x00, nullptr },
@@ -2726,6 +3048,10 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 129402, 0xA0, 0x10, 0x00, nullptr },
 	{ 130045, 0xA0, 0x10, 0x00, nullptr },
 	{ 131596, 0xA0, 0x10, 0x00, nullptr },
+	// ULevel::OwningWorld
+	{ 131596, 0xC0, 0x8, 0x00, nullptr },
+	// ULightComponent
+	{ 131596, 0x0, 0x3B0, 0x00, nullptr },
 	// ULightComponent::SceneProxy
 	{ 127004, 0x340, 0x8, 0x00, nullptr },
 	{ 129402, 0x340, 0x8, 0x00, nullptr },
@@ -2736,6 +3062,24 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 129402, 0x3A0, 0x1, 0x01, nullptr },
 	{ 130045, 0x3A0, 0x1, 0x01, nullptr },
 	{ 131596, 0x3A0, 0x1, 0x01, nullptr },
+	// ULightComponent::bUseTemperature
+	{ 131596, 0x2A4, 0x1, 0x01, nullptr },
+	// ULightComponentBase
+	{ 131596, 0x0, 0x2A0, 0x00, nullptr },
+	// ULightComponentBase::CastDynamicShadows
+	{ 131596, 0x27C, 0x1, 0x08, nullptr },
+	// ULightComponentBase::CastShadows
+	{ 131596, 0x27C, 0x1, 0x02, nullptr },
+	// ULightComponentBase::CastStaticShadows
+	{ 131596, 0x27C, 0x1, 0x04, nullptr },
+	// ULightComponentBase::Intensity
+	{ 131596, 0x274, 0x4, 0x00, nullptr },
+	// ULightComponentBase::LightColor
+	{ 131596, 0x278, 0x4, 0x00, nullptr },
+	// ULightComponentBase::bAffectTranslucentLighting
+	{ 131596, 0x27C, 0x1, 0x10, nullptr },
+	// ULightComponentBase::bAffectsWorld
+	{ 131596, 0x27C, 0x1, 0x01, nullptr },
 	// ULocalPlayer::Origin
 	{ 127004, 0x80, 0x10, 0x00, nullptr },
 	{ 128786, 0x80, 0x10, 0x00, nullptr },
@@ -2754,6 +3098,8 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 129402, 0x38, 0x10, 0x00, nullptr },
 	{ 130045, 0x38, 0x10, 0x00, nullptr },
 	{ 131596, 0x38, 0x10, 0x00, nullptr },
+	// UMassEntityConfigAsset::Config
+	{ 131596, 0x30, 0x30, 0x00, nullptr },
 	// UMassEntitySubsystem
 	{ 129402, 0x0, 0x48, 0x00, nullptr },
 	// UMassEntitySubsystem::EntityManager
@@ -2770,6 +3116,10 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 129402, 0xB0, 0x8, 0x00, nullptr },
 	{ 130045, 0xB0, 0x8, 0x00, nullptr },
 	{ 131596, 0xB0, 0x8, 0x00, nullptr },
+	// UMassVisualizationTrait::HighResTemplateActor
+	{ 131596, 0xD0, 0x8, 0x00, nullptr },
+	// UMassVisualizationTrait::LowResTemplateActor
+	{ 131596, 0xD8, 0x8, 0x00, nullptr },
 	// UMaterialInstanceDynamic
 	{ 127004, 0x0, 0x348, 0x00, nullptr },
 	{ 129402, 0x0, 0x348, 0x00, nullptr },
@@ -2799,11 +3149,57 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 129402, 0x20, 0x8, 0x00, nullptr },
 	{ 130045, 0x20, 0x8, 0x00, nullptr },
 	{ 131596, 0x20, 0x8, 0x00, nullptr },
+	// USceneCaptureComponent
+	{ 131596, 0x0, 0x340, 0x00, nullptr },
 	// USceneCaptureComponent2D
 	{ 127004, 0x0, 0xBF0, 0x00, nullptr },
 	{ 129402, 0x0, 0xBF0, 0x00, nullptr },
 	{ 130045, 0x0, 0xBF0, 0x00, nullptr },
 	{ 131596, 0x0, 0xBF0, 0x00, nullptr },
+	// USceneCaptureComponent2D::CompositeMode
+	{ 131596, 0x368, 0x1, 0x00, nullptr },
+	// USceneCaptureComponent2D::OrthoWidth
+	{ 131596, 0x348, 0x4, 0x00, nullptr },
+	// USceneCaptureComponent2D::PostProcessBlendWeight
+	{ 131596, 0xAD0, 0x4, 0x00, nullptr },
+	// USceneCaptureComponent2D::ProjectionType
+	{ 131596, 0x338, 0x1, 0x00, nullptr },
+	// USceneCaptureComponent2D::TextureTarget
+	{ 131596, 0x360, 0x8, 0x00, nullptr },
+	// USceneCaptureComponent2D::bAutoCalculateOrthoPlanes
+	{ 131596, 0x34C, 0x1, 0xFF, nullptr },
+	// USceneCaptureComponent2D::bEnableClipPlane
+	{ 131596, 0xB6C, 0x1, 0xFF, nullptr },
+	// USceneCaptureComponent2D::bEnableOrthographicTiling
+	{ 131596, 0xB61, 0x1, 0xFF, nullptr },
+	// USceneCaptureComponent2D::bInheritMainViewCameraPostProcessSettings
+	{ 131596, 0xBA4, 0x1, 0x80, nullptr },
+	// USceneCaptureComponent2D::bMainViewCamera
+	{ 131596, 0xBA4, 0x1, 0x40, nullptr },
+	// USceneCaptureComponent2D::bMainViewFamily
+	{ 131596, 0xBA4, 0x1, 0x10, nullptr },
+	// USceneCaptureComponent2D::bMainViewResolution
+	{ 131596, 0xBA4, 0x1, 0x20, nullptr },
+	// USceneCaptureComponent2D::bRenderInMainRenderer
+	{ 131596, 0xBA0, 0x1, 0xFF, nullptr },
+	// USceneCaptureComponent2D::bUpdateOrthoPlanes
+	{ 131596, 0x354, 0x1, 0xFF, nullptr },
+	// USceneCaptureComponent2D::bUseCameraHeightAsViewTarget
+	{ 131596, 0x355, 0x1, 0xFF, nullptr },
+	// USceneCaptureComponent2D::bUseCustomProjectionMatrix
+	{ 131596, 0xADC, 0x1, 0xFF, nullptr },
+	// USceneCaptureComponent::CaptureSource
+	{ 131596, 0x251, 0x1, 0x00, nullptr },
+	// USceneCaptureComponent::PrimitiveRenderMode
+	{ 131596, 0x250, 0x1, 0x00, nullptr },
+	// USceneCaptureComponent::bAlwaysPersistRenderingState
+	{ 131596, 0x253, 0x1, 0xFF, nullptr },
+	// USceneCaptureComponent::bCaptureEveryFrame
+	{ 131596, 0x252, 0x1, 0x01, nullptr },
+	// USceneCaptureComponent::bCaptureOnMovement
+	{ 131596, 0x252, 0x1, 0x02, nullptr },
+	// USceneCaptureComponent::bUseRayTracingIfEnabled
+	{ 131596, 0x2A4, 0x1, 0xFF, nullptr },
 	// USceneComponent
 	{ 127004, 0x0, 0x250, 0x00, nullptr },
 	{ 129402, 0x0, 0x250, 0x00, nullptr },
@@ -2814,11 +3210,29 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 129402, 0x1F0, 0x60, 0x00, nullptr },
 	{ 130045, 0x1F0, 0x60, 0x00, nullptr },
 	{ 131596, 0x1F0, 0x60, 0x00, nullptr },
+	// USceneComponent::Mobility
+	{ 131596, 0x1A3, 0x1, 0x00, nullptr },
+	// USceneComponent::RelativeLocation
+	{ 131596, 0x140, 0x18, 0x00, nullptr },
+	// USceneComponent::RelativeRotation
+	{ 131596, 0x158, 0x18, 0x00, nullptr },
+	// USceneComponent::RelativeScale3D
+	{ 131596, 0x170, 0x18, 0x00, nullptr },
 	// UScriptStruct
 	{ 127004, 0x0, 0xC0, 0x00, nullptr },
 	{ 129402, 0x0, 0xC0, 0x00, nullptr },
 	{ 130045, 0x0, 0xC0, 0x00, nullptr },
 	{ 131596, 0x0, 0xC0, 0x00, nullptr },
+	// USplineMeshComponent::ForwardAxis
+	{ 131596, 0x754, 0x1, 0x00, nullptr },
+	// USplineMeshComponent::SplineParams
+	{ 131596, 0x630, 0xB0, 0x00, nullptr },
+	// USplineMeshComponent::SplineUpDir
+	{ 131596, 0x6E0, 0x18, 0x00, nullptr },
+	// UStaticMesh::ExtendedBounds
+	{ 131596, 0x240, 0x38, 0x00, nullptr },
+	// UStaticMeshComponent::StaticMesh
+	{ 131596, 0x588, 0x8, 0x00, nullptr },
 	// UStreamableRenderAsset::NeverStream
 	{ 127004, 0xC0, 0x1, 0x01, nullptr },
 	{ 128786, 0xC0, 0x1, 0x01, nullptr },
@@ -2843,6 +3257,8 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 129402, 0x28, 0x8, 0x00, nullptr },
 	{ 130045, 0x28, 0x8, 0x00, nullptr },
 	{ 131596, 0x28, 0x8, 0x00, nullptr },
+	// UTexture
+	{ 131596, 0x0, 0x140, 0x00, nullptr },
 	// UTexture::PrivateResource
 	{ 127004, 0x120, 0x8, 0x00, nullptr },
 	{ 129402, 0x120, 0x8, 0x00, nullptr },
@@ -2860,11 +3276,21 @@ inline constexpr std::array<FieldRow, 1124> kFieldRows = {{
 	{ 129402, 0x10C, 0x1, 0x04, nullptr },
 	{ 130045, 0x10C, 0x1, 0x04, nullptr },
 	{ 131596, 0x10C, 0x1, 0x04, nullptr },
+	// UTextureRenderTarget
+	{ 131596, 0x0, 0x148, 0x00, nullptr },
 	// UTextureRenderTarget2D
 	{ 127004, 0x0, 0x170, 0x00, nullptr },
 	{ 129402, 0x0, 0x170, 0x00, nullptr },
 	{ 130045, 0x0, 0x170, 0x00, nullptr },
 	{ 131596, 0x0, 0x170, 0x00, nullptr },
+	// UTextureRenderTarget2D::ClearColor
+	{ 131596, 0x150, 0x10, 0x00, nullptr },
+	// UTextureRenderTarget2D::bAutoGenerateMips
+	{ 131596, 0x164, 0x1, 0x02, nullptr },
+	// UTextureRenderTarget2D::bSupportsUAV
+	{ 131596, 0x164, 0x1, 0x01, nullptr },
+	// UTextureRenderTarget::TargetGamma
+	{ 131596, 0x140, 0x4, 0x00, nullptr },
 	// UTextureRenderTarget::bNeedsTwoCopies
 	{ 127004, 0x144, 0x1, 0x01, nullptr },
 	{ 129402, 0x144, 0x1, 0x01, nullptr },
@@ -3208,344 +3634,557 @@ inline constexpr std::array<Index, 245> kFunctions = {{
 	{ "UWorld::UpdateWorldComponents", 1220, 5 },
 }};
 
-inline constexpr std::array<Index, 337> kFields = {{
+inline constexpr std::array<Index, 550> kFields = {{
 	{ "AActor", 0, 4 },
 	{ "AActor::ActorHasBegunPlay", 4, 4 },
 	{ "AActor::Owner", 8, 3 },
-	{ "AActor::bActorInitialized", 11, 4 },
-	{ "AActor::bAlwaysRelevant", 15, 2 },
-	{ "AActor::bHasFinishedSpawning", 17, 4 },
-	{ "AAuPlayerCameraManager::AdditionalFOVOffset", 21, 5 },
-	{ "AAuPlayerCameraManager::FOV", 26, 5 },
-	{ "ACrAPHelper::BuildingData", 31, 4 },
-	{ "ACrAPHelper::SnapState", 35, 2 },
-	{ "ACrAPHelper::SnappedActors", 37, 1 },
-	{ "ACrAbandonBaseInfoReplicator", 38, 1 },
-	{ "ACrAudiologBase", 39, 1 },
-	{ "ACrBaseCore::IsInfected", 40, 3 },
-	{ "ACrBaseCore::UpgradeLevel", 43, 3 },
-	{ "ACrBaseCore::bIsAttacked", 46, 3 },
-	{ "ACrBuildingSplineActorBase::Spline", 49, 3 },
-	{ "ACrCharacterPlayerBase::ADSMoveSpeed", 52, 3 },
-	{ "ACrCharacterPlayerBase::AccelerationAndDeceleration", 55, 3 },
-	{ "ACrCharacterPlayerBase::CrouchedMoveSpeed", 58, 3 },
-	{ "ACrCharacterPlayerBase::DoubleJumpEnergyUsage", 61, 3 },
-	{ "ACrCharacterPlayerBase::DurationOfAccelerationToSprint", 64, 3 },
-	{ "ACrCharacterPlayerBase::EnergyLoweringMultiplierDuringSprint", 67, 3 },
-	{ "ACrCharacterPlayerBase::MaxWalkSpeed", 70, 3 },
-	{ "ACrCharacterPlayerBase::NormalEnergyRestorationRate", 73, 3 },
-	{ "ACrCharacterPlayerBase::NormalMoveSpeed", 76, 3 },
-	{ "ACrCharacterPlayerBase::SprintMoveSpeed", 79, 3 },
-	{ "ACrCorporationsOwner::DataPoints", 82, 1 },
-	{ "ACrCorporationsOwner::TechnologyKeeper", 83, 1 },
-	{ "ACrCrafter::CraftComponent", 84, 5 },
-	{ "ACrCrafter::CraftingSettings", 89, 3 },
-	{ "ACrDatapadBase", 92, 1 },
-	{ "ACrGameStateBase", 93, 3 },
-	{ "ACrGameStateBase::PlayerPersonalMarkers", 96, 3 },
-	{ "ACrGameStateBase::TechnologyKeeper", 99, 3 },
-	{ "ACrModularRampWalkway::SplineMesh", 102, 4 },
-	{ "ACrModularRampWalkway::Splines", 106, 2 },
-	{ "ACrPackageTransportReplicator::SendingTime", 108, 5 },
-	{ "ACrPlayerControllerBase::PlayerControlState", 113, 5 },
-	{ "ACrPlayerControllerBase::bMapMenuOpen", 118, 5 },
-	{ "ACrPointOfInterestMarkerActor", 123, 1 },
-	{ "ACrTechnologyKeeper::bUnlockAllBuildings", 124, 5 },
-	{ "ACrWorldSettings", 129, 1 },
-	{ "AGameStateBase::PlayerArray", 130, 3 },
-	{ "APlayerController::PlayerState", 133, 3 },
-	{ "APlayerController::bCinematicMode", 136, 5 },
-	{ "APlayerController::bHidePawnInCinematicMode", 141, 5 },
-	{ "APlayerController::bPlayerIsWaiting", 146, 5 },
-	{ "APlayerState::CompressedPing", 151, 2 },
-	{ "APlayerState::PlayerNamePrivate", 153, 2 },
-	{ "AssetRegistryHelpers_GetAssetRegistry", 155, 1 },
-	{ "AssetRegistry_GetAssetsByClass", 156, 1 },
-	{ "AuItemRecipeData_GetOutputItem", 157, 1 },
-	{ "FAnchors", 158, 4 },
-	{ "FAssetData", 162, 4 },
-	{ "FAuAPMassFragment", 166, 2 },
-	{ "FAuAPMassSpawnedEntityType", 168, 4 },
-	{ "FAuAPPayloadData", 172, 4 },
-	{ "FAuAPSplineActorPayloadData", 176, 4 },
-	{ "FAuAPSplinePointData", 180, 4 },
-	{ "FAuAddedItem", 184, 4 },
-	{ "FAuSimpleItem", 188, 4 },
-	{ "FAuSplineConnectionFragment", 192, 2 },
-	{ "FBaseCoreReplicationSaveData", 194, 2 },
-	{ "FBatchedLine", 196, 4 },
-	{ "FBuildingCustomNameSaveData", 200, 2 },
-	{ "FBuildingMarkerDataFastArrayItem", 202, 4 },
-	{ "FCanvasUVTri", 206, 4 },
-	{ "FColor", 210, 4 },
-	{ "FCrAbandonBaseData", 214, 4 },
-	{ "FCrAbandonBaseDataCollectedStatus", 218, 4 },
-	{ "FCrAlienObeliskFragment", 222, 2 },
-	{ "FCrAntennaParams", 224, 2 },
-	{ "FCrAntennaSaveData", 226, 2 },
-	{ "FCrBaseCoreSaveData", 228, 2 },
-	{ "FCrBuildingGraphData", 230, 2 },
-	{ "FCrBuildingInfectionAlarmFragment", 232, 2 },
-	{ "FCrBuildingInfectionFragment", 234, 2 },
-	{ "FCrBuildingStabilitySubsystemState", 236, 2 },
-	{ "FCrBuildingStateFragment", 238, 2 },
-	{ "FCrCharacterPlayerBaseSaveDataPerPlayer", 240, 2 },
-	{ "FCrCharacterPlayersBaseSaveData", 242, 2 },
-	{ "FCrContextualInputBinding", 244, 4 },
-	{ "FCrCraftingFragment", 248, 2 },
-	{ "FCrCraftingFragment::CraftingMultiplier", 250, 3 },
-	{ "FCrCraftingParameters", 253, 4 },
-	{ "FCrElectricityFragment", 257, 2 },
-	{ "FCrElectricityParameters", 259, 4 },
-	{ "FCrEntitySaveData", 263, 2 },
-	{ "FCrEnviroWaveSettings", 265, 4 },
-	{ "FCrGridEntityHandle", 269, 4 },
-	{ "FCrGridEntityHandle::Data", 273, 5 },
-	{ "FCrGridEntityHandle::EntityHandle", 278, 5 },
-	{ "FCrHeaterCoolerFragment", 283, 2 },
-	{ "FCrHelperSnapState", 285, 2 },
-	{ "FCrHelperSnapState::SnappedActors", 287, 2 },
-	{ "FCrInfiniteOreData", 289, 4 },
-	{ "FCrInventoryFragment", 293, 4 },
-	{ "FCrInventorySlot", 297, 4 },
-	{ "FCrLogisticsAgentFragment", 301, 2 },
-	{ "FCrLogisticsAgentFragment::CurrentPath", 303, 2 },
-	{ "FCrLogisticsIntersectionFragment", 305, 2 },
-	{ "FCrLogisticsLineFragment", 307, 2 },
-	{ "FCrLogisticsRequestContainerFragment", 309, 2 },
-	{ "FCrLogisticsRequestOptionsFragment", 311, 2 },
-	{ "FCrLogisticsRoundaboutFragment", 313, 2 },
-	{ "FCrLogisticsSocketsFragment", 315, 2 },
-	{ "FCrLogisticsVerticalConnectorFragment", 317, 2 },
-	{ "FCrLogisticsVerticalConnectorFragment::CachedMoveSpeedPerLine", 319, 2 },
-	{ "FCrMassActorReplicationHelper", 321, 5 },
-	{ "FCrMassActorReplicationHelper::Actor", 326, 5 },
-	{ "FCrMassBuildingBaseCoreFragment", 331, 2 },
-	{ "FCrMassBuildingStabilityData", 333, 2 },
-	{ "FCrMassDynamicPillarFragment", 335, 2 },
-	{ "FCrMassEntityReplicationHelper", 337, 4 },
-	{ "FCrMassEntityStabilityData", 341, 2 },
-	{ "FCrMassFoundableFragment", 343, 2 },
-	{ "FCrMassFoundableParameters", 345, 4 },
-	{ "FCrMassPersistentEntityID", 349, 2 },
-	{ "FCrMassPersistentEntityIDArray", 351, 2 },
-	{ "FCrMassSavableFragment", 353, 4 },
-	{ "FCrMassSaveData", 357, 2 },
-	{ "FCrMassTemperatureFragment", 359, 2 },
-	{ "FCrMassTemperatureFragment::LastUpdateTime", 361, 5 },
-	{ "FCrNativeInputAction", 366, 4 },
-	{ "FCrPackageReceiverFragment", 370, 2 },
-	{ "FCrPackageTransportConnectionData", 372, 1 },
-	{ "FCrPackageTransportConnectionData::StartSendServerTime", 373, 3 },
-	{ "FCrPlayerPersonalMarkerData", 376, 4 },
-	{ "FCrPlayersMapMenuState", 380, 2 },
-	{ "FCrSaveGameData", 382, 1 },
-	{ "FCrSkillData", 383, 4 },
-	{ "FCrStandaloneInfectionFragment", 387, 2 },
-	{ "FCrStorageItem", 389, 4 },
-	{ "FCrTerrainSegmentData", 393, 4 },
-	{ "FCrWeakSpotRuntimeData", 397, 4 },
-	{ "FCrZiplineReplicatorSaveData", 401, 2 },
-	{ "FCrZiplineSaveData", 403, 2 },
-	{ "FD3D12Heap::Heap", 405, 4 },
-	{ "FD3D12Resource::DefaultResourceState", 409, 4 },
-	{ "FD3D12Resource::Heap", 413, 4 },
-	{ "FD3D12Resource::Resource", 417, 4 },
-	{ "FD3D12ResourceLocation::UnderlyingResource", 421, 4 },
-	{ "FD3D12Texture::ResourceLocation", 425, 4 },
-	{ "FDataTableRowHandle", 429, 4 },
-	{ "FEngineShowFlagsSetting", 433, 4 },
-	{ "FEnhancedActionKeyMapping", 437, 4 },
-	{ "FEntityMarkerUIRepresentation", 441, 4 },
-	{ "FFastArraySerializerItem", 445, 1 },
-	{ "FFindFloorResult", 446, 4 },
-	{ "FFoundableMarkerDataFastArrayItem", 450, 4 },
-	{ "FGameStateSaveData", 454, 2 },
-	{ "FGameplayEffectSpec", 456, 1 },
-	{ "FGameplayEffectSpec::SetByCallerNameMagnitudes", 457, 5 },
-	{ "FGameplayEffectSpec::SetByCallerTagMagnitudes", 462, 5 },
-	{ "FGameplayTag", 467, 4 },
-	{ "FGameplayTagContainer", 471, 4 },
-	{ "FGeometry", 475, 4 },
-	{ "FGuid", 479, 4 },
-	{ "FHitResult", 483, 4 },
-	{ "FHotbarArray", 487, 1 },
-	{ "FHotbarInternalSlotData", 488, 1 },
-	{ "FInputActionValue", 489, 4 },
-	{ "FInputMappingContextAndPriority", 493, 4 },
-	{ "FInstancedStruct", 497, 2 },
-	{ "FLinearColor", 499, 4 },
-	{ "FMargin", 503, 4 },
-	{ "FMassActorFragment", 507, 1 },
-	{ "FMassConstSharedFragment", 508, 4 },
-	{ "FMassEnemyHealthFragment", 512, 4 },
-	{ "FMassEnemyHealthFragment::HP", 516, 5 },
-	{ "FMassEnemyStateFragment", 521, 4 },
-	{ "FMassEnemyStateFragment::State", 525, 5 },
-	{ "FMassEnemyTag", 530, 4 },
-	{ "FMassEntityConfig", 534, 1 },
-	{ "FMassEntityHandle", 535, 4 },
-	{ "FMassEntityManager::ConstSharedFragmentsContainer", 539, 5 },
-	{ "FMassEntityQuery", 544, 5 },
-	{ "FMassFragment", 549, 4 },
-	{ "FMassFragmentRequirements", 553, 4 },
-	{ "FMassNeutralAITag", 557, 4 },
-	{ "FMassTag", 561, 4 },
-	{ "FNestedItemRecipeCollectionArray", 565, 4 },
-	{ "FObjectKey::ObjectIndex", 569, 5 },
-	{ "FObjectKey::ObjectSerialNumber", 574, 5 },
-	{ "FObjectWrapperFragment", 579, 1 },
-	{ "FPlayerMarkerDataFastArrayItem", 580, 4 },
-	{ "FRootViewportLayoutInfo", 584, 4 },
-	{ "FRotator", 588, 4 },
-	{ "FSlateChildSize", 592, 4 },
-	{ "FSlateFontInfo", 596, 4 },
-	{ "FStreamingLevelsToConsider", 600, 1 },
-	{ "FStreamingLevelsToConsider::LevelsToProcess", 601, 4 },
-	{ "FStreamingLevelsToConsider::StreamingLevelsBeingConsidered", 605, 4 },
-	{ "FStreamingSourceShape", 609, 4 },
-	{ "FSubsystemCollectionBase::Outer", 613, 4 },
-	{ "FSubsystemCollectionBase::SubsystemArrayMap", 617, 4 },
-	{ "FSubsystemCollectionBase::SubsystemMap", 621, 4 },
-	{ "FSubsystemCollectionBase::bIterating", 625, 4 },
-	{ "FSubsystemCollectionBase::bPopulating", 629, 4 },
-	{ "FTexture::TextureRHI", 633, 4 },
-	{ "FTransform", 637, 4 },
-	{ "FTransform::Translation", 641, 5 },
-	{ "FTransformFragment", 646, 4 },
-	{ "FUObjectItem::Flags", 650, 5 },
-	{ "FVector", 655, 4 },
-	{ "FVector2D", 659, 4 },
-	{ "FVector3f", 663, 4 },
-	{ "FWorldContext", 667, 1 },
-	{ "FWorldContext::ThisCurrentWorld", 668, 4 },
-	{ "GameplayStatics_BeginDeferredActorSpawnFromClass", 672, 4 },
-	{ "GameplayStatics_FinishSpawningActor", 676, 4 },
-	{ "GameplayStatics_GetAllActorsOfClass", 680, 4 },
-	{ "GameplayStatics_GetPlayerController", 684, 4 },
-	{ "GameplayStatics_GetPlayerPawn", 688, 4 },
-	{ "KismetSystemLibrary_GetPathName", 692, 1 },
-	{ "KismetSystemLibrary_MakeTopLevelAssetPath", 693, 1 },
-	{ "SubsystemBlueprintLibrary_GetGameInstanceSubsystem", 694, 4 },
-	{ "TClassMap<EClassRepNodeMapping>::Map", 698, 4 },
-	{ "TabButton_SetButtonText", 702, 4 },
-	{ "UActorComponent::OwnerPrivate", 706, 4 },
-	{ "UActorComponent::WorldPrivate", 710, 4 },
-	{ "UActorComponent::bHasBeenInitialized", 714, 4 },
-	{ "UActorComponent::bHasBegunPlay", 718, 4 },
-	{ "UActorComponent::bRegistered", 722, 4 },
-	{ "UActorComponent::bRenderStateCreated", 726, 4 },
-	{ "UAuActorPlacementData::BuildingID", 730, 5 },
-	{ "UAuActorPlacementData::EntityType", 735, 5 },
-	{ "UAuActorPlacementData::Socket", 740, 3 },
-	{ "UAuWeaponComponent::EquippedWeapon", 743, 3 },
-	{ "UAuWeaponItemDataBase::RequiredItem", 746, 3 },
-	{ "UBlueprintGeneratedClass", 749, 4 },
-	{ "UCanvas", 753, 4 },
-	{ "UClass", 757, 4 },
-	{ "UCrBuildingCustomNameSubsystem", 761, 1 },
-	{ "UCrBuildingData::BuildingDescription", 762, 3 },
-	{ "UCrBuildingData::BuildingName", 765, 3 },
-	{ "UCrBuildingData::Icon", 768, 3 },
-	{ "UCrBuildingData::Tags", 771, 4 },
-	{ "UCrBuildingData::Type", 775, 3 },
-	{ "UCrCharacterMovementComponent::CoyoteTime", 778, 3 },
-	{ "UCrCharacterMovementComponent::DashCooldownSeconds", 781, 3 },
-	{ "UCrCharacterMovementComponent::DashDuration", 784, 3 },
-	{ "UCrCharacterMovementComponent::DashEnergyCostBase", 787, 3 },
-	{ "UCrCharacterMovementComponent::DefaultZiplineAcceleration", 790, 3 },
-	{ "UCrCharacterMovementComponent::DefaultZiplineSpeed", 793, 3 },
-	{ "UCrCharacterMovementComponent::JumpEnergyCost", 796, 3 },
-	{ "UCrCharacterMovementComponent::MaxAirDashesToExecute", 799, 3 },
-	{ "UCrCharacterMovementComponent::MaxDashDistance", 802, 3 },
-	{ "UCrCharacterMovementComponent::SlideFrictionFactor", 805, 3 },
-	{ "UCrCharacterMovementComponent::SlideGravityForce", 808, 3 },
-	{ "UCrElectricityGraphSubsystem", 811, 1 },
-	{ "UCrElectricityGraphSubsystem::EntityManager", 812, 4 },
-	{ "UCrEntityGridSubsystem", 816, 1 },
-	{ "UCrEntityGridSubsystem::EntityManager", 817, 4 },
-	{ "UCrEnviroWaveTimerSubsystem::NextWaveTimer", 821, 5 },
-	{ "UCrEnviroWaveTimerSubsystem::TimerActor", 826, 5 },
-	{ "UCrEnviroWaveTimerSubsystem::WaitingDuration", 831, 1 },
-	{ "UCrEnviroWaveTimerSubsystem::bPause", 832, 5 },
-	{ "UCrEnviroWaveTimerSubsystem::bStopWaves", 837, 5 },
-	{ "UCrEnviroWaveTimerSubsystem::bWaitingForNextWave", 842, 5 },
-	{ "UCrEnviroWaveVisualsWorldSubsystem", 847, 1 },
-	{ "UCrEnviroWaveVisualsWorldSubsystem::Settings", 848, 1 },
-	{ "UCrGameInstance::ServerSessionName", 849, 5 },
-	{ "UCrGrenadeWeaponItemDataBase::GrenadeThrowCostOfGrenadeCharge", 854, 3 },
-	{ "UCrHotbarLocalPlayerSubsystem::CurrentHotbarIndex", 857, 4 },
-	{ "UCrHotbarLocalPlayerSubsystem::Hotbars", 861, 4 },
-	{ "UCrInventoryComponent::GridColumns", 865, 3 },
-	{ "UCrInventoryComponent::GridRows", 868, 3 },
-	{ "UCrInventoryComponent::Slots", 871, 3 },
-	{ "UCrPlayerMapMenuDataComponent::FOWData", 874, 5 },
-	{ "UCrSaveSubsystem::OnSaveLoaded", 879, 1 },
-	{ "UCrUW_InventoryContainer::InventoryComponent", 880, 5 },
-	{ "UCrUW_InventorySlot::ItemIcon", 885, 3 },
-	{ "UCrUW_InventorySlot::ItemName", 888, 3 },
-	{ "UCrUW_InventorySlot::TooltipAnchor", 891, 3 },
-	{ "UCrUW_MapMenuMapArea::MapAreaMatrix", 894, 4 },
-	{ "UCrWeaponComponent::LastEquippedUnarmed", 898, 3 },
-	{ "UCrWeaponComponent::LastEquippedWeaponData", 901, 3 },
-	{ "UCrWeaponItemDataBase::MiningTypeDamage", 904, 3 },
-	{ "UCrWeaponItemDataBase::PossibleEnemiesHitPerTrace", 907, 3 },
-	{ "UCrWeaponItemDataBase::ShotAggro", 910, 3 },
-	{ "UCrWeaponItemDataBase::WeakpointDamageMultiplier", 913, 3 },
-	{ "UDirectionalLightComponent", 916, 4 },
-	{ "UEngine", 920, 4 },
-	{ "UEngine::WorldList", 924, 4 },
-	{ "UFunction", 928, 4 },
-	{ "UGameInstance", 932, 1 },
-	{ "ULevel", 933, 2 },
-	{ "ULevel::Actors", 935, 4 },
-	{ "ULightComponent::SceneProxy", 939, 4 },
-	{ "ULightComponent::bAddedToSceneVisible", 943, 4 },
-	{ "ULocalPlayer::Origin", 947, 5 },
-	{ "ULocalPlayer::Size", 952, 5 },
-	{ "UMassActorSubsystem::ActorManager", 957, 5 },
-	{ "UMassEntitySubsystem", 962, 1 },
-	{ "UMassEntitySubsystem::EntityManager", 963, 5 },
-	{ "UMassReplicationSubsystem", 968, 1 },
-	{ "UMassSignalSubsystem::CachedWorld", 969, 5 },
-	{ "UMaterialInstanceDynamic", 974, 4 },
-	{ "UObject", 978, 2 },
-	{ "UObject::ClassPrivate", 980, 2 },
-	{ "UObject::InternalIndex", 982, 5 },
-	{ "UObject::ObjectFlags", 987, 5 },
-	{ "UObject::OuterPrivate", 992, 5 },
-	{ "USceneCaptureComponent2D", 997, 4 },
-	{ "USceneComponent", 1001, 3 },
-	{ "USceneComponent::ComponentToWorld", 1004, 5 },
-	{ "UScriptStruct", 1009, 4 },
-	{ "UStreamableRenderAsset::NeverStream", 1013, 5 },
-	{ "UStruct", 1018, 2 },
-	{ "UStruct::SuperStruct", 1020, 4 },
-	{ "USubsystem", 1024, 4 },
-	{ "USubsystem::InternalOwningSubsystem", 1028, 4 },
-	{ "UTexture::PrivateResource", 1032, 4 },
-	{ "UTexture::SRGB", 1036, 5 },
-	{ "UTexture::bAsyncResourceReleaseHasBeenStarted", 1041, 5 },
-	{ "UTextureRenderTarget2D", 1046, 4 },
-	{ "UTextureRenderTarget::bNeedsTwoCopies", 1050, 4 },
-	{ "UTickableWorldSubsystem", 1054, 1 },
-	{ "UTickableWorldSubsystem::bInitialized", 1055, 4 },
-	{ "UUserDefinedStruct", 1059, 2 },
-	{ "UWorld", 1061, 4 },
-	{ "UWorld::GameState", 1065, 5 },
-	{ "UWorld::LineBatchers", 1070, 5 },
-	{ "UWorld::NetDriver", 1075, 5 },
-	{ "UWorld::Scene", 1080, 4 },
-	{ "UWorld::SubsystemCollection", 1084, 4 },
-	{ "UWorld::WorldType", 1088, 4 },
-	{ "UWorld::bActorsInitialized", 1092, 4 },
-	{ "UWorld::bBegunPlay", 1096, 4 },
-	{ "UWorld::bHasEverBeenInitialized", 1100, 4 },
-	{ "UWorld::bIsTearingDown", 1104, 4 },
-	{ "UWorld::bIsWorldInitialized", 1108, 4 },
-	{ "WidgetBlueprintLibrary_Create", 1112, 4 },
-	{ "WidgetBlueprintLibrary_SetInputMode_GameAndUIEx", 1116, 4 },
-	{ "WidgetBlueprintLibrary_SetInputMode_GameOnly", 1120, 4 },
+	{ "AActor::RootComponent", 11, 1 },
+	{ "AActor::bActorInitialized", 12, 4 },
+	{ "AActor::bActorIsBeingDestroyed", 16, 1 },
+	{ "AActor::bAlwaysRelevant", 17, 2 },
+	{ "AActor::bHasFinishedSpawning", 19, 4 },
+	{ "AAuPlayerCameraManager::AdditionalFOVOffset", 23, 5 },
+	{ "AAuPlayerCameraManager::FOV", 28, 5 },
+	{ "AController", 33, 1 },
+	{ "AController::Pawn", 34, 1 },
+	{ "ACrAPHelper::BuildingData", 35, 4 },
+	{ "ACrAPHelper::SnapState", 39, 2 },
+	{ "ACrAPHelper::SnappedActors", 41, 1 },
+	{ "ACrAbandonBaseInfoReplicator", 42, 1 },
+	{ "ACrAudiologBase", 43, 1 },
+	{ "ACrAudiologBase::Guid", 44, 1 },
+	{ "ACrBaseCore::IsInfected", 45, 3 },
+	{ "ACrBaseCore::UpgradeLevel", 48, 3 },
+	{ "ACrBaseCore::bIsAttacked", 51, 3 },
+	{ "ACrBuildingSplineActorBase::Spline", 54, 3 },
+	{ "ACrCharacterDroneBase", 57, 1 },
+	{ "ACrCharacterDroneBase::OwnerPlayer", 58, 1 },
+	{ "ACrCharacterPlayerBase", 59, 1 },
+	{ "ACrCharacterPlayerBase::ADSMoveSpeed", 60, 3 },
+	{ "ACrCharacterPlayerBase::AccelerationAndDeceleration", 63, 3 },
+	{ "ACrCharacterPlayerBase::BuildingDrone", 66, 1 },
+	{ "ACrCharacterPlayerBase::CrouchedMoveSpeed", 67, 3 },
+	{ "ACrCharacterPlayerBase::DoubleJumpEnergyUsage", 70, 3 },
+	{ "ACrCharacterPlayerBase::DurationOfAccelerationToSprint", 73, 3 },
+	{ "ACrCharacterPlayerBase::EnergyLoweringMultiplierDuringSprint", 76, 3 },
+	{ "ACrCharacterPlayerBase::MaxWalkSpeed", 79, 3 },
+	{ "ACrCharacterPlayerBase::NormalEnergyRestorationRate", 82, 3 },
+	{ "ACrCharacterPlayerBase::NormalMoveSpeed", 85, 3 },
+	{ "ACrCharacterPlayerBase::PlayerMapMenuDataComponent", 88, 1 },
+	{ "ACrCharacterPlayerBase::SprintMoveSpeed", 89, 3 },
+	{ "ACrCharacterPlayerBase::Status", 92, 1 },
+	{ "ACrCharacterPlayerBase::bDead", 93, 1 },
+	{ "ACrCorporationsOwner::DataPoints", 94, 1 },
+	{ "ACrCorporationsOwner::TechnologyKeeper", 95, 1 },
+	{ "ACrCrafter::CraftComponent", 96, 5 },
+	{ "ACrCrafter::CraftingSettings", 101, 3 },
+	{ "ACrDatapadBase", 104, 1 },
+	{ "ACrDatapadBase::Guid", 105, 1 },
+	{ "ACrGameStateBase", 106, 3 },
+	{ "ACrGameStateBase::AbandonBaseInfoReplicator", 109, 1 },
+	{ "ACrGameStateBase::MapMenuDataReplicationHelper", 110, 1 },
+	{ "ACrGameStateBase::PlayerPersonalMarkers", 111, 3 },
+	{ "ACrGameStateBase::TechnologyKeeper", 114, 3 },
+	{ "ACrMapMenuDataReplicationHelper", 117, 1 },
+	{ "ACrMapMenuDataReplicationHelper::CurrentRadiationLevelReplicated", 118, 1 },
+	{ "ACrModularRampWalkway", 119, 1 },
+	{ "ACrModularRampWalkway::SplineMesh", 120, 4 },
+	{ "ACrModularRampWalkway::Splines", 124, 2 },
+	{ "ACrPackageTransportReplicator::SenderReceiversContainer", 126, 1 },
+	{ "ACrPackageTransportReplicator::SendingTime", 127, 5 },
+	{ "ACrPlayerControllerBase", 132, 1 },
+	{ "ACrPlayerControllerBase::PlayerControlState", 133, 5 },
+	{ "ACrPlayerControllerBase::PlayerMainCharacter", 138, 1 },
+	{ "ACrPlayerControllerBase::bMapMenuOpen", 139, 5 },
+	{ "ACrPointOfInterestMarkerActor", 144, 1 },
+	{ "ACrPointOfInterestMarkerActor::AbandonBaseStoryItemsAssigned", 145, 1 },
+	{ "ACrPointOfInterestMarkerActor::Guid", 146, 1 },
+	{ "ACrPointOfInterestMarkerActor::PointOfInterestState", 147, 1 },
+	{ "ACrPointOfInterestMarkerActor::PointOfInterestType", 148, 1 },
+	{ "ACrTechnologyKeeper::bUnlockAllBuildings", 149, 5 },
+	{ "ACrWorldSettings", 154, 1 },
+	{ "AGameStateBase::PlayerArray", 155, 3 },
+	{ "APawn", 158, 1 },
+	{ "APawn::Controller", 159, 1 },
+	{ "APlayerController", 160, 1 },
+	{ "APlayerController::PlayerState", 161, 3 },
+	{ "APlayerController::bCinematicMode", 164, 5 },
+	{ "APlayerController::bHidePawnInCinematicMode", 169, 5 },
+	{ "APlayerController::bIsLocalPlayerController", 174, 1 },
+	{ "APlayerController::bPlayerIsWaiting", 175, 5 },
+	{ "APlayerState::CompressedPing", 180, 2 },
+	{ "APlayerState::PlayerNamePrivate", 182, 2 },
+	{ "AssetRegistryHelpers_GetAssetRegistry", 184, 1 },
+	{ "AssetRegistry_GetAssetsByClass", 185, 1 },
+	{ "AuItemRecipeData_GetOutputItem", 186, 1 },
+	{ "FAnchors", 187, 4 },
+	{ "FAssetData", 191, 4 },
+	{ "FAuAPMassFragment", 195, 2 },
+	{ "FAuAPMassFragment::Payload", 197, 1 },
+	{ "FAuAPMassSpawnedEntityType", 198, 4 },
+	{ "FAuAPMassSpawnedEntityType::EntityConfig", 202, 1 },
+	{ "FAuAPMassSpawnedEntityType::EntityConfigPtr", 203, 1 },
+	{ "FAuAPPayloadData", 204, 4 },
+	{ "FAuAPSplineActorPayloadData", 208, 4 },
+	{ "FAuAPSplineActorPayloadData::Data", 212, 1 },
+	{ "FAuAPSplineData", 213, 1 },
+	{ "FAuAPSplineData::SplineData", 214, 1 },
+	{ "FAuAPSplinePointData", 215, 4 },
+	{ "FAuAPSplinePointData::Index", 219, 1 },
+	{ "FAuAPSplinePointData::Position", 220, 1 },
+	{ "FAuAPSplinePointData::Tangent", 221, 1 },
+	{ "FAuAddedItem", 222, 4 },
+	{ "FAuItemId::Handle", 226, 1 },
+	{ "FAuSimpleItem", 227, 4 },
+	{ "FAuSimpleItem::Count", 231, 1 },
+	{ "FAuSimpleItem::ItemDataBase", 232, 1 },
+	{ "FAuSimpleItem::ItemId", 233, 1 },
+	{ "FAuSplineConnectionFragment", 234, 2 },
+	{ "FAuSplineConnectionFragment::Data", 236, 1 },
+	{ "FAuSplineConnectionFragment::SplineCurves", 237, 1 },
+	{ "FAuSplineConnectionFragment::bSplineCurvesInitialized", 238, 1 },
+	{ "FBaseCoreReplicationSaveData", 239, 2 },
+	{ "FBaseCoreReplicationSaveData::BaseCoreAwaitingForBaseAttackAfterUpgradeSaved", 241, 1 },
+	{ "FBaseCoreReplicationSaveData::BaseCoreSaveData", 242, 1 },
+	{ "FBaseCoreReplicationSaveData::CurrentBaseCoreBaseAttackTargetSaved", 243, 1 },
+	{ "FBatchedLine", 244, 4 },
+	{ "FBuildingCustomNameSaveData", 248, 2 },
+	{ "FBuildingCustomNameSaveData::CustomNames", 250, 1 },
+	{ "FBuildingMarkerDataFastArrayItem", 251, 4 },
+	{ "FCanvasUVTri", 255, 4 },
+	{ "FColor", 259, 4 },
+	{ "FCrAbandonBaseData", 263, 4 },
+	{ "FCrAbandonBaseData::AbandonBasePOIId", 267, 1 },
+	{ "FCrAbandonBaseData::StoryItemsCollectedStatus", 268, 1 },
+	{ "FCrAbandonBaseDataCollectedStatus", 269, 4 },
+	{ "FCrAbandonBaseDataCollectedStatus::Item", 273, 1 },
+	{ "FCrAbandonBaseDataCollectedStatus::Status", 274, 1 },
+	{ "FCrAbandonBaseDataContainer::AbandonBaseData", 275, 1 },
+	{ "FCrAlienObeliskFragment", 276, 2 },
+	{ "FCrAntennaParams", 278, 2 },
+	{ "FCrAntennaSaveData", 280, 2 },
+	{ "FCrAntennaSaveData::Antennas", 282, 1 },
+	{ "FCrBaseCoreSaveData", 283, 2 },
+	{ "FCrBaseCoreSaveData::BaseCore", 285, 1 },
+	{ "FCrBuildingGraphData", 286, 2 },
+	{ "FCrBuildingInfectionAlarmFragment", 288, 2 },
+	{ "FCrBuildingInfectionFragment", 290, 2 },
+	{ "FCrBuildingParameters", 292, 1 },
+	{ "FCrBuildingParameters::PlacementData", 293, 1 },
+	{ "FCrBuildingStabilitySubsystemState", 294, 2 },
+	{ "FCrBuildingStateFragment", 296, 2 },
+	{ "FCrCharacterPlayerBaseSaveDataPerPlayer", 298, 2 },
+	{ "FCrCharacterPlayerBaseSaveDataPerPlayer::DiscoveredBuildings", 300, 1 },
+	{ "FCrCharacterPlayerBaseSaveDataPerPlayer::FloorPersistentEntityID", 301, 1 },
+	{ "FCrCharacterPlayerBaseSaveDataPerPlayer::GemsStoreState", 302, 1 },
+	{ "FCrCharacterPlayerBaseSaveDataPerPlayer::ItemsStoreState", 303, 1 },
+	{ "FCrCharacterPlayerBaseSaveDataPerPlayer::MapMenuState", 304, 1 },
+	{ "FCrCharacterPlayersBaseSaveData", 305, 2 },
+	{ "FCrCharacterPlayersBaseSaveData::AllPlayersSaveData", 307, 1 },
+	{ "FCrContextualInputBinding", 308, 4 },
+	{ "FCrCraftingFragment", 312, 2 },
+	{ "FCrCraftingFragment::CraftingMultiplier", 314, 3 },
+	{ "FCrCraftingFragment::LastStartTime", 317, 1 },
+	{ "FCrCraftingParameters", 318, 4 },
+	{ "FCrElectricityFragment", 322, 2 },
+	{ "FCrElectricityParameters", 324, 4 },
+	{ "FCrEntitySaveData", 328, 2 },
+	{ "FCrEnviroWaveSettings", 330, 4 },
+	{ "FCrGridEntityHandle", 334, 4 },
+	{ "FCrGridEntityHandle::Data", 338, 5 },
+	{ "FCrGridEntityHandle::EntityHandle", 343, 5 },
+	{ "FCrHeaterCoolerConnectionData", 348, 1 },
+	{ "FCrHeaterCoolerFragment", 349, 2 },
+	{ "FCrHelperSnapState", 351, 2 },
+	{ "FCrHelperSnapState::SnappedActors", 353, 2 },
+	{ "FCrInfiniteOreData", 355, 4 },
+	{ "FCrInventoryFragment", 359, 4 },
+	{ "FCrInventoryFragment::InputInventoryContainer", 363, 1 },
+	{ "FCrInventoryFragment::MainInventoryContainer", 364, 1 },
+	{ "FCrInventorySlot", 365, 4 },
+	{ "FCrItemsStorageContainer::Items", 369, 1 },
+	{ "FCrLogisticsAgentFragment", 370, 2 },
+	{ "FCrLogisticsAgentFragment::CurrentPath", 372, 2 },
+	{ "FCrLogisticsIntersectionFragment", 374, 2 },
+	{ "FCrLogisticsIntersectionItem", 376, 1 },
+	{ "FCrLogisticsIntersectionMoveSpeedPerLine", 377, 1 },
+	{ "FCrLogisticsLineFragment", 378, 2 },
+	{ "FCrLogisticsLineItem", 380, 1 },
+	{ "FCrLogisticsLineWaitingItem", 381, 1 },
+	{ "FCrLogisticsPathSegmentData", 382, 1 },
+	{ "FCrLogisticsRequestContainerFragment", 383, 2 },
+	{ "FCrLogisticsRequestData", 385, 1 },
+	{ "FCrLogisticsRequestOptionsFragment", 386, 2 },
+	{ "FCrLogisticsRequestRuntimeData", 388, 1 },
+	{ "FCrLogisticsRoundaboutFragment", 389, 2 },
+	{ "FCrLogisticsRoundaboutItem", 391, 1 },
+	{ "FCrLogisticsSocketRuntimeData", 392, 1 },
+	{ "FCrLogisticsSocketsFragment", 393, 2 },
+	{ "FCrLogisticsVerticalConnectorFragment", 395, 2 },
+	{ "FCrLogisticsVerticalConnectorFragment::CachedMoveSpeedPerLine", 397, 2 },
+	{ "FCrLogisticsVerticalConnectorFragment::FixedLength", 399, 1 },
+	{ "FCrLogisticsVerticalConnectorFragment::LaneStates", 400, 1 },
+	{ "FCrMassActorReplicationHelper", 401, 5 },
+	{ "FCrMassActorReplicationHelper::Actor", 406, 5 },
+	{ "FCrMassBuildingBaseCoreFragment", 411, 2 },
+	{ "FCrMassBuildingStabilityData", 413, 2 },
+	{ "FCrMassDynamicPillarFragment", 415, 2 },
+	{ "FCrMassEntityReplicationHelper", 417, 4 },
+	{ "FCrMassEntityReplicationHelper::Entity", 421, 1 },
+	{ "FCrMassEntityStabilityData", 422, 2 },
+	{ "FCrMassFoundableFragment", 424, 2 },
+	{ "FCrMassFoundableParameters", 426, 4 },
+	{ "FCrMassFoundableParameters::FoundableType", 430, 1 },
+	{ "FCrMassPersistentEntityID", 431, 2 },
+	{ "FCrMassPersistentEntityID::CachedHandle", 433, 1 },
+	{ "FCrMassPersistentEntityID::ID", 434, 1 },
+	{ "FCrMassPersistentEntityIDArray", 435, 2 },
+	{ "FCrMassSavableFragment", 437, 4 },
+	{ "FCrMassSaveData", 441, 2 },
+	{ "FCrMassSaveData::MaxPersistentID", 443, 1 },
+	{ "FCrMassTemperatureFragment", 444, 2 },
+	{ "FCrMassTemperatureFragment::LastUpdateTime", 446, 5 },
+	{ "FCrNativeInputAction", 451, 4 },
+	{ "FCrPackageReceiverFragment", 455, 2 },
+	{ "FCrPackageTransportConnectionData", 457, 1 },
+	{ "FCrPackageTransportConnectionData::StartSendServerTime", 458, 3 },
+	{ "FCrPlayerPersonalMarkerData", 461, 4 },
+	{ "FCrPlayersMapMenuState", 465, 2 },
+	{ "FCrPlayersMapMenuState::AntennasUncoveredFogOfWar", 467, 1 },
+	{ "FCrSaveGameData", 468, 1 },
+	{ "FCrSaveGameData::ItemData", 469, 1 },
+	{ "FCrSkillData", 470, 4 },
+	{ "FCrStandaloneInfectionFragment", 474, 2 },
+	{ "FCrStorageItem", 476, 4 },
+	{ "FCrStorageItem::Item", 480, 1 },
+	{ "FCrTerrainSegmentData", 481, 4 },
+	{ "FCrTerrainSegmentData::TerrainSegmentGridIndex", 485, 1 },
+	{ "FCrTerrainSegmentData::TerrainSegmentTexture", 486, 1 },
+	{ "FCrTerrainSegmentData::TerrainSegmentTextureRadiation2", 487, 1 },
+	{ "FCrWeakSpotRuntimeData", 488, 4 },
+	{ "FCrZiplineReplicatorSaveData", 492, 2 },
+	{ "FCrZiplineReplicatorSaveData::ZiplinesActivity", 494, 1 },
+	{ "FCrZiplineSaveData", 495, 2 },
+	{ "FCrZiplineSaveData::ZiplineConnections", 497, 1 },
+	{ "FD3D12Heap::Heap", 498, 4 },
+	{ "FD3D12Resource::DefaultResourceState", 502, 4 },
+	{ "FD3D12Resource::Heap", 506, 4 },
+	{ "FD3D12Resource::Resource", 510, 4 },
+	{ "FD3D12ResourceLocation::UnderlyingResource", 514, 4 },
+	{ "FD3D12Texture::ResourceLocation", 518, 4 },
+	{ "FDataTableRowHandle", 522, 4 },
+	{ "FEngineShowFlagsSetting", 526, 4 },
+	{ "FEnhancedActionKeyMapping", 530, 4 },
+	{ "FEntityMarkerUIRepresentation", 534, 4 },
+	{ "FFastArraySerializerItem", 538, 1 },
+	{ "FFindFloorResult", 539, 4 },
+	{ "FFoundableMarkerDataFastArrayItem", 543, 4 },
+	{ "FGameStateSaveData", 547, 2 },
+	{ "FGameStateSaveData::AllCharactersBaseSaveData", 549, 1 },
+	{ "FGameStateSaveData::DevicesCustomData", 550, 1 },
+	{ "FGameplayEffectSpec", 551, 1 },
+	{ "FGameplayEffectSpec::SetByCallerNameMagnitudes", 552, 5 },
+	{ "FGameplayEffectSpec::SetByCallerTagMagnitudes", 557, 5 },
+	{ "FGameplayTag", 562, 4 },
+	{ "FGameplayTagContainer", 566, 4 },
+	{ "FGeometry", 570, 4 },
+	{ "FGuid", 574, 4 },
+	{ "FHitResult", 578, 4 },
+	{ "FHotbarArray", 582, 1 },
+	{ "FHotbarInternalSlotData", 583, 1 },
+	{ "FInputActionValue", 584, 4 },
+	{ "FInputMappingContextAndPriority", 588, 4 },
+	{ "FInstancedStruct", 592, 2 },
+	{ "FLinearColor", 594, 4 },
+	{ "FMargin", 598, 4 },
+	{ "FMassActorFragment", 602, 1 },
+	{ "FMassConstSharedFragment", 603, 4 },
+	{ "FMassEnemyHealthFragment", 607, 4 },
+	{ "FMassEnemyHealthFragment::HP", 611, 5 },
+	{ "FMassEnemyStateFragment", 616, 4 },
+	{ "FMassEnemyStateFragment::State", 620, 5 },
+	{ "FMassEnemyTag", 625, 4 },
+	{ "FMassEntityConfig", 629, 1 },
+	{ "FMassEntityConfig::Parent", 630, 1 },
+	{ "FMassEntityConfig::Traits", 631, 1 },
+	{ "FMassEntityHandle", 632, 4 },
+	{ "FMassEntityHandle::Index", 636, 1 },
+	{ "FMassEntityHandle::SerialNumber", 637, 1 },
+	{ "FMassEntityManager::ConstSharedFragmentsContainer", 638, 5 },
+	{ "FMassEntityQuery", 643, 5 },
+	{ "FMassFragment", 648, 4 },
+	{ "FMassFragmentRequirements", 652, 4 },
+	{ "FMassNeutralAITag", 656, 4 },
+	{ "FMassTag", 660, 4 },
+	{ "FNestedItemRecipeCollectionArray", 664, 4 },
+	{ "FObjectKey::ObjectIndex", 668, 5 },
+	{ "FObjectKey::ObjectSerialNumber", 673, 5 },
+	{ "FObjectWrapperFragment", 678, 1 },
+	{ "FPlayerMarkerDataFastArrayItem", 679, 4 },
+	{ "FQuat::X", 683, 1 },
+	{ "FQuat::Y", 684, 1 },
+	{ "FQuat::Z", 685, 1 },
+	{ "FRootViewportLayoutInfo", 686, 4 },
+	{ "FRotator", 690, 4 },
+	{ "FRotator::Pitch", 694, 1 },
+	{ "FRotator::Roll", 695, 1 },
+	{ "FRotator::Yaw", 696, 1 },
+	{ "FSlateChildSize", 697, 4 },
+	{ "FSlateFontInfo", 701, 4 },
+	{ "FSplineCurves::Position", 705, 1 },
+	{ "FSplineCurves::Rotation", 706, 1 },
+	{ "FSplineCurves::Scale", 707, 1 },
+	{ "FSplineCurves::Version", 708, 1 },
+	{ "FStreamingLevelsToConsider", 709, 1 },
+	{ "FStreamingLevelsToConsider::LevelsToProcess", 710, 4 },
+	{ "FStreamingLevelsToConsider::StreamingLevelsBeingConsidered", 714, 4 },
+	{ "FStreamingSourceShape", 718, 4 },
+	{ "FSubsystemCollectionBase::Outer", 722, 4 },
+	{ "FSubsystemCollectionBase::SubsystemArrayMap", 726, 4 },
+	{ "FSubsystemCollectionBase::SubsystemMap", 730, 4 },
+	{ "FSubsystemCollectionBase::bIterating", 734, 4 },
+	{ "FSubsystemCollectionBase::bPopulating", 738, 4 },
+	{ "FTexture::TextureRHI", 742, 4 },
+	{ "FTopLevelAssetPath::PackageName", 746, 1 },
+	{ "FTransform", 747, 4 },
+	{ "FTransform::Rotation", 751, 1 },
+	{ "FTransform::Scale3D", 752, 1 },
+	{ "FTransform::Translation", 753, 5 },
+	{ "FTransformFragment", 758, 4 },
+	{ "FTransformFragment::Transform", 762, 1 },
+	{ "FUObjectItem::Flags", 763, 5 },
+	{ "FVector", 768, 4 },
+	{ "FVector2D", 772, 4 },
+	{ "FVector2D::X", 776, 1 },
+	{ "FVector2D::Y", 777, 1 },
+	{ "FVector3f", 778, 4 },
+	{ "FVector3f::X", 782, 1 },
+	{ "FVector3f::Y", 783, 1 },
+	{ "FVector3f::Z", 784, 1 },
+	{ "FVector::X", 785, 1 },
+	{ "FVector::Y", 786, 1 },
+	{ "FVector::Z", 787, 1 },
+	{ "FWorldContext", 788, 1 },
+	{ "FWorldContext::ThisCurrentWorld", 789, 4 },
+	{ "GameplayStatics_BeginDeferredActorSpawnFromClass", 793, 4 },
+	{ "GameplayStatics_FinishSpawningActor", 797, 4 },
+	{ "GameplayStatics_GetAllActorsOfClass", 801, 4 },
+	{ "GameplayStatics_GetPlayerController", 805, 4 },
+	{ "GameplayStatics_GetPlayerPawn", 809, 4 },
+	{ "KismetSystemLibrary_Conv_SoftClassReferenceToString::ReturnValue", 813, 1 },
+	{ "KismetSystemLibrary_Conv_SoftClassReferenceToString::SoftClassReference", 814, 1 },
+	{ "KismetSystemLibrary_GetPathName", 815, 1 },
+	{ "KismetSystemLibrary_MakeTopLevelAssetPath", 816, 1 },
+	{ "SubsystemBlueprintLibrary_GetGameInstanceSubsystem", 817, 4 },
+	{ "TClassMap<EClassRepNodeMapping>::Map", 821, 4 },
+	{ "TabButton_SetButtonText", 825, 4 },
+	{ "UActorComponent", 829, 1 },
+	{ "UActorComponent::OwnerPrivate", 830, 4 },
+	{ "UActorComponent::PrimaryComponentTick", 834, 1 },
+	{ "UActorComponent::WorldPrivate", 835, 4 },
+	{ "UActorComponent::bAutoActivate", 839, 1 },
+	{ "UActorComponent::bCanEverAffectNavigation", 840, 1 },
+	{ "UActorComponent::bHasBeenInitialized", 841, 4 },
+	{ "UActorComponent::bHasBegunPlay", 845, 4 },
+	{ "UActorComponent::bRegistered", 849, 4 },
+	{ "UActorComponent::bRenderStateCreated", 853, 4 },
+	{ "UActorComponent::bReplicates", 857, 1 },
+	{ "UAuActorPlacementData", 858, 1 },
+	{ "UAuActorPlacementData::ActorClass", 859, 1 },
+	{ "UAuActorPlacementData::BuildingID", 860, 5 },
+	{ "UAuActorPlacementData::EntityType", 865, 5 },
+	{ "UAuActorPlacementData::Socket", 870, 3 },
+	{ "UAuItemDataBase::UIItemType", 873, 1 },
+	{ "UAuWeaponComponent::EquippedWeapon", 874, 3 },
+	{ "UAuWeaponItemDataBase::RequiredItem", 877, 3 },
+	{ "UBlueprintGeneratedClass", 880, 4 },
+	{ "UBlueprintGeneratedClass::ComponentTemplates", 884, 1 },
+	{ "UCanvas", 885, 4 },
+	{ "UClass", 889, 4 },
+	{ "UCrBuildingCustomNameSubsystem", 893, 1 },
+	{ "UCrBuildingData", 894, 1 },
+	{ "UCrBuildingData::BuildingDescription", 895, 3 },
+	{ "UCrBuildingData::BuildingName", 898, 3 },
+	{ "UCrBuildingData::Icon", 901, 3 },
+	{ "UCrBuildingData::Tags", 904, 4 },
+	{ "UCrBuildingData::Type", 908, 3 },
+	{ "UCrCharacterMovementComponent::CoyoteTime", 911, 3 },
+	{ "UCrCharacterMovementComponent::DashCooldownSeconds", 914, 3 },
+	{ "UCrCharacterMovementComponent::DashDuration", 917, 3 },
+	{ "UCrCharacterMovementComponent::DashEnergyCostBase", 920, 3 },
+	{ "UCrCharacterMovementComponent::DefaultZiplineAcceleration", 923, 3 },
+	{ "UCrCharacterMovementComponent::DefaultZiplineSpeed", 926, 3 },
+	{ "UCrCharacterMovementComponent::JumpEnergyCost", 929, 3 },
+	{ "UCrCharacterMovementComponent::MaxAirDashesToExecute", 932, 3 },
+	{ "UCrCharacterMovementComponent::MaxDashDistance", 935, 3 },
+	{ "UCrCharacterMovementComponent::SlideFrictionFactor", 938, 3 },
+	{ "UCrCharacterMovementComponent::SlideGravityForce", 941, 3 },
+	{ "UCrElectricityGraphSubsystem", 944, 1 },
+	{ "UCrElectricityGraphSubsystem::EntityManager", 945, 4 },
+	{ "UCrEntityGridSubsystem", 949, 1 },
+	{ "UCrEntityGridSubsystem::EntityManager", 950, 4 },
+	{ "UCrEnviroWaveTimerSubsystem::NextWaveTimer", 954, 5 },
+	{ "UCrEnviroWaveTimerSubsystem::TimerActor", 959, 5 },
+	{ "UCrEnviroWaveTimerSubsystem::WaitingDuration", 964, 1 },
+	{ "UCrEnviroWaveTimerSubsystem::bPause", 965, 5 },
+	{ "UCrEnviroWaveTimerSubsystem::bStopWaves", 970, 5 },
+	{ "UCrEnviroWaveTimerSubsystem::bWaitingForNextWave", 975, 5 },
+	{ "UCrEnviroWaveVisualsWorldSubsystem", 980, 1 },
+	{ "UCrEnviroWaveVisualsWorldSubsystem::Settings", 981, 1 },
+	{ "UCrGameInstance::ServerSessionName", 982, 5 },
+	{ "UCrGrenadeWeaponItemDataBase::GrenadeThrowCostOfGrenadeCharge", 987, 3 },
+	{ "UCrHotbarLocalPlayerSubsystem::CurrentHotbarIndex", 990, 4 },
+	{ "UCrHotbarLocalPlayerSubsystem::Hotbars", 994, 4 },
+	{ "UCrInventoryComponent::GridColumns", 998, 3 },
+	{ "UCrInventoryComponent::GridRows", 1001, 3 },
+	{ "UCrInventoryComponent::Slots", 1004, 3 },
+	{ "UCrMapMenuCategoryData::CanBeHiddenByFogOfWar", 1007, 1 },
+	{ "UCrMapMenuCategoryData::CategoryBlocked", 1008, 1 },
+	{ "UCrMapMenuCategoryData::Icon", 1009, 1 },
+	{ "UCrMapMenuCategoryData::LegendFilter", 1010, 1 },
+	{ "UCrMapMenuDevSettings", 1011, 1 },
+	{ "UCrMapMenuDevSettings::TerrainData", 1012, 1 },
+	{ "UCrMapMenuPOIData::AbandonBaseCompletedIcon", 1013, 1 },
+	{ "UCrMapMenuPOIData::UnknownIcon", 1014, 1 },
+	{ "UCrMapMenuTerrainData", 1015, 1 },
+	{ "UCrMapMenuTerrainData::MapTerrainSegmentSize", 1016, 1 },
+	{ "UCrMapMenuTerrainData::MapTerrainTopLeftPivotPoint", 1017, 1 },
+	{ "UCrMapMenuTerrainData::TerrainSegmentsData", 1018, 1 },
+	{ "UCrMassPersistentIDSubsystem::HandleIDMap", 1019, 1 },
+	{ "UCrMassPersistentIDSubsystem::IDHandleMap", 1020, 1 },
+	{ "UCrMassPersistentIDSubsystem::MaxID", 1021, 1 },
+	{ "UCrMassRepVisCosmeticsTrait", 1022, 1 },
+	{ "UCrMassRepVisCosmeticsTrait::HighResTemplateActor", 1023, 1 },
+	{ "UCrMassRepVisCosmeticsTrait::LowResTemplateActor", 1024, 1 },
+	{ "UCrPlayerMapMenuDataComponent", 1025, 1 },
+	{ "UCrPlayerMapMenuDataComponent::FOWData", 1026, 5 },
+	{ "UCrSaveSubsystem::OnSaveLoaded", 1031, 1 },
+	{ "UCrSaveSubsystem::SaveData", 1032, 1 },
+	{ "UCrUW_BuildingMenu::Player", 1033, 1 },
+	{ "UCrUW_InventoryContainer::InventoryComponent", 1034, 5 },
+	{ "UCrUW_InventorySlot::ItemIcon", 1039, 3 },
+	{ "UCrUW_InventorySlot::ItemName", 1042, 3 },
+	{ "UCrUW_InventorySlot::TooltipAnchor", 1045, 3 },
+	{ "UCrUW_MapMenuMapArea::MapAreaMatrix", 1048, 4 },
+	{ "UCrWeaponComponent::LastEquippedUnarmed", 1052, 3 },
+	{ "UCrWeaponComponent::LastEquippedWeaponData", 1055, 3 },
+	{ "UCrWeaponItemDataBase::MiningTypeDamage", 1058, 3 },
+	{ "UCrWeaponItemDataBase::PossibleEnemiesHitPerTrace", 1061, 3 },
+	{ "UCrWeaponItemDataBase::ShotAggro", 1064, 3 },
+	{ "UCrWeaponItemDataBase::WeakpointDamageMultiplier", 1067, 3 },
+	{ "UDirectionalLightComponent", 1070, 4 },
+	{ "UDirectionalLightComponent::ForwardShadingPriority", 1074, 1 },
+	{ "UDirectionalLightComponent::LightSourceAngle", 1075, 1 },
+	{ "UDirectionalLightComponent::bAtmosphereSunLight", 1076, 1 },
+	{ "UDirectionalLightComponent::bCastCloudShadows", 1077, 1 },
+	{ "UDirectionalLightComponent::bCastShadowsOnAtmosphere", 1078, 1 },
+	{ "UDirectionalLightComponent::bCastShadowsOnClouds", 1079, 1 },
+	{ "UDirectionalLightComponent::bPerPixelAtmosphereTransmittance", 1080, 1 },
+	{ "UEngine", 1081, 4 },
+	{ "UEngine::WorldList", 1085, 4 },
+	{ "UFunction", 1089, 4 },
+	{ "UGameInstance", 1093, 1 },
+	{ "ULevel", 1094, 2 },
+	{ "ULevel::Actors", 1096, 4 },
+	{ "ULevel::OwningWorld", 1100, 1 },
+	{ "ULightComponent", 1101, 1 },
+	{ "ULightComponent::SceneProxy", 1102, 4 },
+	{ "ULightComponent::bAddedToSceneVisible", 1106, 4 },
+	{ "ULightComponent::bUseTemperature", 1110, 1 },
+	{ "ULightComponentBase", 1111, 1 },
+	{ "ULightComponentBase::CastDynamicShadows", 1112, 1 },
+	{ "ULightComponentBase::CastShadows", 1113, 1 },
+	{ "ULightComponentBase::CastStaticShadows", 1114, 1 },
+	{ "ULightComponentBase::Intensity", 1115, 1 },
+	{ "ULightComponentBase::LightColor", 1116, 1 },
+	{ "ULightComponentBase::bAffectTranslucentLighting", 1117, 1 },
+	{ "ULightComponentBase::bAffectsWorld", 1118, 1 },
+	{ "ULocalPlayer::Origin", 1119, 5 },
+	{ "ULocalPlayer::Size", 1124, 5 },
+	{ "UMassActorSubsystem::ActorManager", 1129, 5 },
+	{ "UMassEntityConfigAsset::Config", 1134, 1 },
+	{ "UMassEntitySubsystem", 1135, 1 },
+	{ "UMassEntitySubsystem::EntityManager", 1136, 5 },
+	{ "UMassReplicationSubsystem", 1141, 1 },
+	{ "UMassSignalSubsystem::CachedWorld", 1142, 5 },
+	{ "UMassVisualizationTrait::HighResTemplateActor", 1147, 1 },
+	{ "UMassVisualizationTrait::LowResTemplateActor", 1148, 1 },
+	{ "UMaterialInstanceDynamic", 1149, 4 },
+	{ "UObject", 1153, 2 },
+	{ "UObject::ClassPrivate", 1155, 2 },
+	{ "UObject::InternalIndex", 1157, 5 },
+	{ "UObject::ObjectFlags", 1162, 5 },
+	{ "UObject::OuterPrivate", 1167, 5 },
+	{ "USceneCaptureComponent", 1172, 1 },
+	{ "USceneCaptureComponent2D", 1173, 4 },
+	{ "USceneCaptureComponent2D::CompositeMode", 1177, 1 },
+	{ "USceneCaptureComponent2D::OrthoWidth", 1178, 1 },
+	{ "USceneCaptureComponent2D::PostProcessBlendWeight", 1179, 1 },
+	{ "USceneCaptureComponent2D::ProjectionType", 1180, 1 },
+	{ "USceneCaptureComponent2D::TextureTarget", 1181, 1 },
+	{ "USceneCaptureComponent2D::bAutoCalculateOrthoPlanes", 1182, 1 },
+	{ "USceneCaptureComponent2D::bEnableClipPlane", 1183, 1 },
+	{ "USceneCaptureComponent2D::bEnableOrthographicTiling", 1184, 1 },
+	{ "USceneCaptureComponent2D::bInheritMainViewCameraPostProcessSettings", 1185, 1 },
+	{ "USceneCaptureComponent2D::bMainViewCamera", 1186, 1 },
+	{ "USceneCaptureComponent2D::bMainViewFamily", 1187, 1 },
+	{ "USceneCaptureComponent2D::bMainViewResolution", 1188, 1 },
+	{ "USceneCaptureComponent2D::bRenderInMainRenderer", 1189, 1 },
+	{ "USceneCaptureComponent2D::bUpdateOrthoPlanes", 1190, 1 },
+	{ "USceneCaptureComponent2D::bUseCameraHeightAsViewTarget", 1191, 1 },
+	{ "USceneCaptureComponent2D::bUseCustomProjectionMatrix", 1192, 1 },
+	{ "USceneCaptureComponent::CaptureSource", 1193, 1 },
+	{ "USceneCaptureComponent::PrimitiveRenderMode", 1194, 1 },
+	{ "USceneCaptureComponent::bAlwaysPersistRenderingState", 1195, 1 },
+	{ "USceneCaptureComponent::bCaptureEveryFrame", 1196, 1 },
+	{ "USceneCaptureComponent::bCaptureOnMovement", 1197, 1 },
+	{ "USceneCaptureComponent::bUseRayTracingIfEnabled", 1198, 1 },
+	{ "USceneComponent", 1199, 3 },
+	{ "USceneComponent::ComponentToWorld", 1202, 5 },
+	{ "USceneComponent::Mobility", 1207, 1 },
+	{ "USceneComponent::RelativeLocation", 1208, 1 },
+	{ "USceneComponent::RelativeRotation", 1209, 1 },
+	{ "USceneComponent::RelativeScale3D", 1210, 1 },
+	{ "UScriptStruct", 1211, 4 },
+	{ "USplineMeshComponent::ForwardAxis", 1215, 1 },
+	{ "USplineMeshComponent::SplineParams", 1216, 1 },
+	{ "USplineMeshComponent::SplineUpDir", 1217, 1 },
+	{ "UStaticMesh::ExtendedBounds", 1218, 1 },
+	{ "UStaticMeshComponent::StaticMesh", 1219, 1 },
+	{ "UStreamableRenderAsset::NeverStream", 1220, 5 },
+	{ "UStruct", 1225, 2 },
+	{ "UStruct::SuperStruct", 1227, 4 },
+	{ "USubsystem", 1231, 4 },
+	{ "USubsystem::InternalOwningSubsystem", 1235, 4 },
+	{ "UTexture", 1239, 1 },
+	{ "UTexture::PrivateResource", 1240, 4 },
+	{ "UTexture::SRGB", 1244, 5 },
+	{ "UTexture::bAsyncResourceReleaseHasBeenStarted", 1249, 5 },
+	{ "UTextureRenderTarget", 1254, 1 },
+	{ "UTextureRenderTarget2D", 1255, 4 },
+	{ "UTextureRenderTarget2D::ClearColor", 1259, 1 },
+	{ "UTextureRenderTarget2D::bAutoGenerateMips", 1260, 1 },
+	{ "UTextureRenderTarget2D::bSupportsUAV", 1261, 1 },
+	{ "UTextureRenderTarget::TargetGamma", 1262, 1 },
+	{ "UTextureRenderTarget::bNeedsTwoCopies", 1263, 4 },
+	{ "UTickableWorldSubsystem", 1267, 1 },
+	{ "UTickableWorldSubsystem::bInitialized", 1268, 4 },
+	{ "UUserDefinedStruct", 1272, 2 },
+	{ "UWorld", 1274, 4 },
+	{ "UWorld::GameState", 1278, 5 },
+	{ "UWorld::LineBatchers", 1283, 5 },
+	{ "UWorld::NetDriver", 1288, 5 },
+	{ "UWorld::Scene", 1293, 4 },
+	{ "UWorld::SubsystemCollection", 1297, 4 },
+	{ "UWorld::WorldType", 1301, 4 },
+	{ "UWorld::bActorsInitialized", 1305, 4 },
+	{ "UWorld::bBegunPlay", 1309, 4 },
+	{ "UWorld::bHasEverBeenInitialized", 1313, 4 },
+	{ "UWorld::bIsTearingDown", 1317, 4 },
+	{ "UWorld::bIsWorldInitialized", 1321, 4 },
+	{ "WidgetBlueprintLibrary_Create", 1325, 4 },
+	{ "WidgetBlueprintLibrary_SetInputMode_GameAndUIEx", 1329, 4 },
+	{ "WidgetBlueprintLibrary_SetInputMode_GameOnly", 1333, 4 },
 }};
 
 inline constexpr std::array<AbsentField, 9> kAbsentFields = {{
