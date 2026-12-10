@@ -1109,6 +1109,8 @@ namespace
             "a U or A name only a struct carries is a struct asked for as a class");
         Check(!LayoutCheck::IsPlainType('U', false, true) && !LayoutCheck::IsPlainType('A', false, true),
             "a U or A name a class carries elsewhere is a wrong /Script path");
+        Check(LayoutCheck::IsTemplateName("TClassMap<EClassRepNodeMapping>"), "a template instantiation is a template name");
+        Check(!LayoutCheck::IsTemplateName("TClassMap") && !LayoutCheck::IsTemplateName("FTransform"), "a name with no arguments is not");
     }
 }
 

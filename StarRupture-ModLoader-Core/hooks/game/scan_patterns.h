@@ -637,6 +637,78 @@ namespace ScanPatterns
 	// ACrGameStateBase::UpdatePause
 	inline constexpr auto ACrGameStateBase_UpdatePause =
 		"40 53 55 56 41 56 41 57 48 83 EC ?? 45 33 FF 48 8B F1 41 8B EF";
+
+	// Mass entity and engine functions that server plugins look up by name
+	// through the version object map. Each pattern is the function's own
+	// opening bytes unless a comment says otherwise.
+
+	// FCrMassPersistentEntityID::GetHandle
+	inline constexpr auto FCrMassPersistentEntityID_GetHandle =
+		"48 89 5C 24 ?? 57 48 83 EC ?? 83 39 FF 49 8B C0 48 8B DA 48 8B F9";
+
+	// FMassEntityQuery::FMassEntityQuery
+	// The (query, TSharedPtr<FMassEntityManager>&) constructor. The three
+	// constructors differ only in the rel32 of one call, so their own bytes
+	// cannot tell them apart. The match is the call to this one inside a caller
+	// of it; the rel32 of that call sits at match+12.
+	inline constexpr auto FMassEntityQuery_ctor_CallSite =
+		"48 8D 54 24 ?? 48 8D 8D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B 5C 24 ?? BE FF FF FF FF";
+
+	// FMassEntityQuery::GetMatchingEntityHandles
+	inline constexpr auto FMassEntityQuery_GetMatchingEntityHandles =
+		"40 53 41 54 41 56 41 57 48 83 EC ?? 48 8B D9 4C 8D 62 08 33 C9";
+
+	// FMassEntityQuery::~FMassEntityQuery
+	inline constexpr auto FMassEntityQuery_dtor =
+		"40 53 48 83 EC ?? 8B 91 40 03 00 00 48 8B D9 48 8B 89 38 03 00 00";
+
+	// FMassFragmentRequirements::AddRequirement<FCrInventoryFragment>
+	// Taken from a call to it: every AddRequirement<T> instantiation has the
+	// same bytes except one rip-relative operand, so its own code matches all
+	// of them. The rel32 of the call sits at match+28.
+	inline constexpr auto FMassFragmentRequirements_AddRequirement_FCrInventoryFragment_CallSite =
+		"00 01 48 8D 8E C0 00 00 00 33 D2 E8 ?? ?? ?? ?? 41 B0 03 48 8D 8E C0 00 00 00 B2 02 E8 ?? ?? ?? ??";
+
+	// FMassFragmentRequirements::AddRequirement<FTransformFragment>
+	// Taken from a call to it, for the reason given above. The rel32 of the call
+	// sits at match+24.
+	inline constexpr auto FMassFragmentRequirements_AddRequirement_FTransformFragment_CallSite =
+		"10 57 48 83 EC 20 48 8D B1 C0 00 00 00 48 8B D9 48 8B CE 45 33 C0 B2 01 E8 ?? ?? ?? ??";
+
+	// FMassFragmentRequirements::AddTagRequirement
+	inline constexpr auto FMassFragmentRequirements_AddTagRequirement =
+		"48 89 5C 24 ?? 48 89 74 24 ?? 57 48 83 EC ?? F6 81 70 02 00 00 10";
+
+	// FMemory::Free
+	inline constexpr auto FMemory_Free =
+		"48 85 C9 74 ?? 53 48 83 EC ?? 48 8B D9 48 8B 0D ?? ?? ?? ??";
+
+	// FMassEntityConfig::DestroyEntityTemplate
+	inline constexpr auto FMassEntityConfig_DestroyEntityTemplate =
+		"48 8B C4 48 89 58 18 48 89 70 20 57 48 83 EC ?? 33 FF 4C 8D 40 D8";
+
+	// FMassEntityConfig::GetOrCreateEntityTemplate
+	inline constexpr auto FMassEntityConfig_GetOrCreateEntityTemplate =
+		"40 55 53 56 41 57 48 8D AC 24 ?? ?? ?? ?? 48 81 EC ?? ?? ?? ?? 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 ?? ?? ?? ?? 45 33 FF";
+
+	// FWeakObjectPtr::operator=(FObjectPtr)
+	inline constexpr auto FWeakObjectPtr_operator_assign_FObjectPtr =
+		"40 53 48 83 EC ?? 48 8B 12 48 8B D9 48 85 D2 74 ?? 8B 52 0C";
+
+	// TSharedFragmentsContainer<FConstSharedStruct>::FindOrAdd
+	inline constexpr auto TSharedFragmentsContainer_FConstSharedStruct_FindOrAdd =
+		"48 8B C4 48 89 58 18 48 89 68 20 89 50 10 56 57 41 54 41 56 41 57 48 83 EC ?? BD FF FF FF FF 45 33 F6";
+
+	// UE::StructUtils::GetStructInstanceCrc32
+	// The overload taking a UScriptStruct, the struct's bytes and a CRC. The
+	// FConstStructView overload is a short wrapper that jumps to it and does not
+	// match this.
+	inline constexpr auto UE_StructUtils_GetStructInstanceCrc32 =
+		"48 89 5C 24 ?? 57 48 81 EC ?? ?? ?? ?? 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 ?? ?? ?? ?? 48 8B D9 48 8B FA 48 C1 E9 04";
+
+	// UMassActorSubsystem::GetEntityHandleFromActor
+	inline constexpr auto UMassActorSubsystem_GetEntityHandleFromActor =
+		"48 89 5C 24 ?? 48 89 74 24 ?? 57 48 83 EC ?? 48 83 79 38 00 49 8B D8 48 8B FA";
 #endif
 
 	// -----------------------------------------------------------------------
@@ -1014,6 +1086,22 @@ namespace ScanPatterns
 		{ "FPaths::ProjectSavedDir", FPaths_ProjectSavedDir, false },
 		{ "UAuItemsComponent::AddNewItem", UAuItemsComponent_AddNewItem, false },
 		{ "ACrGameStateBase::UpdatePause", ACrGameStateBase_UpdatePause, false },
+		{ "FCrMassPersistentEntityID::GetHandle", FCrMassPersistentEntityID_GetHandle, false },
+		{ "FMassEntityQuery::FMassEntityQuery", FMassEntityQuery_ctor_CallSite, false, PatternKind::FunctionStart, 12 },
+		{ "FMassEntityQuery::GetMatchingEntityHandles", FMassEntityQuery_GetMatchingEntityHandles, false },
+		{ "FMassEntityQuery::~FMassEntityQuery", FMassEntityQuery_dtor, false },
+		{ "FMassFragmentRequirements::AddRequirement<FCrInventoryFragment>",
+		  FMassFragmentRequirements_AddRequirement_FCrInventoryFragment_CallSite, false, PatternKind::FunctionStart, 28 },
+		{ "FMassFragmentRequirements::AddRequirement<FTransformFragment>",
+		  FMassFragmentRequirements_AddRequirement_FTransformFragment_CallSite, false, PatternKind::FunctionStart, 24 },
+		{ "FMassFragmentRequirements::AddTagRequirement", FMassFragmentRequirements_AddTagRequirement, false },
+		{ "FMemory::Free", FMemory_Free, false },
+		{ "FMassEntityConfig::DestroyEntityTemplate", FMassEntityConfig_DestroyEntityTemplate, false },
+		{ "FMassEntityConfig::GetOrCreateEntityTemplate", FMassEntityConfig_GetOrCreateEntityTemplate, false },
+		{ "FWeakObjectPtr::operator=(FObjectPtr)", FWeakObjectPtr_operator_assign_FObjectPtr, false },
+		{ "TSharedFragmentsContainer<FConstSharedStruct>::FindOrAdd", TSharedFragmentsContainer_FConstSharedStruct_FindOrAdd, false },
+		{ "UE::StructUtils::GetStructInstanceCrc32", UE_StructUtils_GetStructInstanceCrc32, false },
+		{ "UMassActorSubsystem::GetEntityHandleFromActor", UMassActorSubsystem_GetEntityHandleFromActor, false },
 #endif
 
 		// Optional: losing it only costs engine-command fallthrough in the -console window.

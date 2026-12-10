@@ -366,6 +366,14 @@ namespace LayoutCheck
         return letter == 'F' ? !structSeen : !structSeen && !classSeen;
     }
 
+    // Whether the request names a template instantiation
+    // (TClassMap<EClassRepNodeMapping>). The game reflects none, so it is a
+    // plain C++ type whatever its letter.
+    inline bool IsTemplateName(const std::string& className)
+    {
+        return className.find('<') != std::string::npos;
+    }
+
     // ---- Function parameter blocks, kept apart from the game so they can be tested ----
 
     // One way to read a parameter struct name as <Class>_<Function>. Both

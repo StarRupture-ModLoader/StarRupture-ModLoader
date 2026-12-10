@@ -33,12 +33,18 @@
 // wider than 8 bits or crossing a byte boundary, which FBoolProperty cannot
 // describe); BADKEY.
 //
+// A member the PDB types as a vector register (FTransform's Translation) is
+// sized as the exe's reflection data declares it (an FVector, 0x18): the PDB
+// names the generated property record, and the record in the exe names the
+// struct. Without that record the register's size stands.
+//
 // Output is the keys as given and numbers only. Type and member names are read
 // from the PDB to find the keys and are never printed: the PDB is not ours to
 // publish.
 #include "layout.h"
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
@@ -50,6 +56,8 @@
 #include "bitfield.h"
 #include "pdb.h"
 #include "plugin_scan.h"
+#include "template_name.h"
+#include "vector_register.h"
 #include "memory_scanner/version_map.h"
 
 namespace
@@ -116,6 +124,7 @@ namespace
 		uint64_t    offset   = 0;
 		uint64_t    size     = 0;
 		uint32_t    boolMask = 0;
+		DWORD       type     = 0;  // the member's PDB type
 	};
 
 	std::wstring Widen(const std::string& s)
@@ -128,10 +137,67 @@ namespace
 		return out;
 	}
 
+	// The 8 bytes at rva of the exe file, and the base address its pointers assume.
+	bool ReadExePointer(const std::wstring& exePath, uint64_t rva, uint64_t& value, uint64_t& imageBase)
+	{
+		std::ifstream in(exePath, std::ios::binary);
+		const auto read = [&in](uint64_t at, auto& out) {
+			return static_cast<bool>(in.seekg(static_cast<std::streamoff>(at)).read(reinterpret_cast<char*>(&out), sizeof(out)));
+		};
+		IMAGE_DOS_HEADER   dos{};
+		IMAGE_NT_HEADERS64 nt{};
+		if (!read(0, dos) || !read(static_cast<uint64_t>(dos.e_lfanew), nt))
+			return false;
+		imageBase = nt.OptionalHeader.ImageBase;
+		const uint64_t sections = static_cast<uint64_t>(dos.e_lfanew) + offsetof(IMAGE_NT_HEADERS64, OptionalHeader)
+			+ nt.FileHeader.SizeOfOptionalHeader;
+		for (WORD i = 0; i < nt.FileHeader.NumberOfSections; ++i)
+		{
+			IMAGE_SECTION_HEADER section{};
+			if (!read(sections + i * sizeof(section), section))
+				return false;
+			if (rva >= section.VirtualAddress && rva - section.VirtualAddress + sizeof(value) <= section.SizeOfRawData)
+				return read(section.PointerToRawData + (rva - section.VirtualAddress), value);
+		}
+		return false;
+	}
+
 	class Types
 	{
 	public:
-		Types(HANDLE session, DWORD64 base) : session_(session), base_(base) {}
+		Types(HANDLE session, DWORD64 base, const std::wstring& exePath)
+			: session_(session), base_(base), exePath_(exePath) {}
+
+		// The struct the exe's reflection data declares for owner's struct
+		// property `member`; empty when it has no record of one. The record is
+		// the FStructPropertyParams that UnrealHeaderTool generates.
+		std::string ReflectedStruct(const std::string& owner, const std::string& member) const
+		{
+			const std::wstring record = Widen("Z_Construct_UScriptStruct_" + owner + "_Statics::NewProp_" + member);
+			SYMBOL_INFOW info{};
+			info.SizeOfStruct = sizeof(info);
+			info.MaxNameLen   = 1;
+			if (!SymFromNameW(session_, record.c_str(), &info) || info.Address < base_)
+				return {};
+
+			const std::vector<DWORD> params = Classes(L"UECodeGen_Private::FStructPropertyParams");
+			Answer constructor;
+			if (params.empty() || !Member(params[0], L"ScriptStructFunc", constructor, true))
+				return {};
+
+			uint64_t pointer = 0, imageBase = 0;
+			if (!ReadExePointer(exePath_, info.Address - base_ + constructor.offset, pointer, imageBase) || pointer < imageBase)
+				return {};
+
+			std::vector<uint8_t> buf(sizeof(SYMBOL_INFOW) + MAX_SYM_NAME * sizeof(WCHAR));
+			auto* function = reinterpret_cast<SYMBOL_INFOW*>(buf.data());
+			function->SizeOfStruct = sizeof(SYMBOL_INFOW);
+			function->MaxNameLen   = MAX_SYM_NAME;
+			DWORD64 displacement = 0;
+			if (!SymFromAddrW(session_, base_ + (pointer - imageBase), &displacement, function) || displacement != 0)
+				return {};
+			return AobScan::ReflectedStructName(function->Name);
+		}
 
 		bool Get(DWORD id, IMAGEHLP_SYMBOL_TYPE_INFO what, void* out) const
 		{
@@ -284,6 +350,7 @@ namespace
 					DWORD baseType = 0;
 					out.offset   = baseOffset + offset;
 					out.size     = Length(type);
+					out.type     = type;
 					out.boolMask = Tag(type) == kSymTagBaseType && Get(type, TI_GET_BASETYPE, &baseType)
 					               && baseType == kBtBool ? 0xFF : 0;
 				}
@@ -328,6 +395,7 @@ namespace
 
 		HANDLE  session_;
 		DWORD64 base_;
+		std::wstring exePath_;
 		mutable bool parmsIndexed_ = false;
 		mutable std::map<std::wstring, std::vector<DWORD>> parms_;
 	};
@@ -365,6 +433,12 @@ namespace
 	std::vector<DWORD> FindClass(const Types& types, const std::string& name)
 	{
 		std::vector<DWORD> found = types.Classes(Widen(name));
+		if (found.empty() && name.find('<') != std::string::npos)
+		{
+			const std::string spelled = AobScan::WithEnumTemplateArgs(name);
+			if (spelled != name)
+				found = types.Classes(Widen(spelled));
+		}
 		for (const auto& math : kMathAliases)
 			if (found.empty() && name == math.alias)
 				found = types.Classes(math.type);
@@ -412,6 +486,18 @@ namespace
 		}
 		if (!types.Member(classes[0], Widen(key.member), answer, exactMember))
 			answer.result = "NOMEMBER";
+		else if (answer.type != 0 && AobScan::IsVectorRegisterType(types.Name(answer.type)))
+		{
+			const std::string reflected = types.ReflectedStruct(key.className, key.member);
+			uint64_t reflectedSize = 0;
+			if (!reflected.empty())
+			{
+				const std::vector<DWORD> found = FindClass(types, reflected);
+				if (found.size() == 1)
+					reflectedSize = types.Length(found[0]);
+			}
+			answer.size = AobScan::MemberSize(true, answer.size, reflectedSize);
+		}
 		return answer;
 	}
 }
@@ -439,7 +525,7 @@ namespace AobScan
 			return kExitBadInput;
 		}
 
-		const Types types(session, kModuleBase);
+		const Types types(session, kModuleBase, exePath);
 		std::vector<Answer> answers;
 		answers.reserve(keys.size());
 		std::map<std::string, std::vector<DWORD>> classes;
@@ -517,7 +603,7 @@ namespace
 			auto* s = new FieldSession;
 			s->loaded = !g_fieldExe.empty() && AobScan::LoadMatchedPdb(s->session, g_fieldExe, kModuleBase, 0);
 			if (s->loaded)
-				s->types = std::make_unique<Types>(s->session, kModuleBase);
+				s->types = std::make_unique<Types>(s->session, kModuleBase, g_fieldExe);
 			fprintf(stderr, "sr-aobscan: field requests read %s\n",
 				s->loaded ? "the exe's PDB" : "nothing: no matching PDB next to the exe");
 			return s;
