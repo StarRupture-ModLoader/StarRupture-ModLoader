@@ -2,6 +2,7 @@
 #include "console_commands.h"
 #include "console_input.h"
 #include "console_screen.h"
+#include "console_switch.h"
 #include "engine_output_hook.h"
 
 #include <windows.h>
@@ -11,6 +12,7 @@
 #include <memory>
 #include <string>
 
+#include "core/startup_utils.h"
 #include "logging/logger.h"
 
 #ifndef MODLOADER_BUILD_TAG
@@ -58,35 +60,17 @@ namespace ServerConsole
     };
 
     // -----------------------------------------------------------------------
-    // Command line
+    // Request
     // -----------------------------------------------------------------------
-    // Whole-token match so -consoleblah or a path containing "-console" does not
-    // count. UE arguments are separated by spaces; quoted paths are irrelevant
-    // here because we only ever compare against bare switches.
-    static bool HasSwitch(const wchar_t* cmdLine, const wchar_t* name)
-    {
-        const wchar_t* p = cmdLine;
-        const size_t   nameLen = wcslen(name);
-
-        while (*p)
-        {
-            while (*p == L' ' || *p == L'\t') ++p;
-            const wchar_t* start = p;
-            while (*p && *p != L' ' && *p != L'\t') ++p;
-
-            const size_t tokenLen = static_cast<size_t>(p - start);
-            if (tokenLen == nameLen && _wcsnicmp(start, name, nameLen) == 0)
-                return true;
-        }
-        return false;
-    }
-
     bool IsRequested()
     {
-        const wchar_t* cmdLine = GetCommandLineW();
-        return HasSwitch(cmdLine, L"-console") ||
-               HasSwitch(cmdLine, L"-mlconsole") ||
-               HasSwitch(cmdLine, L"-modloaderconsole");
+        // Decided on the first call, ahead of the engine's boot, so an ini
+        // edit cannot make a later call disagree.
+        static const bool requested = ShouldOpen(
+            GetCommandLineW(),
+            GetPrivateProfileIntW(L"Console", L"ShowConsole", 0,
+                                  GetModLoaderDirPath(L"modloader.ini").c_str()) != 0);
+        return requested;
     }
 
     // -----------------------------------------------------------------------
@@ -202,7 +186,8 @@ namespace ServerConsole
 
     bool RequestGracefulProcessExit()
     {
-        if (!GetConsoleWindow())
+        // The code page is 0 only without a console; a console can have no window.
+        if (!GetConsoleCP())
         {
             ModLoaderLogger::LogError(L"[Console] Cannot request shutdown: the process has no console");
             return false;
@@ -239,10 +224,10 @@ namespace ServerConsole
         else
         {
             const DWORD err = GetLastError();
-            if (!GetConsoleWindow())
+            if (!GetConsoleCP())
             {
                 ModLoaderLogger::LogError(
-                    L"[Console] -console requested but AllocConsole failed (%lu) and there is no console to attach to",
+                    L"[Console] Console requested but AllocConsole failed (%lu) and there is no console to attach to",
                     err);
                 return;
             }

@@ -514,8 +514,9 @@ plugin's author. <sup>[✦](#msantoro12)</sup>
 
 ## The Server Console (dedicated server)
 
-A dedicated server has no UI. Launch it with `-console` for a console window with the same
-[commands](#console-commands). Tab completes, Up and Down walk your history, **Ctrl+C** or
+A dedicated server has no UI. Launch it with `-console`, or set `ShowConsole=1` under
+`[Console]` in [`modloader.ini`](#modloaderini), for a console window with the same
+[commands](#console-commands). `-noconsole` keeps it off whatever else is set. Tab completes, Up and Down walk your history, **Ctrl+C** or
 **Ctrl+U** clears the line. `stop` shuts the server down. `close` closes the window and leaves the
 server running; the X ends the server. `exit` and `quit` only print a reminder of those two.
 
@@ -1104,6 +1105,7 @@ option into that URL from outside the process in a shipping build.
 | Switch | Effect |
 |---|---|
 | `-console`, `-mlconsole`, `-modloaderconsole` | Open the [console window](#the-server-console-dedicated-server). Works on a client too, without `stop` |
+| `-noconsole` | Keep the console window off, over the switches above and `ShowConsole` |
 | `-PluginLogLevel=<plugin>:<level>` | Set plugin log levels before they load. See [Log Levels](#log-levels) |
 | `-NoPreload` | Skip the preload phase |
 | `-SkipPatternValidation` | Start even if a scan pattern is ambiguous or the wrong kind. It is not an ini key on purpose |
@@ -1136,6 +1138,7 @@ these for you.
 | `[Images]` | `Preload` | `0` | `1` reads the picture sets that mods list in the background. Set by **Preload images from the game** |
 | `[Input]` | `SuppressKeybindsWhileTyping` | `1` | Keybinds ignore keys typed into a game text box |
 | `[Console]` | `OpenKey` | `Tilde` | |
+| | `ShowConsole` | `0` | `1` opens the [console window](#the-server-console-dedicated-server) at start, on a client or a server, like `-console`. Not written to a fresh file |
 | `[HUD]` | `ShowFPS`, `ShowWorldName`, `ShowPlayerPosition`, `ShowDebugValues` | `0` | The Settings toggles |
 | | `ShowLoaderBar` | `1` | `0` hides the loader bar. Set by **Show Loader Bar** |
 | | `LoaderBarX`, `LoaderBarY` | empty | Where the bar sits, as a fraction of the screen (0 to 1), so it survives a resolution change. Written when a drag ends; **Reset position** removes them |

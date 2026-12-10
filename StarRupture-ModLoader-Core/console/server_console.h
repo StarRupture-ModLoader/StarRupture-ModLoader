@@ -25,7 +25,9 @@
 
 namespace ServerConsole
 {
-    // True when -console (or -mlconsole) is on the command line.
+    // True when -console (or -mlconsole, -modloaderconsole) is on the command
+    // line or modloader.ini has [Console] ShowConsole=1, and -noconsole is not.
+    // Client and server builds alike.
     bool IsRequested();
 
     // Create the console window. Has to happen before the engine boots: the
