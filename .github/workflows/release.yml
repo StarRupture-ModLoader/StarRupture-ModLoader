@@ -558,8 +558,10 @@ jobs:
           Copy-Item "modloader-dlls\dwmapi-Server.dll" "dwmapi-Server.dll"
 
           cd sdk
+          $sdkSha = git rev-parse HEAD
           gh release create $tag `
             --repo AlienXAXS/StarRupture-Plugin-SDK `
+            --target $sdkSha `
             --title "Plugin SDK $tag" `
             --notes "Auto-synced from modloader $tag.`n`nDownload ``dwmapi-Client.dll`` or ``dwmapi-Server.dll`` to test your plugin locally (rename to ``dwmapi.dll`` before deploying)." `
             "..\dwmapi-Client.dll" `
