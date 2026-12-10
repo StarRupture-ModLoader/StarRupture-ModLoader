@@ -1189,10 +1189,11 @@ namespace
             "a repeated or descending CL fails");
 
         using LayoutCheck::kTables;
-        Check(std::size(kTables) == 2 && LayoutCheck::TablesStrictlyIncreasing(kTables),
-            "the loader lists two tables, oldest first");
-        Check(kTables[0].cl == 127004 && kTables[1].cl == 130045, "they are the 127004 and 130045 ones");
-        Check(kTables[0].cl == SrLayoutTable_127004::kBuiltCL && kTables[1].cl == SrLayoutTable_130045::kBuiltCL,
+        Check(std::size(kTables) == 3 && LayoutCheck::TablesStrictlyIncreasing(kTables),
+            "the loader lists three tables, oldest first");
+        Check(kTables[0].cl == 127004 && kTables[1].cl == 130045 && kTables[2].cl == 131596, "they are the 127004, 130045 and 131596 ones");
+        Check(kTables[0].cl == SrLayoutTable_127004::kBuiltCL && kTables[1].cl == SrLayoutTable_130045::kBuiltCL
+            && kTables[2].cl == SrLayoutTable_131596::kBuiltCL,
             "each entry's CL is its table's own");
 
         for (const LayoutCheck::TableEntry& entry : kTables)
@@ -1208,14 +1209,17 @@ namespace
         Check(std::size(SrLayoutTable_127004::kClasses) == SrLayoutTable_127004::kClassCount
             && std::size(SrLayoutTable_127004::kRows) == SrLayoutTable_127004::kRowCount
             && std::size(SrLayoutTable_130045::kClasses) == SrLayoutTable_130045::kClassCount
-            && std::size(SrLayoutTable_130045::kRows) == SrLayoutTable_130045::kRowCount,
+            && std::size(SrLayoutTable_130045::kRows) == SrLayoutTable_130045::kRowCount
+            && std::size(SrLayoutTable_131596::kClasses) == SrLayoutTable_131596::kClassCount
+            && std::size(SrLayoutTable_131596::kRows) == SrLayoutTable_131596::kRowCount,
             "each header's arrays are as long as its constants say");
 
         // What each running build is checked against.
-        Check(LayoutCheck::TableCLFor(127004) == 127004 && LayoutCheck::TableCLFor(130045) == 130045,
-            "127004 and 130045 each run against their own table");
-        Check(LayoutCheck::TableCLFor(128786) == 130045 && LayoutCheck::TableCLFor(140000) == 130045
-            && LayoutCheck::TableCLFor(120000) == 130045 && LayoutCheck::TableCLFor(0) == 130045,
+        Check(LayoutCheck::TableCLFor(127004) == 127004 && LayoutCheck::TableCLFor(130045) == 130045
+            && LayoutCheck::TableCLFor(131596) == 131596,
+            "127004, 130045 and 131596 each run against their own table");
+        Check(LayoutCheck::TableCLFor(128786) == 131596 && LayoutCheck::TableCLFor(140000) == 131596
+            && LayoutCheck::TableCLFor(120000) == 131596 && LayoutCheck::TableCLFor(0) == 131596,
             "a build with no table is checked against the newest");
 
         // A 127004 run selects the 127004 table, and that table is the real
@@ -1346,8 +1350,8 @@ namespace
 
         // Each build reads its own list: this test defines neither build and
         // sees the client's, so the server table is not mixed into it.
-        Check(std::size(kClientTables) == 2 && LayoutCheck::TableCLFor(127004) == 127004,
-            "the client list is the 127004 and 130045 tables");
+        Check(std::size(kClientTables) == 3 && LayoutCheck::TableCLFor(127004) == 127004,
+            "the client list is the 127004, 130045 and 131596 tables");
 #if defined(MODLOADER_SERVER_BUILD)
         Check(std::size(LayoutCheck::kTables) == std::size(kServerTables), "a server build reads the server list");
 #else
