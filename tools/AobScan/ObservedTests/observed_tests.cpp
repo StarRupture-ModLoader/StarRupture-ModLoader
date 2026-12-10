@@ -10,6 +10,7 @@
 #include "../pdb.h"
 #include "../plugin_scan.h"
 #include "../template_name.h"
+#include "../vector_register.h"
 #include "hooks/game/version_map_built.h"
 #include "memory_scanner/image_info.h"
 
@@ -890,6 +891,27 @@ int main()
 		Check(WithEnumTemplateArgs("TFoo<ns::EA>") == "TFoo<enum ns::EA>", "a qualified name gets the keyword");
 		Check(WithEnumTemplateArgs("UObject") == "UObject", "a name with no '<' is unchanged");
 		Check(WithEnumTemplateArgs("TFoo<>") == "TFoo<>", "an empty list is unchanged");
+	}
+
+	// A member held in a vector register takes the size of its reflected struct.
+	{
+		using AobScan::IsVectorRegisterType;
+		using AobScan::MemberSize;
+		using AobScan::ReflectedStructName;
+		Check(IsVectorRegisterType(L"VectorRegister4Double") && IsVectorRegisterType(L"VectorRegister4Float"),
+			"the vector register types are recognised");
+		Check(!IsVectorRegisterType(L"UE::Math::TVector<double>") && !IsVectorRegisterType(L""),
+			"a math type is not a vector register");
+		Check(ReflectedStructName(L"Z_Construct_UScriptStruct_FVector") == "FVector", "the constructor's name gives the struct");
+		Check(ReflectedStructName(L"?Z_Construct_UScriptStruct_FVector@@YAPEAVUScriptStruct@@XZ") == "FVector",
+			"so does its decorated name");
+		Check(ReflectedStructName(L"Z_Construct_UClass_UObject").empty() && ReflectedStructName(L"").empty(),
+			"any other symbol gives none");
+		Check(MemberSize(true, 0x20, 0x18) == 0x18, "a register that holds an FVector is 0x18");
+		Check(MemberSize(true, 0x20, 0x20) == 0x20, "a register that holds an FQuat stays 0x20");
+		Check(MemberSize(true, 0x20, 0) == 0x20, "a register with no reflected struct keeps the PDB size");
+		Check(MemberSize(true, 0x10, 0x18) == 0x10, "a struct that does not fit the register is not believed");
+		Check(MemberSize(false, 0x20, 0x18) == 0x20, "a member that is not a register never changes");
 	}
 
 	NameChecks();
