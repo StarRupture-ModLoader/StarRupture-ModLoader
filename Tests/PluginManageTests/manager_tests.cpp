@@ -893,6 +893,8 @@ namespace
 
 int RunManagerStart(const std::string& step)
 {
+	// The version reader maps fake DLLs; a bad one must fail without a Windows error box.
+	SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
 	g_step = step;
 	InitializePluginManager();
 	// In place before the first plugin loads and can install a hook.
