@@ -28,9 +28,16 @@ namespace ServerConsole
     // True when -console (or -mlconsole) is on the command line.
     bool IsRequested();
 
-    // Create the console window and start the reader thread. No-op when the
-    // console was not requested or is already running. Safe to call once the
-    // logger and plugin manager exist.
+    // Create the console window. Has to happen before the engine boots: the
+    // engine installs its graceful termination handler only if the process has
+    // a console by then, and `stop` relies on that handler. No-op when the
+    // console was not requested.
+    void OpenWindow();
+
+    // Hook the engine's console output and start the reader thread. No-op
+    // without a window or when already running. Call it once the engine is up:
+    // before that, a fault on any thread ends the process without a crash
+    // report.
     void Start();
 
     // Close the console window and stop accepting commands. The reader thread

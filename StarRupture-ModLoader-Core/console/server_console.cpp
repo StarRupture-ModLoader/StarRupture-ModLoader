@@ -223,11 +223,8 @@ namespace ServerConsole
         return true;
     }
 
-    void Start()
+    void OpenWindow()
     {
-        if (s_running.load())
-            return;
-
         if (!IsRequested())
             return;
 
@@ -250,6 +247,22 @@ namespace ServerConsole
             }
             ModLoaderLogger::LogInfo(L"[Console] Attaching to the existing process console");
         }
+
+        if (s_ownsConsole)
+            SetConsoleTitleW(L"StarRupture Mod Loader Console");
+
+        // Ahead of the engine's own handler, so the engine's is called first.
+        SetConsoleCtrlHandler(&CtrlHandler, TRUE);
+    }
+
+    void Start()
+    {
+        if (s_running.load())
+            return;
+
+        // No window means OpenWindow failed and has already said why.
+        if (!IsRequested() || !GetConsoleWindow())
+            return;
 
         // CONOUT$/CONIN$ rather than the std handles: the game may have
         // redirected stdio, and we want the console either way.
@@ -287,10 +300,6 @@ namespace ServerConsole
         // log line after this point already goes through the renderer, rather
         // than landing on top of a prompt that is about to be drawn.
         EngineOutputHook::Install();
-
-        if (s_ownsConsole)
-            SetConsoleTitleW(L"StarRupture Mod Loader Console");
-        SetConsoleCtrlHandler(&CtrlHandler, TRUE);
 
         s_commandDone = CreateEventW(nullptr, TRUE, FALSE, nullptr);
         if (!s_commandDone)

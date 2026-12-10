@@ -433,11 +433,9 @@ DWORD WINAPI MainInitThreadProc(LPVOID)
     InitSubsystems();
     LogToFile::Info("[init] Subsystems initialised");
 
-    // Started here rather than after the plugins so it is up while the engine is
-    // still booting -- on a dedicated server that is exactly the stretch where
-    // nothing else says anything. Commands that need the game thread simply
-    // queue until the first tick. No-op without -console.
-    ServerConsole::Start();
+    // Only the window here, ahead of the engine's boot; the rest of the console
+    // starts after WaitForEnginePhase(). No-op without -console.
+    ServerConsole::OpenWindow();
 
 #ifdef MODLOADER_CLIENT_BUILD
     ModLoaderLogger::LogInfo(L"Running client build of modloader");
@@ -454,6 +452,14 @@ DWORD WINAPI MainInitThreadProc(LPVOID)
     LogToFile::Info("[init] WorldBeginPlay + EngineTick hooks installed");
 
     [[maybe_unused]] const bool engineWaitTimedOut = WaitForEnginePhase();
+
+    // Not before this point: until GuardedMain the engine's static-init crash
+    // filter turns a fault on any thread into a silent ExitProcess. The engine
+    // is parked in its init hook here, so the console still comes up before the
+    // plugins load. Commands that need the game thread queue until the first
+    // tick. No-op without -console.
+    ServerConsole::Start();
+
     LogToFile::Info("[init] Stage 2 complete in %llu ms -- %s", GetTickCount64() - stage2Start,
         Hooks::EngineInit::IsEngineInitialized() ? "engine ready" : "engine init not observed");
 
