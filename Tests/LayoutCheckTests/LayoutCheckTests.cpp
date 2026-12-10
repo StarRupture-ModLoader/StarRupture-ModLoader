@@ -1442,8 +1442,7 @@ namespace
                         [&](const char* name) { return std::string(c.name) == name; }))
                 {
                     onlyNewer = false;
-                    std::printf("  not in the 127004 table: %s
-", c.name);
+                    std::printf("  not in the 127004 table: %s\n", c.name);
                 }
             }
             Check(onlyNewer && absent == std::size(newerSdkOnly) && server.size() + absent == server131596.size(),
