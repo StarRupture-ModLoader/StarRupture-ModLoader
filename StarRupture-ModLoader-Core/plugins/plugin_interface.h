@@ -1551,9 +1551,17 @@ static_assert(sizeof(PluginFieldResult) == 12, "PluginFieldResult has no structS
 // anything. A key that does not resolve on the running build then turns off
 // the features that list it, and the plugin still loads. A key no feature
 // lists stays core: a miss on it refuses the plugin, as it always did.
-// A field key the loader's map lists as absent on the running build (the
-// class or member arrives with a later build) turns the feature off the same
-// way, and the report says "not in this game version" instead of a failure.
+// A key the loader's map lists as absent on the running build (a class or
+// member that arrives with a later build, or a function this build does not
+// have) turns the feature off the same way, and the report says "not in this
+// game version" instead of a failure.
+//
+// To tell that from a lookup that failed, give the description a notInBuild
+// flag. The loader sets it true when the feature has a key the build does not
+// have and every key of it that missed is such a key, and false otherwise. It
+// reflects the game build only: a server turning the feature off does not set
+// it. `!enabled && notInBuild` means this build has no such code. An older
+// loader never writes it, so it stays false.
 //
 // The keys are the names the plugin passes to the loader: the hookName of a
 // Resolve (for a map key, the key itself, not "<plugin>/<hookName>"), and the
@@ -1578,9 +1586,15 @@ struct PluginFeatureDesc
                                         // when it turns false. From a thread other than the game thread, read it
                                         // with std::atomic_ref<bool> (PluginMapFeature::On() does), so each read
                                         // goes to memory and sees the loader's latest value.
+    bool*              notInBuild;      // may be null. The loader sets *notInBuild = false when the feature is declared,
+                                        // true when a key of it is absent on this build and no other key of it
+                                        // missed or waits, and false again when that stops being so (a late field
+                                        // resolve). A server's list never sets it. A loader without this field never
+                                        // writes it, so start it false. Same rules as `enabled`: read it, never write
+                                        // it, and from another thread read it with std::atomic_ref<bool>.
 };
 
-#define PLUGIN_FEATURE_DESC_INIT { (uint32_t)sizeof(PluginFeatureDesc),                                    nullptr, nullptr, nullptr, 0, nullptr, 0, nullptr }
+#define PLUGIN_FEATURE_DESC_INIT { (uint32_t)sizeof(PluginFeatureDesc),                                    nullptr, nullptr, nullptr, 0, nullptr, 0, nullptr, nullptr }
 
 // ---------------------------------------------------------------------------
 // IPluginHookScanner -- pattern scanning, and the ONLY place a plugin gets it.
@@ -3604,7 +3618,7 @@ struct PluginObjectInfo
 	int32_t  objectIndex;
 };
 
-// Filters layered on top of the existing BeginDestroyed/FinishDestroyed skip,
+// Filters layered on top of the walker's dead-object skip,
 // so plugins never need to know raw EObjectFlags bit values themselves.
 enum PluginObjectLookupMode : int32_t
 {
@@ -3613,6 +3627,19 @@ enum PluginObjectLookupMode : int32_t
 	PluginObjectLookup_CDOOnly      = 2, // only ClassDefaultObject
 };
 
+// What the walker guarantees: no object it returns, and no function
+// ResolveUFunction returns, is marked as garbage / pending kill or has started
+// being destroyed. So a destroyed actor or component that the GC has not freed
+// yet is not returned. An object the GC has found unreachable without anyone
+// marking it as garbage is skipped too, on a game build whose version object map
+// has an FUObjectItem::Unreachable row; on any other build it is not detected.
+// Older ModLoaders skip only objects that have started being destroyed.
+// InvokeUFunctionByName and InvokeResolvedUFunction do not check the object you
+// pass in.
+//
+// That holds at the moment of the call only. A pointer kept past the tick can
+// die or be reused: keep an ObjectRef (the SDK's object_ref.h) and use what its
+// Get() returns.
 struct IPluginObjectWalker
 {
 	// True once GObjects is populated (i.e. after EngineInit). Plugins must
@@ -4959,8 +4986,79 @@ struct PluginWireInfo
 };
 typedef const PluginWireInfo* (*PluginWireInfoFunc)();
 
+// OPTIONAL seventh export: GetPluginConfigDisplay. It changes how the loader's
+// F2 config page draws some of this plugin's entries: a label to show in place
+// of the key, for an Integer entry with a range a row of preset buttons plus a
+// number box instead of the slider, and rows that only a developer should see.
+// No interface version bump and no
+// change to ConfigEntry: an older loader never looks for the export, so the
+// plugin loads there and those entries stay a slider with the key as its name.
+//
+//   section, key  The entry this describes, spelled as in its ConfigEntry.
+//                 An entry with no match here, or a match for an entry that
+//                 does not exist, is drawn as before.
+//   label         Shown in place of the key. null or "" keeps the key. Any
+//                 entry type can have one.
+//   presetCount   How many of presets[] are used, 0 to PLUGIN_CONFIG_PRESETS_MAX.
+//   presets       Values for the buttons, drawn in this order. Only used for an
+//                 Integer entry with a range (rangeMax > rangeMin); values
+//                 outside the range and repeats are left out. The button equal
+//                 to the current value is drawn selected; a value that is no
+//                 preset shows in the number box with nothing selected. The box
+//                 takes any whole number and keeps it inside the range.
+//   developerOnly 1 draws the row only while the list's gate is on (see below).
+//                 Any entry type can be flagged. It comes after presets, so entries
+//                 written without it still work.
+//
+// A click on a button or leaving the box saves the value the same way moving
+// the slider did, so the plugin's change notification and Reset work as before.
+//
+// Developer-only rows: so players see only a few rows, a plugin can flag the
+// rest and name a switch for them. The switch is a Boolean entry of this same
+// plugin, named by gateSection and gateKey in the list. While its value is on
+// the flagged rows are drawn; while it is off they are not, and a section left
+// with no row has no header either. The loader has no developer mode of its
+// own, so the plugin decides how the switch gets turned on (for instance by
+// telling its developers to set it in the config file). A flagged row that is
+// not drawn still loads, saves and reaches the plugin as always. If the list
+// names no gate, or the gate is no Boolean entry of this plugin, the flag is
+// ignored and every row is drawn. The switch row may be flagged too.
+//
+// Return a pointer to a static list that stays valid while the DLL is loaded;
+// the loader copies it when the plugin loads.
+//
+// Worked example: a plugin's frame-rate target, an Integer entry from 20 to 240.
+//
+//   static const PluginConfigDisplay kDisplay[] = {
+//       { "Display", "TargetFps", "Minimum framerate target", 6, { 30, 45, 60, 90, 120, 144 } },
+//       { "Display", "TraceInterval", "Trace interval (developers)", 0, {}, 1 },
+//   };
+//   static const PluginConfigDisplayList kDisplayList = { kDisplay, 2, "Developer", "ShowDeveloperRows" };
+//   extern "C" __declspec(dllexport) const PluginConfigDisplayList* GetPluginConfigDisplay() { return &kDisplayList; }
+#define PLUGIN_CONFIG_PRESETS_MAX 8
+
+struct PluginConfigDisplay
+{
+	const char* section;
+	const char* key;
+	const char* label;
+	int         presetCount;
+	int         presets[PLUGIN_CONFIG_PRESETS_MAX];
+	int         developerOnly;   // 1: drawn only while the list's gate is on
+};
+
+struct PluginConfigDisplayList
+{
+	const PluginConfigDisplay* entries;
+	int                        entryCount;
+	const char*                gateSection;   // the Boolean entry that switches developer-only rows;
+	const char*                gateKey;       // both null (or empty) for none
+};
+typedef const PluginConfigDisplayList* (*PluginConfigDisplayFunc)();
+
 #define PLUGIN_GET_INFO_FUNC_NAME   "GetPluginInfo"
 #define PLUGIN_INIT_FUNC_NAME       "PluginInit"
 #define PLUGIN_SHUTDOWN_FUNC_NAME   "PluginShutdown"
 #define PLUGIN_LOAD_HOOKS_FUNC_NAME "OnPluginLoadHooks"
 #define PLUGIN_WIRE_INFO_FUNC_NAME  "GetPluginWireInfo"
+#define PLUGIN_CONFIG_DISPLAY_FUNC_NAME "GetPluginConfigDisplay"

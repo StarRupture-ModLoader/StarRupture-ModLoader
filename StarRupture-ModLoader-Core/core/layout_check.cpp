@@ -745,6 +745,12 @@ namespace LayoutCheck
         {
             VersionMap::LiveField answer;
             type = nullptr;
+            if (IsTemplateName(className))
+            {
+                answer.error       = className + " is a template, which the game does not reflect";
+                answer.unreflected = true;
+                return answer;
+            }
             constexpr char kScript[] = "/Script/";
             const bool byPath = className.rfind(kScript, 0) == 0;
             const size_t dot = byPath ? className.rfind('.') : std::string::npos;
@@ -979,7 +985,8 @@ namespace LayoutCheck
                 answer = FindType(g_types, className, type);
                 // A class or struct wins; a name that is neither may be a
                 // function's parameter struct.
-                if (!type && !LookupParams(className, member, answer) && className.find('_') != std::string::npos)
+                if (!type && !IsTemplateName(className) && !LookupParams(className, member, answer)
+                    && className.find('_') != std::string::npos)
                     answer.error += " (nor does any native class have a function with that parameter struct)";
             };
             resolve();

@@ -1109,6 +1109,8 @@ namespace
             "a U or A name only a struct carries is a struct asked for as a class");
         Check(!LayoutCheck::IsPlainType('U', false, true) && !LayoutCheck::IsPlainType('A', false, true),
             "a U or A name a class carries elsewhere is a wrong /Script path");
+        Check(LayoutCheck::IsTemplateName("TClassMap<EClassRepNodeMapping>"), "a template instantiation is a template name");
+        Check(!LayoutCheck::IsTemplateName("TClassMap") && !LayoutCheck::IsTemplateName("FTransform"), "a name with no arguments is not");
     }
 }
 
@@ -1432,13 +1434,16 @@ namespace
                 if (!c)
                     continue;
                 ++sharedClasses;
+                // A row the version map resolves per build may legitimately move between builds,
+                // and so may any row of a class only the version map reads (consumers: keys).
+                const bool keysOnly = s.consumers.size() == 1 && s.consumers[0] == LayoutCheck::kConsumerKeys;
                 for (const LayoutCheck::TableRow& sr : s.rows)
                     for (const LayoutCheck::TableRow& cr : c->rows)
                     {
                         if (std::string(sr.name) != cr.name)
                             continue;
                         ++sharedRows;
-                        if (sr.offset != cr.offset || sr.size != cr.size || sr.boolMask != cr.boolMask)
+                        if ((sr.offset != cr.offset || sr.size != cr.size || sr.boolMask != cr.boolMask) && !keysOnly && !PerBuildRule(s, sr))
                         {
                             ++different;
                             std::printf("  differs: %s::%s server %u/%u/%u client %u/%u/%u\n", s.name, sr.name, sr.offset, sr.size,

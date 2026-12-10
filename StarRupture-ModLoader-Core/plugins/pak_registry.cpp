@@ -7,6 +7,7 @@
 #include "plugins/plugin_call_gate.h"
 #include "plugins/plugin_guard.h"
 #include "hooks/game/pak_mount/pak_mount.h"
+#include "hooks/game/gobject_walk/gobject_walk.h"
 #include "hooks/game/world_begin_play/world_begin_play.h"
 #include "hooks/game/scan_patterns.h"
 #include "memory_scanner/scanner.h"
@@ -286,6 +287,12 @@ namespace PakRegistry
         }
         if (!obj)
             ModLoaderLogger::LogDebug(L"[Pak] StaticLoadObject found nothing at %s", path);
+        else if (Hooks::GObjectWalk::IsDeadObject(obj))
+        {
+            // The lookup can find an object already in memory.
+            ModLoaderLogger::LogDebug(L"[Pak] The object at %s is marked as destroyed -- returning null", path);
+            obj = nullptr;
+        }
         else
             ModLoaderLogger::LogDebug(L"[Pak] Loaded %s -> %S", path, obj->GetFullName().c_str());
         return obj;

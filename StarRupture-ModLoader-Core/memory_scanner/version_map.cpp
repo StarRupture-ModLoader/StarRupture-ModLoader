@@ -1707,11 +1707,11 @@ namespace VersionMap
 			// lays it out, or the offset is not this member's. The client bounds
 			// every native member. The server keeps serving them from the
 			// offsets compiled into the plugin, and bounds only a member its
-			// table gave a row for.
+			// table gave a row for. A plainType request has nothing to bound by.
 #if defined(MODLOADER_CLIENT_BUILD)
-			const bool bounded = native;
+			const bool bounded = native && !request.plainType;
 #else
-			const bool bounded = native && row && row->fromMap;
+			const bool bounded = native && row && row->fromMap && !request.plainType;
 #endif
 			if (bounded)
 			{
@@ -1793,6 +1793,15 @@ namespace VersionMap
 		else if (!late || LateStateChanged(owner, request.key, kLateRefused))
 			ModLoaderLogger::LogWarn(L"[Map] %S: %S: refused: %S", owner ? owner : "?", request.key.c_str(), error.c_str());
 		return false;
+	}
+
+	bool SelectAbsentKey(const char* owner, const char* key, const Exe& running, std::string& detail)
+	{
+		if (!key || !AbsentOnBuild(owner, key, running))
+			return false;
+		detail = "not in this game version (" + ClText(running.cl) + ")";
+		LogPick(owner, key, detail);
+		return true;
 	}
 
 	FieldRequest LoaderFieldRequest(const char* key, uint32_t size, int32_t builtOffset)

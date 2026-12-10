@@ -66,6 +66,7 @@
 #include "UI/image_library.h"
 #include "UI/global_settings.h"
 #include "UI/toast.h"
+#include "UI/config_presets.h"
 #endif
 
 namespace PluginManager
@@ -261,6 +262,17 @@ namespace PluginManager
 		return result;
 	}
 
+#ifdef MODLOADER_CLIENT_BUILD
+	static const PluginConfigDisplayList* CallGetConfigDisplaySEH(PluginConfigDisplayFunc fn)
+	{
+		const PluginConfigDisplayList* result = nullptr;
+		g_lastPluginCrash = {};
+		__try { result = fn(); }
+		__except (PluginCrashFilter(GetExceptionInformation())) {}
+		return result;
+	}
+#endif
+
 	struct LoadLibrarySEHResult { HMODULE hModule; bool crashed; };
 	static LoadLibrarySEHResult LoadLibrarySEH(const wchar_t* path)
 	{
@@ -353,6 +365,10 @@ namespace PluginManager
 		PluginLoadHooksFunc loadHooks;   // optional export, may be null
 		PluginSetHostInfoFunc setHostInfo;   // optional export, may be null
 		WireCompat::Decl wire;           // what GetPluginWireInfo returned, copied at load; undeclared without the export
+#ifdef MODLOADER_CLIENT_BUILD
+		std::vector<ConfigPresets::Display> configDisplay;   // what GetPluginConfigDisplay returned, copied at load; empty without the export
+		ConfigPresets::Gate                 configGate;      // the Boolean entry it named as the switch for developer-only rows; empty for none
+#endif
 		std::wstring fileName;
 		bool isInitialized;
 
@@ -639,6 +655,13 @@ namespace PluginManager
 		PluginWireInfoFunc wireInfo = reinterpret_cast<PluginWireInfoFunc>(
 			GetProcAddress(hModule, PLUGIN_WIRE_INFO_FUNC_NAME));
 
+#ifdef MODLOADER_CLIENT_BUILD
+		// Optional seventh export: labels and preset buttons for the F2 config
+		// page. Only the client draws that page, so the server never looks for it.
+		PluginConfigDisplayFunc configDisplay = reinterpret_cast<PluginConfigDisplayFunc>(
+			GetProcAddress(hModule, PLUGIN_CONFIG_DISPLAY_FUNC_NAME));
+#endif
+
 		// Optional sixth export: tells the plugin which interface level this loader has.
 		PluginSetHostInfoFunc setHostInfo = reinterpret_cast<PluginSetHostInfoFunc>(
 			GetProcAddress(hModule, PLUGIN_SET_HOST_INFO_FUNC_NAME));
@@ -818,6 +841,43 @@ namespace PluginManager
 				LogPluginCrash(rec.cachedName.c_str(), hModule, L"GetPluginWireInfo");
 			}
 		}
+
+#ifdef MODLOADER_CLIENT_BUILD
+		static_assert(PLUGIN_CONFIG_PRESETS_MAX == ConfigPresets::kMaxPresets, "keep the preset limit in step with plugin_interface.h");
+		rec.configDisplay.clear();
+		rec.configGate = ConfigPresets::Gate();
+		if (configDisplay)
+		{
+			const PluginConfigDisplayList* list = CallGetConfigDisplaySEH(configDisplay);
+			if (list && list->entries && list->entryCount > 0)
+			{
+				// A plugin has a handful of entries; the cap only stops a bad count from walking far.
+				const int count = list->entryCount < 256 ? list->entryCount : 256;
+				for (int i = 0; i < count; ++i)
+				{
+					const PluginConfigDisplay& d = list->entries[i];
+					if (!d.section || !d.key) continue;
+					ConfigPresets::Display copy;
+					copy.section = d.section;
+					copy.key     = d.key;
+					copy.label   = d.label ? d.label : "";
+					copy.developerOnly = d.developerOnly != 0;
+					const int n  = d.presetCount < 0 ? 0 : (d.presetCount > PLUGIN_CONFIG_PRESETS_MAX ? PLUGIN_CONFIG_PRESETS_MAX : d.presetCount);
+					copy.presets = ConfigPresets::Sanitize(d.presets, n, 0, 0);
+					rec.configDisplay.push_back(std::move(copy));
+				}
+				if (list->gateSection && list->gateKey)
+				{
+					rec.configGate.section = list->gateSection;
+					rec.configGate.key     = list->gateKey;
+				}
+			}
+			else if (g_lastPluginCrash.code)
+			{
+				LogPluginCrash(rec.cachedName.c_str(), hModule, L"GetPluginConfigDisplay");
+			}
+		}
+#endif
 
 		ModLoaderLogger::LogMessage(L"Successfully loaded plugin DLL: %S v%S (PluginInit deferred)", info->name, info->version);
 		return true;
@@ -1580,6 +1640,7 @@ namespace PluginManager
 				PluginGuard::Fault fault;
 				out[i].isCrashed      = p.hModule && PluginGuard::GetFault(p.hModule, &fault);
 				out[i].isDenied       = p.hModule && PluginGuard::IsDenied(p.hModule);
+				out[i].timing         = PluginTiming::Published(PluginGuard::SlotIndex(p.hModule));
 				out[i].crashReason[0] = '\0';
 				if (out[i].isCrashed)
 					sprintf_s(out[i].crashReason, "0x%08X in %s", fault.code, fault.callback ? fault.callback : "a callback");
@@ -1615,6 +1676,47 @@ namespace PluginManager
 		LeaveCriticalSection(&g_pluginLock);
 		return result;
 	}
+
+#ifdef MODLOADER_CLIENT_BUILD
+	bool GetConfigDisplay(const char* pluginName, const char* section, const char* key, ConfigPresets::Display* out)
+	{
+		if (!pluginName || !section || !key || !out) return false;
+
+		bool found = false;
+		EnterCriticalSection(&g_pluginLock);
+		const int index = IndexByName(pluginName);
+		if (index >= 0)
+		{
+			for (const ConfigPresets::Display& d : g_loadedPlugins[index]->configDisplay)
+			{
+				if (d.section == section && d.key == key)
+				{
+					*out = d;
+					found = true;
+					break;
+				}
+			}
+		}
+		LeaveCriticalSection(&g_pluginLock);
+		return found;
+	}
+
+	bool GetConfigDisplayGate(const char* pluginName, ConfigPresets::Gate* out)
+	{
+		if (!pluginName || !out) return false;
+
+		bool found = false;
+		EnterCriticalSection(&g_pluginLock);
+		const int index = IndexByName(pluginName);
+		if (index >= 0 && !g_loadedPlugins[index]->configGate.key.empty())
+		{
+			*out  = g_loadedPlugins[index]->configGate;
+			found = true;
+		}
+		LeaveCriticalSection(&g_pluginLock);
+		return found;
+	}
+#endif
 
 	std::vector<WireCompat::Entry> GetWireEntries()
 	{

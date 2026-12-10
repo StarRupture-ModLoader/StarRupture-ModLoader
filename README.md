@@ -1,5 +1,5 @@
 # StarRupture ModLoader
-[![Build and Release](https://github.com/AlienXAXS/StarRupture-ModLoader/actions/workflows/release.yml/badge.svg)](https://github.com/AlienXAXS/StarRupture-ModLoader/actions/workflows/release.yml)
+[![Build and Release](https://github.com/StarRupture-ModLoader/StarRupture-ModLoader/actions/workflows/release.yml/badge.svg)](https://github.com/StarRupture-ModLoader/StarRupture-ModLoader/actions/workflows/release.yml)
 
 A plugin-based mod loader for [StarRupture](https://store.steampowered.com/app/1631270/StarRupture/). Loads automatically via DLL proxy injection — no game files are modified.
 
@@ -23,7 +23,7 @@ Found a bug? [Tell us on Discord](https://discord.gg/G5a4GYsvrz) and attach your
 
 ### 1. Download the right ZIP
 
-Two builds are published on the [releases page](https://github.com/AlienXAXS/StarRupture-ModLoader/releases):
+Two builds are published on the [releases page](https://github.com/StarRupture-ModLoader/StarRupture-ModLoader/releases):
 
 | ZIP | Use for |
 |---|---|
@@ -168,6 +168,9 @@ is available.
   - **Duplicate** is a plugin whose name is already in the list.
   - The `rescan` console command prints the same lines.
 - Click a loaded plugin's row to open its page on the Config tab. The buttons on the row work as before. <sup>[✦](#msantoro12)</sup>
+- **ms/frame** shows how much time each running plugin takes per frame, in milliseconds, as game /
+  render. Orange is over 0.5 and red is over 2; hover for the longest single call in the last second.
+  It counts the plugin's tick and draw work, not its own hooks into the game. <sup>[✦](#msantoro12)</sup>
 - **Cannot Load** is a server plugin on a client, or the reverse.
 - **Needs Update** names the side that is behind: the plugin or the mod loader.
 - **WHY?** on a Hooks Failed row reopens the [report](#pop-up-windows).
@@ -241,12 +244,18 @@ splash have none. How a plugin declares these is in the SDK's `PluginDevelopment
 - **Ctrl+Click** a slider to type an exact value.
 - **-** and **+** beside a slider step it by 1 (decimal: 1% of range). **Ctrl** steps 10%. They
   repeat while held. <sup>[✦](#msantoro12)</sup>
-- A number field applies as you type; a text field on **Enter** or when you click away.
+- A number field applies as you type; a text field on **Enter** or when you click away. The number box
+  beside a row of preset buttons saves on Enter or when you click away; a preset button applies at once.
 - **Rebind** waits for the next key; hold Ctrl, Shift or Alt for a combo, **Esc** cancels. No
   keybind fires meanwhile.
 - Press and release a modifier alone to bind just that modifier. <sup>[✦](#msantoro12)</sup>
 - **Block** stops the game also reacting to the combo.
 - A setting with a fixed set of choices is a dropdown. <sup>[✦](#msantoro12)</sup>
+- A whole-number setting that a plugin gives common values for (a frame-rate target, say) shows a button
+  for each value and a number box in place of the slider. The box keeps a typed number inside the range.
+  A plugin can also give any setting a readable name. A plugin without this looks as before. <sup>[✦](#msantoro12)</sup>
+- A plugin can keep some rows for its developer behind a switch of its own. While the switch is off those rows,
+  and a section left with nothing to show, are not drawn. Their values still load and save. <sup>[✦](#msantoro12)</sup>
 - A setting that belongs to a turned-off feature is greyed out. Hover it for the reason; its value
   is kept, and it works again when the feature does. <sup>[✦](#msantoro12)</sup>
 - **Saved state** stands for values a plugin keeps by itself, such as where its windows were
@@ -263,6 +272,9 @@ splash have none. How a plugin declares these is in the SDK's `PluginDevelopment
 
 - The HUD toggles share one draggable box. It starts at the top left and remembers where you put
   it. **ModLoader Debug Values** adds input details to it ([Troubleshooting](#troubleshooting)).
+- **Show Loader Bar** (on by default) shows the bar at the bottom left with the loader name, version, plugin count
+  and the key that opens this window. Turn it off to hide only that bar; the HUD lines stay. While this
+  window is open you can drag the bar to move it, and **Reset position** puts it back.
 - **Keyboard navigation** (on by default) lets Tab, the arrow keys and Space or Enter drive the loader
   and plugin windows while they are open. <sup>[✦](#msantoro12)</sup>
 - **Restart crashed plugins automatically** (on by default) reloads a [crashed](#plugins-tab) plugin
@@ -594,12 +606,12 @@ the rest of the session.
 
 ## Developing Your Own Plugins
 
-Use the [StarRupture-Plugin-SDK](https://github.com/AlienXAXS/StarRupture-Plugin-SDK) — it has everything you need (headers, UE5 SDK, an example plugin, and a pre-built `dwmapi.dll`) without requiring a fork of this repo. Clone the SDK with `git clone --recursive` (the `StarRupture SDK` submodule holds the game headers) into the same parent folder as your plugin repo: plugin projects look for `../StarRupture-Plugin-SDK/include` unless you set `PluginSDKInclude`.
+Use the [StarRupture-Plugin-SDK](https://github.com/StarRupture-ModLoader/StarRupture-Plugin-SDK) — it has everything you need (headers, UE5 SDK, an example plugin, and a pre-built `dwmapi.dll`) without requiring a fork of this repo. Clone the SDK with `git clone --recursive` (the `StarRupture SDK` submodule holds the game headers) into the same parent folder as your plugin repo: plugin projects look for `../StarRupture-Plugin-SDK/include` unless you set `PluginSDKInclude`.
 
 Plugins can also submit many textured triangles in one call with
 `IModLoaderImGui::DL_AddTexturedTriangles` (interface v78, ModLoader 1.25.0 or newer). This function
 must be called from a render callback. See the SDK's
-[PluginDevelopment.md](https://github.com/AlienXAXS/StarRupture-Plugin-SDK/blob/main/PluginDevelopment.md)
+[PluginDevelopment.md](https://github.com/StarRupture-ModLoader/StarRupture-Plugin-SDK/blob/main/PluginDevelopment.md)
 for plugin interface requirements and development guidance.
 
 A plugin declares its settings as a config schema (string, integer, float, boolean, keybind or a
@@ -835,6 +847,64 @@ declared need and every accessor returns `nullptr`. `PluginHostHas(n)` says whet
 inside the export is handled like a fault in `PluginInit`.
 <sup>[✦](#msantoro12)</sup>
 
+### Preset buttons for a number setting
+
+By default an `Integer` setting with a range is a slider. To show a button for each common value and a number
+box instead, export `GetPluginConfigDisplay` (no interface version bump; a loader without this feature never
+looks for it, and shows the normal slider). The same table can give any setting a readable name.
+
+```cpp
+// The setting, in the plugin's config schema (Integer, range 20 to 240, default 60):
+{ "Display", "TargetFps", ConfigValueType::Integer, "60", "Frame rate the plugin aims to stay above", 20.0f, 240.0f },
+
+// How the config page draws it:
+static const PluginConfigDisplay kDisplay[] = {
+    { "Display", "TargetFps", "Minimum framerate target", 6, { 30, 45, 60, 90, 120, 144 } },
+};
+static const PluginConfigDisplayList kDisplayList = { kDisplay, 1 };
+extern "C" __declspec(dllexport) const PluginConfigDisplayList* GetPluginConfigDisplay() { return &kDisplayList; }
+```
+
+Each row names the section and key of a schema entry, a label to show instead of the key (`nullptr` or `""` keeps
+the key), up to `PLUGIN_CONFIG_PRESETS_MAX` (8) values for the buttons, and an optional `developerOnly` flag
+(see below). The button that equals the current
+value is highlighted; any other value shows in the number box with no button highlighted. Values outside the
+range, and repeats, are left out. A click on a button or leaving the box saves the value the way the slider
+did, so the plugin's change notification and the reset arrow work as before.
+
+- Presets apply to an `Integer` entry with `rangeMax > rangeMin`. Other entries only use the label.
+- Return a pointer to a static list; the loader copies it when the plugin loads.
+- Needs a loader release that has `GetPluginConfigDisplay`. Older loaders ignore it, so the plugin still loads
+  there and shows its slider.
+
+#### Rows only a developer should see
+
+So players see just a few rows, flag the rest `developerOnly` (the last field of a row, after the presets;
+any setting type can be flagged) and name a switch for them in the list. The switch is a `Boolean` entry of
+the same plugin, so add it to the schema as well. The loader has no developer mode of its own: you decide how
+the switch gets turned on, for example by telling your testers to set it in the plugin's `.ini`.
+
+```cpp
+// Also in the schema: a Boolean entry that is the switch (default off).
+{ "Developer", "ShowDeveloperRows", ConfigValueType::Boolean, "0", "Show the rows meant for the developer" },
+
+static const PluginConfigDisplay kDisplay[] = {
+    { "Display",   "TargetFps",     "Minimum framerate target", 6, { 30, 45, 60, 90, 120, 144 } },
+    { "Developer", "TraceInterval", "Trace interval",           0, {},  1 },   // 1 = developerOnly
+};
+static const PluginConfigDisplayList kDisplayList = { kDisplay, 2, "Developer", "ShowDeveloperRows" };
+```
+
+- Flagged rows are drawn only while the switch is on. The loader reads the switch every frame from the value
+  it already holds, so no file is read.
+- A flagged row that is not drawn still loads, saves and reaches your plugin as before.
+- A section whose rows were all hidden by the flag has no header and no Saved state row. A section the flag
+  does not touch looks as before.
+- If the list names no switch, or the switch is not a `Boolean` entry of your plugin, the flag is ignored and
+  every row is drawn, so a typo cannot hide rows for good.
+- The switch row can be flagged too. It is then hidden while off; turn it on in the `.ini`.
+- Older loaders ignore the export and draw every row.
+
 ### Letting older plugin versions talk to yours
 
 By default the loader passes a plugin's packets only between copies with the same version string, so
@@ -906,7 +976,7 @@ One failing can never stop the game launching: it is unloaded, reported, and the
 without it. That is deliberately the opposite of the loader's own pattern preflight, and it is
 what makes an outdated preload plugin safe to leave installed across a game update.
 
-- SDK and starter project: [StarRupture-PreLoadPlugin-SDK](https://github.com/AlienXAXS/StarRupture-PreLoadPlugin-SDK)
+- SDK and starter project: [StarRupture-PreLoadPlugin-SDK](https://github.com/StarRupture-ModLoader/StarRupture-PreLoadPlugin-SDK)
 - Design and rules: [Preload.md](Preload.md)
 
 If you only need engine events, UI, config or networking, use an ordinary plugin — you get
@@ -946,7 +1016,7 @@ the whole API and you can hot-reload it while the game runs.
 The mod loader carries a version map: for each game build it lists, where the functions and
 game-class members it and its plugins read are. A build in the version map runs with no loader update.
 Plugins that declare they take their game data from the version map (`PLUGIN_MAP_MIGRATED` in their
-`PluginInfo`, see the [SDK guide](https://github.com/AlienXAXS/StarRupture-Plugin-SDK/blob/main/PluginDevelopment.md))
+`PluginInfo`, see the [SDK guide](https://github.com/StarRupture-ModLoader/StarRupture-Plugin-SDK/blob/main/PluginDevelopment.md))
 run on any listed build. A plugin that does not declare it loads only on the build it was compiled
 against, and shows **Incompatible** on the others.
 
@@ -1065,6 +1135,8 @@ these for you.
 | `[Input]` | `SuppressKeybindsWhileTyping` | `1` | Keybinds ignore keys typed into a game text box |
 | `[Console]` | `OpenKey` | `Tilde` | |
 | `[HUD]` | `ShowFPS`, `ShowWorldName`, `ShowPlayerPosition`, `ShowDebugValues` | `0` | The Settings toggles |
+| | `ShowLoaderBar` | `1` | `0` hides the loader bar. Set by **Show Loader Bar** |
+| | `LoaderBarX`, `LoaderBarY` | empty | Where the bar sits, as a fraction of the screen (0 to 1), so it survives a resolution change. Written when a drag ends; **Reset position** removes them |
 | `[Network]` | `ConnectionTimeout`, `InitialConnectTimeout` | `300.0` | Seconds, 1 to 3600; anything else logs a warning and uses 300. `0` keeps the engine default. See [Net timeouts](#net-timeouts) |
 | `[AutoUpdate]` | `Enabled` | `1` | Client only, except that a dedicated server also reads it for its own check for a newer version object map file. `0` stops the update checks, including the check for a newer version object map at every start |
 | | `ManifestUrl` | empty | Empty uses the built-in manifest |

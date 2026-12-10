@@ -2,6 +2,7 @@
 #include "object_properties.h"
 #include "logging/logger.h"
 #include "hooks/game/engine_init/engine_init.h"
+#include "hooks/game/gobject_walk/gobject_walk.h"
 #include "Basic.hpp"
 #include <fstream>
 #include <unordered_map>
@@ -305,11 +306,7 @@ namespace Hooks::ObjectProperties
 		for (int32_t i = 0; i < num; ++i)
 		{
 			SDK::UObject* obj = SDK::UObject::GObjects->GetByIndex(i);
-			if (!obj || !obj->Class)
-				continue;
-			if (obj->Flags & SDK::EObjectFlags::BeginDestroyed)
-				continue;
-			if (obj->Flags & SDK::EObjectFlags::FinishDestroyed)
+			if (!obj || !obj->Class || Hooks::GObjectWalk::IsDeadObject(obj))
 				continue;
 			if (!obj->IsA(SDK::EClassCastFlags::Class))
 				continue;

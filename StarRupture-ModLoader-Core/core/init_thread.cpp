@@ -23,6 +23,7 @@
 #include <hooks/input/input_hook.h>
 #include "../memory_scanner/pattern_preflight.h"
 #include "sdk_globals.h"
+#include "../hooks/game/gobject_walk/gobject_walk.h"
 #include "layout_check.h"
 #include "../memory_scanner/version_map.h"
 #include "../memory_scanner/version_feed.h"
@@ -299,6 +300,8 @@ DWORD WINAPI MainInitThreadProc(LPVOID)
     const bool feedAsked = FeedFetch::Stage1(feedConfig, g_mainThreadParked);
 #endif
     VersionFeed::ActivateCached(feedConfig.cachePath);
+    // Needs only the map, so it holds even when the layout check cannot run.
+    Hooks::GObjectWalk::ResolveUnreachableBit();
 #ifdef MODLOADER_CLIENT_BUILD
     PluginCatalog::LoadCache(feedConfig.catalogCachePath, feedConfig.keys);
 #endif
@@ -633,6 +636,13 @@ DWORD WINAPI MainInitThreadProc(LPVOID)
     Splash::SetStatus(L"Ready.");
     Splash::SetProgress(1.0f);
     ModLoaderLogger::LogInfo(L"Mod loader initialised successfully.");
+
+    // The version object map and plugin catalog are fetched for the next launch,
+    // so the boot does not wait on them. Started before the loaded event is set,
+    // so ShutdownAll, which waits for that event, finds the handle to wait on.
+    g_autoUpdateThread = CreateThread(nullptr, 0, FeedRefreshThreadProc, nullptr, 0, nullptr);
+    if (!g_autoUpdateThread)
+        LogToFile::Warn("[ModLoader] Failed to create feed refresh thread (%lu) -- skipping it this launch", GetLastError());
 
     if (g_pluginsLoadedEvent)
         SetEvent(g_pluginsLoadedEvent);

@@ -16,6 +16,7 @@
 #include "memory_scanner/image_info.h"
 #include "memory_scanner/version_feed.h"
 #include "memory_scanner/version_map.h"
+#include "core/layout_check.h"
 #include "plugins/plugin_interface.h"
 #include "third_party/monocypher/monocypher-ed25519.h"
 
@@ -103,6 +104,24 @@ namespace
 	{
 		VersionMap::LiveField f;
 		f.unreflected = true;
+		return f;
+	}
+
+	// As LayoutCheck::FindType answers a name with no reflected type: a template is a plain C++ type, another name
+	// that is not a class or struct name is an error.
+	VersionMap::LiveField Templates(const std::string& className, const std::string& member)
+	{
+		if (!LayoutCheck::IsTemplateName(className) && className[0] == 'T')
+		{
+			VersionMap::LiveField f;
+			f.error = className + " is not a Dumper-7 class or struct name (ACrX, UCrX, FCrX)";
+			return f;
+		}
+		if (!LayoutCheck::IsTemplateName(className))
+			return FakeLive(className, member);
+		VersionMap::LiveField f;
+		f.unreflected = true;
+		f.error = className + " is a template, which the game does not reflect";
 		return f;
 	}
 
@@ -298,7 +317,7 @@ int main()
 		Check(starts == 43 && data == 2 && scoped == 1, "table: 43 function starts, GNames and GWorld as data, and one scoped key");
 
 		// Field rows: every one is on the build, no absent rows, and a size row is a class key (no "::") at offset 0.
-		Check(map.fields.size() == VersionMap::kServerFields.size() && map.fields.size() == 120, "table: every field row is in the map (100 members, 20 sizes)");
+		Check(map.fields.size() == VersionMap::kServerFields.size() && map.fields.size() == 121, "table: every field row is in the map (101 members, 20 sizes)");
 		Check(map.absentFields.empty(), "table: no absent rows");
 		int members = 0, sizes = 0;
 		bool fieldsOnBuild = true, sizesWellFormed = true, masksWellFormed = true;
@@ -317,7 +336,7 @@ int main()
 			}
 		}
 		Check(fieldsOnBuild, "table: every field row is for CL 127004 and has a size");
-		Check(members == 100 && sizes == 20, "table: 100 member rows and 20 size rows");
+		Check(members == 101 && sizes == 20, "table: 101 member rows and 20 size rows");
 		Check(sizesWellFormed, "table: a size row is a class key at offset 0 with no bool mask");
 		Check(masksWellFormed, "table: a bool mask is 0xFF (a bool) or one bit (a bit field)");
 
@@ -534,7 +553,7 @@ int main()
 			// A native member whose own row disagrees with the table's is refused on the server exe.
 			notServedOwnRow += !isSize && !Field(index.key, flags, row.size, { OwnRow(127004, row.offset + 8, row.size) }, kServer, v, e);
 		}
-		Check(members == 100 && sizes == 20, "guard 4, RowsFor: the table's keys are 100 members and 20 sizes");
+		Check(members == 101 && sizes == 20, "guard 4, RowsFor: the table's keys are 101 members and 20 sizes");
 		Check(served == members + sizes, "guard 4, RowsFor: every member and size row is served on the server exe, with its offset, size and bool mask");
 		Check(notServed == members + sizes, "guard 4, RowsFor: no table row is served on an exe that is not the server's");
 		Check(notServedOwnRow == members, "guard 4, RowsFor: a member whose own row disagrees with the table's is refused on the server exe");
@@ -604,6 +623,36 @@ int main()
 		g_transformSize = 0x30;
 		Check(Field("FTransform::Translation", PLUGIN_FIELD_NATIVE, 0x18, { OwnRow(127004, 0x20, 0x18) }, kWrongStamp, v, e) && v.offset == 0x20,
 			"guard 5, bound: off on an exe that is not the server's, the same row as the plugin's own is served unbounded");
+	}
+	VersionMap::SetLiveFieldSource(nullptr);
+
+	// A member of a template: no class to bound it by, so this build's map row serves it and nothing else does.
+	VersionMap::SetLiveFieldSource(Templates);
+	{
+		const char* key = "TClassMap<EClassRepNodeMapping>::Map";
+		VersionMap::MapData data = VersionMap::BaselineMap();
+		data.fields.push_back({ key, 127004, 0x30, 0x50, 0, "" });
+		data.fields.push_back({ "TClassMap<ETest>::Old", 126000, 0x30, 0x50, 0, "" });
+		data.fields.push_back({ "ATest::Mapped", 127004, 0x20, 8, 0, "" });
+		data.fields.push_back({ "TPlain::Mapped", 127004, 0x20, 8, 0, "" });
+		VersionMap::SetActiveMap(std::make_shared<const VersionMap::MapData>(data));
+
+		VersionMap::FieldValue v;
+		std::string e;
+		Check(Field(key, PLUGIN_FIELD_NATIVE, 0x50, {}, kServer, v, e) && v.offset == 0x30 && v.size == 0x50
+			&& Logged(L"unreflected type, no class bound (0x30/0x50)"),
+			"template owner: a member with a map row for the running build is served, with no class bound");
+		Check(!Field("TClassMap<ETest>::Map", PLUGIN_FIELD_NATIVE, 0x50, {}, kServer, v, e) && e.find("no row for CL-127004") == 0,
+			"template owner: a member with no row is refused");
+		Check(!Field("TClassMap<ETest>::Old", PLUGIN_FIELD_NATIVE, 0x50, {}, kServer, v, e) && e.find("no row for CL-127004") == 0,
+			"template owner: a member with only another build's row is refused");
+		Check(Field("ATest::Mapped", PLUGIN_FIELD_NATIVE, 8, {}, kServer, v, e) && v.offset == 0x20
+			&& !Logged(L"unreflected type"), "template owner: a reflected owner is still bounded by its class");
+		Check(!Field("TPlain::Mapped", PLUGIN_FIELD_NATIVE, 8, {}, kServer, v, e)
+			&& e.find("is not a Dumper-7 class or struct name") != std::string::npos,
+			"template owner: a T name with no arguments is refused as before");
+
+		VersionMap::SetActiveMap(nullptr);
 	}
 	VersionMap::SetLiveFieldSource(nullptr);
 

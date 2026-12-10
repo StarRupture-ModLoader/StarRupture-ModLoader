@@ -10,6 +10,7 @@
 #include "hooks/input/keybind_registry.h"
 #include "plugins/plugin_guard.h"
 #include "utils/game_thread_dispatch.h"
+#include "plugins/plugin_timing.h"
 #include "test_doubles.h"
 #include "core/ui_state.h"
 #include "core/input_arbitration.h"
@@ -1331,6 +1332,53 @@ static void UELogEscapesPercent()
     UELog::g_basicLogV = nullptr;
 }
 
+// Two calls in a four-frame window: the per-frame figure is the sum over the
+// frames, the max is the longest call, and each thread keeps its own. A slot is
+// cleared when its plugin loads or unloads.
+static void PluginTimingMath()
+{
+    const HMODULE self = GetModuleHandleW(nullptr);
+    PluginGuard::Track(self, "A");
+    const int slot = PluginGuard::SlotIndex(self);
+    CHECK(slot >= 0);
+
+    LARGE_INTEGER frequency;
+    QueryPerformanceFrequency(&frequency);
+    const uint64_t ms = static_cast<uint64_t>(frequency.QuadPart) / 1000;
+    const auto about = [](float got, float want) { return got > want - 0.01f && got < want + 0.01f; };
+    const auto game = [slot] { return PluginTiming::Published(slot).thread[PluginTiming::kGame]; };
+    const auto render = [slot] { return PluginTiming::Published(slot).thread[PluginTiming::kRender]; };
+
+    PluginTiming::Add(slot, PluginTiming::kGame, 2 * ms);
+    PluginTiming::Add(slot, PluginTiming::kGame, 6 * ms);
+    PluginTiming::Add(slot, PluginTiming::kRender, 4 * ms);
+    PluginTiming::Add(-1, PluginTiming::kGame, ms);        // no plugin: ignored
+    CHECK(game().msPerFrame == 0.0f);                      // nothing until published
+    PluginTiming::Publish(4);
+    CHECK(about(game().msPerFrame, 2.0f));
+    CHECK(about(game().maxMs, 6.0f));
+    CHECK(about(render().msPerFrame, 1.0f));
+    CHECK(about(render().maxMs, 4.0f));
+
+    PluginTiming::Publish(4);                              // a quiet second starts again
+    CHECK(game().msPerFrame == 0.0f);
+    CHECK(game().maxMs == 0.0f);
+
+    PluginTiming::Add(slot, PluginTiming::kGame, 8 * ms);
+    PluginTiming::Publish(1);
+    PluginTiming::Add(slot, PluginTiming::kGame, 8 * ms);  // unpublished when it unloads
+    PluginGuard::Untrack(self);
+    CHECK(game().msPerFrame == 0.0f);
+    CHECK(game().maxMs == 0.0f);
+
+    PluginTiming::Add(slot, PluginTiming::kGame, 8 * ms);  // left over in a free slot
+    PluginGuard::Track(self, "A");
+    CHECK(PluginGuard::SlotIndex(self) == slot);
+    PluginTiming::Publish(1);
+    CHECK(game().msPerFrame == 0.0f);
+    PluginGuard::Untrack(self);
+}
+
 int main()
 {
     RunTest("IsGameThread: false on every thread before the first tick", GameThreadBeforeFirstTick);
@@ -1382,6 +1430,7 @@ int main()
     RunTest("UIState: menu bits stay set while a screen closes", UIStateMenuBits);
     RunTest("UIState: build menu open needs the cursor flag", UIStateBuildMenuOpen);
     RunTest("UIState: a throwing callback does not stop the rest", UIStateThrowingCallback);
+    RunTest("PluginTiming: per-frame average, max, reset on load and unload", PluginTimingMath);
     // Last: DisableMenuRead lasts for the process.
     RunTest("UIState: DisableMenuRead stops the menu read", UIStateMenuReadDisabled);
 
