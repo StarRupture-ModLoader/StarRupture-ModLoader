@@ -294,6 +294,19 @@ without the two heap rows makes the resource resident instead of its heap while 
 **The older icon copy.** The loader's older icon copy (`LoadFromUTexture2D`) reads the same six chain
 rows. On a build that does not have all six, it returns null, the same as the image library does.
 
+## Native functions parameter blocks call
+
+Engine-built parameter blocks (`hooks->ParamBlocks`, interface 84) have the game construct and destroy
+every parameter. They call two virtual functions, each found by pattern under these keys:
+
+| Key | Used for |
+|---|---|
+| `UStruct::InitializeStruct` | Constructing every member of a new block |
+| `UStruct::DestroyStruct` | Freeing what the members hold |
+
+Both are optional. If either is missing, or a UFunction's vtable does not hold both, parameter blocks
+are unavailable (`IsAvailable()` returns false once that is known) and nothing else changes.
+
 ## Features
 
 A plugin can group the keys one part of it needs into a feature, with a plain-English title and

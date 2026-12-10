@@ -845,7 +845,8 @@ Before any of the plugin's own code runs, a loader with interface 80 calls its `
 tells it the loader's interface level. A loader below 80 never calls it, so `PluginHostLevel()` stays at the plugin's
 declared need and every accessor returns `nullptr`. `PluginHostHas(n)` says whether the loader has level
 `n`. The accessors are `PluginOptImages` (77), `PluginOptDL_AddTexturedTriangles` (78),
-`PluginOptRegistry` and `PluginOptServerAddress` (80); each exists only when
+`PluginOptRegistry` and `PluginOptServerAddress` (80), and `PluginOptParamBlocks` (84, ModLoader 1.29.0:
+the game builds the parameter block for a UFunction call); each exists only when
 `PLUGIN_OPTIONAL_INTERFACE` is at least its level. A plugin without the export loads as before. A fault
 inside the export is handled like a fault in `PluginInit`.
 <sup>[✦](#msantoro12)</sup>
