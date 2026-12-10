@@ -1425,11 +1425,19 @@ namespace
             "the 127004 table still has them");
 
         // An independent oracle: the 130045 client table was made from the game's own SDK and
-        // passes live on a 131596 client, so every class and row both tables list must agree.
+        // passes live on a 131596 client, so every class and row both tables list must agree,
+        // except the rows where the dedicated server's own build differs from the client's: the
+        // server's UPrimitiveComponent is 0x20 smaller and ACrCorporationsOwner has 0x10 less
+        // before TechnologyKeeper (the server exe's PDB reports these offsets).
         {
+            const char* const serverOwnLayout[] = {
+                "ACrCorporationsOwner::TechnologyKeeper", "ACrCorporationsOwner::DataPoints",
+                "USplineMeshComponent::SplineParams", "USplineMeshComponent::SplineUpDir", "USplineMeshComponent::ForwardAxis",
+                "UStaticMeshComponent::StaticMesh",
+            };
             const std::vector<LayoutCheck::TableClass> client130045 = kClientTables[1].read();
             Check(kClientTables[1].cl == 130045, "the second client table is the 130045 one");
-            int sharedClasses = 0, sharedRows = 0, different = 0;
+            int sharedClasses = 0, sharedRows = 0, different = 0, serverOwn = 0;
             for (const LayoutCheck::TableClass& s : server131596)
             {
                 const LayoutCheck::TableClass* c = ClassNamed(client130045, s.name);
@@ -1444,16 +1452,24 @@ namespace
                         ++sharedRows;
                         if (sr.offset != cr.offset || sr.size != cr.size || sr.boolMask != cr.boolMask)
                         {
+                            const std::string key = std::string(s.name) + "::" + sr.name;
+                            if (std::find(std::begin(serverOwnLayout), std::end(serverOwnLayout), key) != std::end(serverOwnLayout))
+                            {
+                                ++serverOwn;
+                                continue;
+                            }
                             ++different;
-                            std::printf("  differs: %s::%s server %u/%u/%u client %u/%u/%u\n", s.name, sr.name, sr.offset, sr.size,
+                            std::printf("  differs: %s server %u/%u/%u client %u/%u/%u\n", key.c_str(), sr.offset, sr.size,
                                 sr.boolMask, cr.offset, cr.size, cr.boolMask);
                         }
                     }
             }
             Check(sharedClasses > 0 && sharedRows > 0 && different == 0,
-                "every row the 131596 server table shares with the 130045 client table is equal");
-            std::printf("  info: 131596 server vs 130045 client: %d shared classes, %d shared rows, %d different\n", sharedClasses,
-                sharedRows, different);
+                "every row the 131596 server table shares with the 130045 client table is equal, bar the server's own layout");
+            Check(serverOwn == static_cast<int>(std::size(serverOwnLayout)),
+                "each row listed as the server's own layout does differ from the client's");
+            std::printf("  info: 131596 server vs 130045 client: %d shared classes, %d shared rows, %d the server's own, %d different\n",
+                sharedClasses, sharedRows, serverOwn, different);
         }
 
         // A 131596 game against the 131596 table: nothing changed, no safe-off.
