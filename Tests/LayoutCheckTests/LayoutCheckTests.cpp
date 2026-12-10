@@ -1424,16 +1424,43 @@ namespace
         Check(hasRow(server, "ACrAPHelper", "SnappedActors") && hasRow(server, "FCrLogisticsVerticalConnectorFragment", "State"),
             "the 127004 table still has them");
 
+        // The 127004 table covers the same classes, bar those only the 131596 SDK has.
+        {
+            const char* const newerSdkOnly[] = {
+                "FCrHelperSnapState", "FCrLostDronePushOffState", "FCrStorageShareableSaveData",
+                "FCrStorageShareableSubsystemSaveData", "FHotbarArray", "FHotbarInternalSlotData",
+                "UCrHotbarLocalPlayerSubsystem", "ULocalPlayerSubsystem",
+            };
+            size_t absent = 0;
+            bool onlyNewer = true;
+            for (const LayoutCheck::TableClass& c : server131596)
+            {
+                if (ClassNamed(server, c.name))
+                    continue;
+                ++absent;
+                if (std::none_of(std::begin(newerSdkOnly), std::end(newerSdkOnly),
+                        [&](const char* name) { return std::string(c.name) == name; }))
+                {
+                    onlyNewer = false;
+                    std::printf("  not in the 127004 table: %s
+", c.name);
+                }
+            }
+            Check(onlyNewer && absent == std::size(newerSdkOnly) && server.size() + absent == server131596.size(),
+                "the 127004 table lists the 131596 table's classes, bar those only the newer SDK has");
+        }
+
         // An independent oracle: the 130045 client table was made from the game's own SDK and
         // passes live on a 131596 client, so every class and row both tables list must agree,
         // except the rows where the dedicated server's own build differs from the client's: the
         // server's UPrimitiveComponent is 0x20 smaller and ACrCorporationsOwner has 0x10 less
         // before TechnologyKeeper (the server exe's PDB reports these offsets).
         {
-            const char* const serverOwnLayout[] = {
-                "ACrCorporationsOwner::TechnologyKeeper", "ACrCorporationsOwner::DataPoints",
-                "USplineMeshComponent::SplineParams", "USplineMeshComponent::SplineUpDir", "USplineMeshComponent::ForwardAxis",
-                "UStaticMeshComponent::StaticMesh",
+            struct OwnOffset { const char* key; uint32_t offset; };
+            const OwnOffset serverOwnLayout[] = {
+                { "ACrCorporationsOwner::TechnologyKeeper", 696 }, { "ACrCorporationsOwner::DataPoints", 1504 },
+                { "USplineMeshComponent::SplineParams", 1552 }, { "USplineMeshComponent::SplineUpDir", 1728 },
+                { "USplineMeshComponent::ForwardAxis", 1844 }, { "UStaticMeshComponent::StaticMesh", 1384 },
             };
             const std::vector<LayoutCheck::TableClass> client130045 = kClientTables[1].read();
             Check(kClientTables[1].cl == 130045, "the second client table is the 130045 one");
@@ -1453,7 +1480,8 @@ namespace
                         if (sr.offset != cr.offset || sr.size != cr.size || sr.boolMask != cr.boolMask)
                         {
                             const std::string key = std::string(s.name) + "::" + sr.name;
-                            if (std::find(std::begin(serverOwnLayout), std::end(serverOwnLayout), key) != std::end(serverOwnLayout))
+                            if (std::any_of(std::begin(serverOwnLayout), std::end(serverOwnLayout),
+                                    [&](const OwnOffset& own) { return key == own.key && sr.offset == own.offset; }))
                             {
                                 ++serverOwn;
                                 continue;
@@ -1467,7 +1495,7 @@ namespace
             Check(sharedClasses > 0 && sharedRows > 0 && different == 0,
                 "every row the 131596 server table shares with the 130045 client table is equal, bar the server's own layout");
             Check(serverOwn == static_cast<int>(std::size(serverOwnLayout)),
-                "each row listed as the server's own layout does differ from the client's");
+                "each row listed as the server's own layout differs from the client's and sits at its server offset");
             std::printf("  info: 131596 server vs 130045 client: %d shared classes, %d shared rows, %d the server's own, %d different\n",
                 sharedClasses, sharedRows, serverOwn, different);
         }
