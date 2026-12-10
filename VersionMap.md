@@ -327,8 +327,8 @@ With it a plugin's Game-SDK can look a Blueprint event up by name instead of cal
 was right only on the build the SDK was generated for. The loader finds it through the version object
 map (version map) key `UClass::FindFunctionByName`.
 
-- 0 means it is not supplied for this build; on a dedicated server it is always 0. A 0 does not stop
-  the other globals being handed over.
+- Clients and dedicated servers both get it. 0 means it is not supplied for this build. A 0 does not
+  stop the other globals being handed over.
 - A loader older than v84 hands over a shorter struct. Read the member only when `structSize` covers
   it. A plugin that does this needs no higher declared interface.
 - Call it on the game thread.
