@@ -480,6 +480,24 @@ int main()
 		VersionMap::SetActiveMap(nullptr);
 	}
 
+	// ServerMustProveBuild: when plugins need the layout check and the resolved globals, for a loader whose
+	// server SDK (131596) is newer than the compiled rows (127004).
+	{
+		const VersionMap::Exe unlisted{ 131596, 0x12345678, 0x0E000000 };
+		const VersionMap::Exe hotfix{ 131596, 0x12345679, 0x0E001000 };
+		Check(VersionMap::ServerMustProveBuild(unlisted, 131596), "safe-off: an exe of the SDK's CL with no rows");
+		Check(VersionMap::ServerMustProveBuild(kWrongStamp, 131596), "safe-off: a rebuilt exe of the compiled CL");
+		Check(!VersionMap::ServerMustProveBuild(kServer, 131596), "safe-off: not asked of the compiled 127004 exe, as before the newer SDK");
+
+		VersionMap::MapData data = VersionMap::BaselineMap();
+		data.builds.push_back({ 131596, unlisted.imageStamp, unlisted.imageSize, "server test" });
+		VersionMap::SetActiveMap(std::make_shared<const VersionMap::MapData>(data));
+		Check(!VersionMap::ServerMustProveBuild(unlisted, 131596), "safe-off: not asked of a listed exe of the SDK's CL");
+		Check(VersionMap::ServerMustProveBuild(hotfix, 131596), "safe-off: a hotfix exe that still reports the listed CL");
+		Check(VersionMap::ServerMustProveBuild(unlisted, 127004), "safe-off: a downloaded exe off the SDK's build");
+		VersionMap::SetActiveMap(nullptr);
+	}
+
 	// What plugins are handed on the server: GObjects and FName::AppendString always, GWorld only off the build the
 	// loader was made for (the server's CL 127004 here).
 	{

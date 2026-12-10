@@ -314,21 +314,25 @@ namespace VersionMap
 #endif
 		}
 
-		// Whether a row of kBuiltCL was made on the exe this loader's own
-		// patterns were written for. On the server that is the table's exe, not
-		// a rebuilt one of the same CL.
-		bool OnBuiltExe(const Candidate& row)
+		// Whether the compiled table was measured on this exact exe.
+		bool InCompiledTable(uint32_t gameCL, uint32_t imageStamp, uint32_t imageSize)
 		{
-			if (row.gameCL != kBuiltCL)
-				return false;
-#if defined(MODLOADER_CLIENT_BUILD)
-			return true;
-#else
 			const MapData& table = BaselineMap();
 			return std::any_of(table.builds.begin(), table.builds.end(), [&](const MapBuild& b)
 			{
-				return b.gameCL == row.gameCL && b.imageStamp == row.imageStamp && b.imageSize == row.imageSize;
+				return b.gameCL == gameCL && b.imageStamp == imageStamp && b.imageSize == imageSize;
 			});
+		}
+
+		// Whether a row was made on an exe this loader's own patterns were
+		// written for. On the client that is kBuiltCL; on the server, an exe of
+		// the compiled table, not a rebuilt one of the same CL.
+		bool OnBuiltExe(const Candidate& row)
+		{
+#if defined(MODLOADER_CLIENT_BUILD)
+			return row.gameCL == kBuiltCL;
+#else
+			return InCompiledTable(row.gameCL, row.imageStamp, row.imageSize);
 #endif
 		}
 	}
@@ -644,6 +648,13 @@ namespace VersionMap
 	bool ServesExe(const Exe& running)
 	{
 		return MapServes(running);
+	}
+
+	bool ServerMustProveBuild(const Exe& running, uint32_t builtCL)
+	{
+		if (!MapServes(running))
+			return true;
+		return running.cl != builtCL && !InCompiledTable(running.cl, running.imageStamp, running.imageSize);
 	}
 
 	std::string SdkGlobalsWithheld(const Exe& running, uintptr_t gobjects, uintptr_t appendString, uintptr_t gworld)

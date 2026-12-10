@@ -545,11 +545,12 @@ DWORD WINAPI MainInitThreadProc(LPVOID)
     }
 #else
     // On a game build other than the SDK's own, the loader's fields come from
-    // the game and the map, and plugins run only when they and the globals
-    // were found and the layout was checked (the client's rule).
+    // the game and the map. On an exe the loader does not know, plugins run
+    // only when they and the globals were found and the layout was checked
+    // (VersionMap::ServerMustProveBuild).
     {
         std::vector<std::string> unresolved = SdkGlobals::ResolveFields();
-        if (VersionMap::RunningExe().cl != VersionMap::kBuiltCL)
+        if (VersionMap::ServerMustProveBuild(VersionMap::RunningExe(), VersionMap::kBuiltCL))
         {
             if (!layoutRan)
                 unresolved.push_back("The layout check did not run, and this is not the build the SDK was made for");

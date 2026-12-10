@@ -299,9 +299,12 @@ namespace SdkGlobals
 
     // The engine's GWorld global: Offsets::GWorld on the SDK's build, else the
     // one ResolveAndApply found (null when none). GetWorld's fallback.
+    // A server exe the map does not serve is not the SDK's build, even when it
+    // reports its CL; the client's map serves every exe.
     static SDK::UWorld* GetGWorld()
     {
-        if (VersionMap::RunningExe().cl == VersionMap::kBuiltCL)
+        const VersionMap::Exe running = VersionMap::RunningExe();
+        if (running.cl == VersionMap::kBuiltCL && VersionMap::ServesExe(running))
             return SDK::UWorld::GetWorld();
         return g_gWorld ? *reinterpret_cast<SDK::UWorld**>(g_gWorld) : nullptr;
     }

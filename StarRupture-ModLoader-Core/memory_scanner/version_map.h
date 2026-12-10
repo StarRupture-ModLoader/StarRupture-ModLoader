@@ -234,6 +234,13 @@ namespace VersionMap
 	// Game-SDK globals are resolved and handed to plugins only where it does.
 	bool ServesExe(const Exe& running);
 
+	// Server: whether plugins run on this exe only once the layout check has
+	// run and the SDK is on the GObjects and AppendString the loader found.
+	// Always on an exe the map does not serve, whatever CL it reports. On a
+	// served one only off the SDK's build, and not on an exe of the compiled
+	// table, whose rows and patterns the loader carries itself.
+	bool ServerMustProveBuild(const Exe& running, uint32_t builtCL);
+
 	// Whether the Game-SDK globals found on `running` may be handed to plugins
 	// (IPluginEngineEvents::GetSdkGlobals), as absolute addresses, 0 = not
 	// found. A plugin needs GObjects and FName::AppendString to set up its
