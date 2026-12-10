@@ -35,9 +35,9 @@ namespace ServerConsole
     void OpenWindow();
 
     // Hook the engine's console output and start the reader thread. No-op
-    // without a window or when already running. Call it once the engine is up:
-    // before that, a fault on any thread ends the process without a crash
-    // report.
+    // if OpenWindow got no console or when already running. Call it once the
+    // engine is up: before that, a fault on any thread ends the process without
+    // a crash report.
     void Start();
 
     // Close the console window and stop accepting commands. The reader thread

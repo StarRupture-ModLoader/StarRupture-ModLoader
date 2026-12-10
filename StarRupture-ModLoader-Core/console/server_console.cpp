@@ -31,6 +31,7 @@ namespace ServerConsole
     static HANDLE            s_commandDone = NULL;   // set by the dispatch completion callback
     static std::atomic<bool> s_running{ false };
     static std::atomic<bool> s_stopping{ false };
+    static bool              s_hasConsole = false;   // OpenWindow got one, with or without a window
     static bool              s_ownsConsole = false;  // we called AllocConsole (vs. attached to the engine's)
 
     // How long to wait for a game-thread command before prompting again.
@@ -248,6 +249,8 @@ namespace ServerConsole
             ModLoaderLogger::LogInfo(L"[Console] Attaching to the existing process console");
         }
 
+        s_hasConsole = true;
+
         if (s_ownsConsole)
             SetConsoleTitleW(L"StarRupture Mod Loader Console");
 
@@ -260,8 +263,9 @@ namespace ServerConsole
         if (s_running.load())
             return;
 
-        // No window means OpenWindow failed and has already said why.
-        if (!IsRequested() || !GetConsoleWindow())
+        // Not requested, or OpenWindow failed and has already said why. A window
+        // is not required: a console can work without one (Wine on a terminal).
+        if (!s_hasConsole)
             return;
 
         // CONOUT$/CONIN$ rather than the std handles: the game may have
@@ -356,6 +360,7 @@ namespace ServerConsole
         }
 
         SetConsoleCtrlHandler(&CtrlHandler, FALSE);
+        s_hasConsole = false;
 
         if (s_ownsConsole)
         {
