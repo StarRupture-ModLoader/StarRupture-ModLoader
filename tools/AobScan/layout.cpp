@@ -27,11 +27,18 @@
 //     generated for it, "Owner_eventFunction_Parms", splitting at each '_' in
 //     turn, since the owner's name may hold one.
 //
-// Results: OK; NOTYPE (no class of that name with a body); AMBIGUOUS (more than
-// one class of that name, laid out differently); NOMEMBER (the class and its
-// bases have no data member of that name); BITFIELD (the member is a bitfield
-// wider than 8 bits or crossing a byte boundary, which FBoolProperty cannot
-// describe); BADKEY.
+// A few keys name one bit of a flags member instead of a member of their own
+// (kFlagBits). The member's offset and the enumerator that names the bit are
+// both read from the PDB, and the answer has the bitfield's shape. A plugin's
+// field request does not take such a key: reflection does not describe it.
+//
+// Results: OK; NOTYPE (no class of that name with a body, or no enum of the
+// flag's type); AMBIGUOUS (more than one class of that name, laid out
+// differently, or enums that give the flag different values); NOMEMBER (the
+// class and its bases have no data member of that name, or the enum has no
+// such enumerator); BITFIELD (the member is a bitfield wider than 8 bits or
+// crossing a byte boundary, which FBoolProperty cannot describe, or the flag
+// is not one bit of its member); BADKEY.
 //
 // A member the PDB types as a vector register (FTransform's Translation) is
 // sized as the exe's reflection data declares it (an FVector, 0x18): the PDB
@@ -65,6 +72,7 @@ namespace
 	// cvconst.h, which ships with DIA rather than with the Windows SDK.
 	constexpr DWORD kSymTagData      = 7;
 	constexpr DWORD kSymTagUDT       = 11;
+	constexpr DWORD kSymTagEnum      = 12;
 	constexpr DWORD kSymTagBaseType  = 16;
 	constexpr DWORD kSymTagBaseClass = 18;
 	constexpr DWORD kDataIsMember    = 7;
@@ -106,6 +114,19 @@ namespace
 		{ "FVector3d", L"UE::Math::TVector<double>" },
 		{ "FVector2d", L"UE::Math::TVector2<double>" },
 		{ "FVector4d", L"UE::Math::TVector4<double>" },
+	};
+
+	// A key that names one bit of a class's flags member: the bit is the value
+	// of an enumerator.
+	struct FlagBit
+	{
+		const char*    key;
+		const char*    member;
+		const wchar_t* enumType;
+		const wchar_t* enumerator;
+	};
+	constexpr FlagBit kFlagBits[] = {
+		{ "FUObjectItem::Unreachable", "Flags", L"EInternalObjectFlags", L"Unreachable" },
 	};
 
 	// Any address works: the exe is not mapped, DbgHelp reads it from disk.
@@ -279,6 +300,52 @@ namespace
 			}
 			const auto it = parms_.find(name);
 			return it == parms_.end() ? std::vector<DWORD>{} : Distinct(it->second);
+		}
+
+		// The value of enumerator `name` in the enum named exactly `enumName`.
+		// "OK", or NOTYPE, NOMEMBER or AMBIGUOUS as the results above.
+		const char* EnumValue(const std::wstring& enumName, const std::wstring& name, uint64_t& value) const
+		{
+			struct Context
+			{
+				const std::wstring* name;
+				std::vector<DWORD>  found;
+			} ctx{ &enumName, {} };
+			SymEnumTypesByNameW(session_, base_, enumName.c_str(),
+				[](PSYMBOL_INFOW s, ULONG, PVOID user) -> BOOL {
+					auto* c = static_cast<Context*>(user);
+					if (s->Tag == kSymTagEnum && std::wstring(s->Name, wcsnlen(s->Name, s->NameLen)) == *c->name)
+						c->found.push_back(s->TypeIndex);
+					return TRUE;
+				}, &ctx);
+			if (ctx.found.empty())
+				return "NOTYPE";
+
+			bool seen = false;
+			for (DWORD id : ctx.found)
+				for (DWORD child : Children(id))
+				{
+					VARIANT v{};
+					if (Name(child) != name || !Get(child, TI_GET_VALUE, &v))
+						continue;
+					uint64_t read = 0;
+					switch (v.vt)
+					{
+					case VT_I1: case VT_I2: case VT_I4: case VT_INT:
+						read = static_cast<uint64_t>(static_cast<int64_t>(v.vt == VT_I1 ? v.cVal : v.vt == VT_I2 ? v.iVal : v.lVal));
+						break;
+					case VT_UI1: read = v.bVal; break;
+					case VT_UI2: read = v.uiVal; break;
+					case VT_UI4: case VT_UINT: read = v.ulVal; break;
+					case VT_I8: case VT_UI8: read = v.ullVal; break;
+					default: continue;
+					}
+					if (seen && read != value)
+						return "AMBIGUOUS";
+					value = read;
+					seen = true;
+				}
+			return seen ? "OK" : "NOMEMBER";
 		}
 
 		// Finds member in the class or its bases, by the name rules above; offset is
@@ -456,6 +523,31 @@ namespace
 		return found;
 	}
 
+	Answer ResolveFlagBit(const Types& types, DWORD udt, const FlagBit& flag)
+	{
+		Answer answer;
+		Answer member;
+		if (!types.Member(udt, Widen(flag.member), member, true) || strcmp(member.result, "OK") != 0 || member.boolMask != 0)
+		{
+			answer.result = "NOMEMBER";
+			return answer;
+		}
+		uint64_t value = 0;
+		answer.result = types.EnumValue(flag.enumType, flag.enumerator, value);
+		if (strcmp(answer.result, "OK") != 0)
+			return answer;
+		const AobScan::BitfieldPlace place = AobScan::PlaceFlag(member.offset, member.size, value);
+		if (!place.inOneByte)
+		{
+			answer.result = "BITFIELD";
+			return answer;
+		}
+		answer.offset   = place.offset;
+		answer.size     = 1;
+		answer.boolMask = place.mask;
+		return answer;
+	}
+
 	// byName: FindClass's answers so far. A lookup by name walks the PDB's type records.
 	// exactMember: the member rule of a plugin's field request (above).
 	Answer Resolve(const Types& types, const Key& key, std::map<std::string, std::vector<DWORD>>& byName,
@@ -485,7 +577,13 @@ namespace
 			return answer;
 		}
 		if (!types.Member(classes[0], Widen(key.member), answer, exactMember))
+		{
+			if (!exactMember)
+				for (const FlagBit& flag : kFlagBits)
+					if (key.text == flag.key)
+						return ResolveFlagBit(types, classes[0], flag);
 			answer.result = "NOMEMBER";
+		}
 		else if (answer.type != 0 && AobScan::IsVectorRegisterType(types.Name(answer.type)))
 		{
 			const std::string reflected = types.ReflectedStruct(key.className, key.member);

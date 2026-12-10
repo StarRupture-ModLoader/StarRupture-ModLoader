@@ -872,6 +872,18 @@ int main()
 		Check(!AobScan::PlaceBitfield(0x5d, 0, 32).inOneByte, "a 32-bit field is BITFIELD");
 	}
 
+	// A bit an enum names inside a flags member: the byte and mask of that bit.
+	{
+		const AobScan::BitfieldPlace flag = AobScan::PlaceFlag(0x8, 4, 0x10000000);
+		Check(flag.inOneByte && flag.offset == 0xB && flag.mask == 0x10, "bit 28 of a 4-byte member at 0x8 is byte 0xB, mask 0x10");
+		const AobScan::BitfieldPlace top = AobScan::PlaceFlag(0x8, 4, 0xFFFFFFFF80000000ull);
+		Check(top.inOneByte && top.offset == 0xB && top.mask == 0x80, "a sign-extended top bit is the top bit of the member");
+		Check(!AobScan::PlaceFlag(0x8, 4, 0).inOneByte, "a flag with no bit has no place");
+		Check(!AobScan::PlaceFlag(0x8, 4, 0x30000000).inOneByte, "a flag of two bits has no place");
+		Check(!AobScan::PlaceFlag(0x8, 4, 0x100000000ull).inOneByte, "a bit outside the member has no place");
+		Check(!AobScan::PlaceFlag(0x8, 0, 1).inOneByte, "a member with no size has no flag");
+	}
+
 	// A template class with an enum argument: the PDB's spelling carries the keyword.
 	{
 		using AobScan::WithEnumTemplateArgs;
