@@ -67,6 +67,8 @@
 #include "vector_register.h"
 #include "memory_scanner/version_map.h"
 
+#include <oaidl.h> // VARIANT, which WIN32_LEAN_AND_MEAN leaves out of Windows.h
+
 namespace
 {
 	// cvconst.h, which ships with DIA rather than with the Windows SDK.
