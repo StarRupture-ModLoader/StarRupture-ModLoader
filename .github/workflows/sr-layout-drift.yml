@@ -289,9 +289,10 @@ jobs:
         working-directory: loader
         shell: bash
         run: |
-          # The Server folder's build_cl.txt (which sets the server build's kBuiltCL
-          # in Shared.props) and the assert in version_map.server.h are one number,
-          # and a server table for that CL exists. A table for a newer CL is made
+          # The Server folder's build_cl.txt sets the server build's kBuiltCL in
+          # Shared.props. version_map.server.h serves rows by exe identity and may be
+          # for an older build than that, never a newer one (its static_assert), and
+          # a server table for the SDK's CL exists. A table for a newer CL is made
           # from the game's PDB (tools/Update-LayoutTable-FromPdb.mjs), not from the
           # SDK: it carries a marker line, is listed newest-last in layout_tables.h,
           # and is not made again here.
@@ -309,9 +310,12 @@ jobs:
             echo "::error::there is no server layout table for CL '$sdkcl', the Game-SDK submodule's Server/build_cl.txt"
             fail=1
           fi
-          built="$(sed -nE 's/.*static_assert\([[:space:]]*kBuiltCL[[:space:]]*==[[:space:]]*([0-9]+).*/\1/p' "$C/hooks/game/version_map.server.h" | head -n1)"
-          if [ "$built" != "$sdkcl" ]; then
-            echo "::error::Server/build_cl.txt says '$sdkcl' but version_map.server.h asserts the server's kBuiltCL is '$built'"
+          built="$(sed -nE '/kServerBuilds = /,/\}\};/s/^[[:space:]]*\{[[:space:]]*([0-9]+),.*/\1/p' "$C/hooks/game/version_map.server.h" | sort -n | tail -n1)"
+          if [ -z "$built" ]; then
+            echo "::error::Could not read the server builds from $C/hooks/game/version_map.server.h"
+            fail=1
+          elif [ "$built" -gt "$sdkcl" ]; then
+            echo "::error::version_map.server.h has rows for CL $built but Server/build_cl.txt says '$sdkcl'; the rows must not be for a newer build than the server SDK"
             fail=1
           fi
           for cl in $tables; do
@@ -330,7 +334,7 @@ jobs:
             echo "::error::kServerTables in layout_tables.h lists '$(echo $listed)' but the tables in core/ are '$(echo $tables)'; list every table, oldest first, newest last"
             fail=1
           fi
-          echo "server tables: $(echo $tables); Server/build_cl.txt $sdkcl; version_map.server.h kBuiltCL $built"
+          echo "server tables: $(echo $tables); Server/build_cl.txt $sdkcl; version_map.server.h newest rows CL $built"
           exit $fail
 
       - name: Make the server table again and diff it with the committed one
