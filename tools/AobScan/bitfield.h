@@ -1,5 +1,6 @@
 #pragma once
-// sr-aobscan --layout: where a bitfield member sits in the byte that holds it.
+// sr-aobscan --layout: where a bitfield member, or an enum-named bit of a flags
+// member, sits in the byte that holds it.
 // See layout.cpp.
 
 #include <bit>

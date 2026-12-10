@@ -35,8 +35,8 @@
 // Results: OK; NOTYPE (no class of that name with a body, or no enum of the
 // flag's type); AMBIGUOUS (more than one class of that name, laid out
 // differently, or enums that give the flag different values); NOMEMBER (the
-// class and its bases have no data member of that name, or the enum has no
-// such enumerator); BITFIELD (the member is a bitfield wider than 8 bits or
+// class and its bases have no data member of that name; for a flag, no plain
+// flags member or no such enumerator); BITFIELD (the member is a bitfield wider than 8 bits or
 // crossing a byte boundary, which FBoolProperty cannot describe, or the flag
 // is not one bit of its member); BADKEY.
 //
@@ -263,23 +263,32 @@ namespace
 			return std::vector<DWORD>(params->ChildId, params->ChildId + count);
 		}
 
-		// Every class record named exactly name that has a body. Several records
-		// laid out the same (one per translation unit's view) count as one.
-		std::vector<DWORD> Classes(const std::wstring& name) const
+		// Every type record of this tag named exactly name; a class record only
+		// if it has a body.
+		std::vector<DWORD> Named(const std::wstring& name, DWORD tag) const
 		{
 			struct Context
 			{
 				const std::wstring* name;
+				DWORD               tag;
 				std::vector<DWORD>  found;
-			} ctx{ &name, {} };
+			} ctx{ &name, tag, {} };
 			SymEnumTypesByNameW(session_, base_, name.c_str(),
 				[](PSYMBOL_INFOW s, ULONG, PVOID user) -> BOOL {
 					auto* c = static_cast<Context*>(user);
-					if (s->Tag == kSymTagUDT && s->Size != 0 && std::wstring(s->Name, wcsnlen(s->Name, s->NameLen)) == *c->name)
+					if (s->Tag == c->tag && (s->Tag != kSymTagUDT || s->Size != 0)
+						&& std::wstring(s->Name, wcsnlen(s->Name, s->NameLen)) == *c->name)
 						c->found.push_back(s->TypeIndex);
 					return TRUE;
 				}, &ctx);
-			return Distinct(ctx.found);
+			return ctx.found;
+		}
+
+		// Every class record named exactly name that has a body. Several records
+		// laid out the same (one per translation unit's view) count as one.
+		std::vector<DWORD> Classes(const std::wstring& name) const
+		{
+			return Distinct(Named(name, kSymTagUDT));
 		}
 
 		// Every class record named "Outer::name" that has a body, name ending in
@@ -308,23 +317,12 @@ namespace
 		// "OK", or NOTYPE, NOMEMBER or AMBIGUOUS as the results above.
 		const char* EnumValue(const std::wstring& enumName, const std::wstring& name, uint64_t& value) const
 		{
-			struct Context
-			{
-				const std::wstring* name;
-				std::vector<DWORD>  found;
-			} ctx{ &enumName, {} };
-			SymEnumTypesByNameW(session_, base_, enumName.c_str(),
-				[](PSYMBOL_INFOW s, ULONG, PVOID user) -> BOOL {
-					auto* c = static_cast<Context*>(user);
-					if (s->Tag == kSymTagEnum && std::wstring(s->Name, wcsnlen(s->Name, s->NameLen)) == *c->name)
-						c->found.push_back(s->TypeIndex);
-					return TRUE;
-				}, &ctx);
-			if (ctx.found.empty())
+			const std::vector<DWORD> enums = Named(enumName, kSymTagEnum);
+			if (enums.empty())
 				return "NOTYPE";
 
 			bool seen = false;
-			for (DWORD id : ctx.found)
+			for (DWORD id : enums)
 				for (DWORD child : Children(id))
 				{
 					VARIANT v{};
