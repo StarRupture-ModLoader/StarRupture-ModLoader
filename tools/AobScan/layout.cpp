@@ -50,6 +50,7 @@
 #include "bitfield.h"
 #include "pdb.h"
 #include "plugin_scan.h"
+#include "template_name.h"
 #include "memory_scanner/version_map.h"
 
 namespace
@@ -365,6 +366,12 @@ namespace
 	std::vector<DWORD> FindClass(const Types& types, const std::string& name)
 	{
 		std::vector<DWORD> found = types.Classes(Widen(name));
+		if (found.empty() && name.find('<') != std::string::npos)
+		{
+			const std::string spelled = AobScan::WithEnumTemplateArgs(name);
+			if (spelled != name)
+				found = types.Classes(Widen(spelled));
+		}
 		for (const auto& math : kMathAliases)
 			if (found.empty() && name == math.alias)
 				found = types.Classes(math.type);

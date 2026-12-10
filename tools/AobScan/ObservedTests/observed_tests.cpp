@@ -9,6 +9,7 @@
 #include "../observed.h"
 #include "../pdb.h"
 #include "../plugin_scan.h"
+#include "../template_name.h"
 #include "hooks/game/version_map_built.h"
 #include "memory_scanner/image_info.h"
 
@@ -868,6 +869,27 @@ int main()
 		Check(!AobScan::PlaceBitfield(0x5d, 7, 2).inOneByte, "a field that crosses a byte boundary is BITFIELD");
 		Check(!AobScan::PlaceBitfield(0x5d, 0, 9).inOneByte, "a field wider than 8 bits is BITFIELD");
 		Check(!AobScan::PlaceBitfield(0x5d, 0, 32).inOneByte, "a 32-bit field is BITFIELD");
+	}
+
+	// A template class with an enum argument: the PDB's spelling carries the keyword.
+	{
+		using AobScan::WithEnumTemplateArgs;
+		Check(WithEnumTemplateArgs("TClassMap<EClassRepNodeMapping>") == "TClassMap<enum EClassRepNodeMapping>",
+			"one enum argument gets the keyword");
+		Check(WithEnumTemplateArgs("TFoo<EA,EB>") == "TFoo<enum EA,enum EB>", "each argument of a list gets the keyword");
+		Check(WithEnumTemplateArgs("TFoo<EA, EB>") == "TFoo<enum EA, enum EB>", "the spaces of a list stay");
+		Check(WithEnumTemplateArgs("TFoo<TBar<EA>>") == "TFoo<TBar<EA>>", "a nested template is left alone");
+		Check(WithEnumTemplateArgs("TFoo<TBar<EA, EB>, EC>") == "TFoo<TBar<EA, EB>, enum EC>",
+			"the commas inside a nested template do not split the outer list");
+		Check(WithEnumTemplateArgs("TFoo<enum EA>") == "TFoo<enum EA>", "an enum argument is left alone");
+		Check(WithEnumTemplateArgs("TFoo<class A, struct B>") == "TFoo<class A, struct B>", "class and struct arguments are left alone");
+		Check(WithEnumTemplateArgs("TFoo<int, unsigned int, bool, float>") == "TFoo<int, unsigned int, bool, float>",
+			"builtin arguments are left alone");
+		Check(WithEnumTemplateArgs("TFoo<EA*, EB&>") == "TFoo<EA*, EB&>", "pointer and reference arguments are left alone");
+		Check(WithEnumTemplateArgs("TFoo<EA, int, 5>") == "TFoo<enum EA, int, 5>", "only the name argument of a mixed list changes");
+		Check(WithEnumTemplateArgs("TFoo<ns::EA>") == "TFoo<enum ns::EA>", "a qualified name gets the keyword");
+		Check(WithEnumTemplateArgs("UObject") == "UObject", "a name with no '<' is unchanged");
+		Check(WithEnumTemplateArgs("TFoo<>") == "TFoo<>", "an empty list is unchanged");
 	}
 
 	NameChecks();
