@@ -63,20 +63,23 @@ its `ci/VERSION-MAP.md`). Every loader build carries the version map as it stood
 works offline on every build in it. The signed feed (below) adds to that.
 
 **The build the loader is compiled for.** The loader compiles one Game-SDK per configuration, and
-`VersionMap::kBuiltCL` is the CL of that SDK. The client is built against CL-130045 (`Client\build_cl.txt`
-in the SDK) and the server against CL-127004 (`Server\build_cl.txt`); `Shared.props` reads the number
-from the file and passes it as `MODLOADER_BUILT_CL`. The `kBuiltCL` line in `version_map.generated.h`
-is the client's (CI keeps that line). A client build stops if that line differs from `Client\build_cl.txt`,
-if the file is missing, or if the newest layout table (`core/layout_table_<CL>.generated.h`) is for another CL.
-The server build has its own table, `core/layout_table_server_<CL>.generated.h`, with the same rule.
-The loader carries one layout table for each build it supports (CL-127004 and CL-130045), and the start check
-uses the one for the running build's own CL, or the newest when the build has none.
+`VersionMap::kBuiltCL` is the CL of that SDK. The client and the server are both built against CL-131596
+(`Client\build_cl.txt` and `Server\build_cl.txt` in the SDK); `Shared.props` reads the number from the
+file and passes it as `MODLOADER_BUILT_CL`. The `kBuiltCL` line in `version_map.generated.h` is the
+client's (CI keeps that line). A client build stops if that line differs from `Client\build_cl.txt`, if
+the file is missing, or if the newest layout table (`core/layout_table_<CL>.generated.h`) is for another
+CL. The server build has its own tables, `core/layout_table_server_<CL>.generated.h`.
+The loader carries one layout table for each build it supports (client: CL-127004, CL-130045 and
+CL-131596; server: CL-127004 and CL-131596), and the start check uses the one for the running build's own
+CL, or the newest when the build has none.
 The client's built-in rows still list every build it has run on, CL-127004 included, so the same
-files run on both. On CL-127004 the compiled offsets are not trusted, the Game-SDK globals are found
-by pattern, and a member that sits elsewhere on that build is read from the version map or the game. In the loader's
-layout table that is `UCrEnviroWaveTimerSubsystem::TimerActor` (0x90 on CL-127004, 0x98 from CL-128786)
-and `ACrCrafter::CraftComponent` (0x6D8 and 0x6E0). The start check leaves both out, so they do not
-count as a changed class. The server is compiled for CL-127004 and lists only that build, plus the builds a downloaded server file adds.
+files run on all of them. On a build other than CL-131596 the compiled offsets are not trusted, the
+Game-SDK globals are found by pattern, and a member that sits elsewhere on that build is read from the
+version map or the game. In the loader's layout table that is `UCrEnviroWaveTimerSubsystem::TimerActor`
+(0x90 on CL-127004, 0x98 from CL-128786) and `ACrCrafter::CraftComponent` (0x6D8 and 0x6E0). The start
+check leaves both out, so they do not count as a changed class. The server is compiled for CL-131596, but
+its built-in rows list CL-127004 only, plus the builds a downloaded server file adds: a server exe with
+no rows, a CL-131596 one included, starts with no plugins.
 
 **Not version map data.** Some values a plugin needs are not in the version map on purpose.
 
@@ -368,8 +371,8 @@ one exe, the server exe CI measured (CL-127004, PE time stamp `0x2E3595FF`, imag
 
 The server serves a row of this table only on that exe: the CL, the time stamp and the image size must
 all match. On any other exe the table is off, and unless a
-[downloaded version object map](#the-dedicated-servers-downloaded-version-map) names that exe, a plugin
-runs on its own patterns and rows, as it did before the table. The same applies to the lookups of absent
+[downloaded version object map](#the-dedicated-servers-downloaded-version-map) names that exe, the server
+starts with no plugins. The same applies to the lookups of absent
 members and of field and size rows, and to the class bound on native members: the server bounds only a
 member it has a row for on the running exe. The client's table and its lookups are unchanged. A plugin
 gets a function row from the server's version map only when it asks for the map key
@@ -381,8 +384,8 @@ size requests it makes on the client.
 plugin through `GetSdkGlobals` when the version map serves the running server build (the same match on CL,
 time stamp and image size as above), GObjects has passed the loader's structural check after engine init,
 and `FName::AppendString` was found (GWorld too, off the build the loader is compiled for). On any other server
-exe the loader resolves none of them, the SDK keeps its compiled offsets and `GetSdkGlobals` returns none, as
-before. With no downloaded version map the server lists and runs on CL-127004 only.
+exe the loader resolves none of them, `GetSdkGlobals` returns none and the server starts with no plugins.
+With no downloaded version map the server lists and runs on CL-127004 only.
 
 ## The dedicated server's downloaded version map
 
@@ -420,9 +423,8 @@ The file has the same format, the same Ed25519 signatures and the same trusted k
   replace the table: nothing of the table is served there. The file therefore has to hold every row that
   exe needs. For the loader's own patterns and its plugins' keys, a row the file lacks leaves them on
   their own patterns and rows.
-- **When rows are missing.** On an exe that neither the table nor the file names, no row is served and each plugin
-  runs on its own patterns and rows. The version check goes by build number alone: a build number that
-  neither has is refused. Where the running exe has rows but not one a plugin needs, the plugin gets
+- **When rows are missing.** On an exe that neither the table nor the file names, no row is served and the
+  server starts with no plugins, whatever build number the exe reports; `ModLoader.log` says why. Where the running exe has rows but not one a plugin needs, the plugin gets
   its own pattern or row if it has one for that exe, and otherwise the loader refuses that request and logs
   it. For a native member with no row, the plugin's compiled offset is used only on a build number it was
   built for. The fix is a newer file with the missing rows (or a newer loader); it is read at the next
@@ -446,16 +448,18 @@ The file has the same format, the same Ed25519 signatures and the same trusted k
   nothing until the `vmap-feed` release holds a server file, and the first one needs a manual run with
   `first_publish` set, as the client's did.
 - **The layout check.** The server runs the same start-up layout check as the client, against its own tables
-  (`core/layout_table_server_127004.generated.h`, made from the Game-SDK's Server folder with
-  `tools\Update-LayoutTable.ps1 -Server`, and `core/layout_table_server_131596.generated.h`, made from that
+  (`core/layout_table_server_127004.generated.h` and `core/layout_table_server_131596.generated.h`, each made
+  from its build's Game-SDK Server folder with `tools\Update-LayoutTable.ps1 -Server`, the older one from the
+  commit in `tools/layout-table-server-pins.json`; a table for a build newer than the SDK is made from that
   build's PDB with `tools/Update-LayoutTable-FromPdb.mjs`; a server reads the table for its own game build,
   or the newest one). It lists the classes the server build reads, not the client's UI
   and input ones. A changed class that the loader's own code, or a layout plugins keep compiled in, reads
   switches the plugins off for the session, with the changed classes in `ModLoader.log` (`[LayoutCheck]`
   lines, then `plugins are switched off for this session`). A class only a version map key names does not: a
   plugin that keeps that layout compiled in is refused, one that takes it from the version map is not, as on
-  the client. On a server game build other than CL-127004, a check that could not run adds a line to the list
-  that keeps the server's plugins off; on CL-127004 it warns and the server carries on. The compatibility
+  the client. On a server exe the version map does not serve, or serves for a build other than the SDK's and the
+  built-in table's, a check that could not run adds a line to the list that keeps the server's plugins off;
+  on the built-in table's exe (CL-127004) it warns and the server carries on. The compatibility
   report and the menu-state switch-off stay client-only. Every difference is logged as its own
   `[LayoutCheck]` line, so a false alarm on CL-127004 can be read from `ModLoader.log`. To exempt a member that
   only plugins read, at an offset that moves between builds, add it to `kPluginPerBuildMembers` in
