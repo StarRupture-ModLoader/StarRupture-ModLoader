@@ -479,8 +479,19 @@ namespace SdkGlobals
         return PointerAt<SDK::UCrCraftingComponent>(crafter, kCraftComponent);
     }
 
+    bool NamesAvailable()
+    {
+        return g_appendStringApplied || VersionMap::RunningExe().cl == VersionMap::kBuiltCL;
+    }
+
     SDK::UWorld* GetWorld()
     {
+        // The SDK's native wrappers find their function by name and call
+        // through null when they cannot, so with names empty the loader's
+        // callers get no world to call them on.
+        if (!NamesAvailable())
+            return nullptr;
+
         // Both members resolved (or, on the SDK's build, the compiled ones)
         // and an engine with a viewport: that viewport's world, null included.
         // Anything short of that is the GWorld global, as before. The offsets

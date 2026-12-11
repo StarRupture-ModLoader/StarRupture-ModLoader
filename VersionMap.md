@@ -466,10 +466,9 @@ The file has the same format, the same Ed25519 signatures and the same trusted k
   `ModLoader\version-map-server.v1.cache` to run on the built-in table alone.
 - **What the server checks.** The coverage rule the client uses (a game build from a file is kept only if
   it has a row for each loader entry and field) is empty on the server: the loader finds its own entries by
-  their own patterns and reads its own fields from the game, so the file needs no `ModLoader/` rows. On a
-  server build number other than the one the loader was compiled for, the loader reads its fields from
-  the game and uses a file's row only to cross-check (a rebuilt exe of the compiled build number keeps the
-  loader's compiled field offsets); if a field or a game global cannot be found it logs
+  their own patterns and reads its own fields from the game, so the file needs no `ModLoader/` rows. The
+  loader reads its fields from the game on every server build, never from a compiled offset, and uses a
+  file's row only to cross-check; if a field or a game global cannot be found it logs
   which and starts the game with no plugins. A plugin that takes its game data from the version map
   (`PLUGIN_MAP_MIGRATED`) runs on the second build with its fields read per build, from that build's rows.
   A plugin that does not stays refused there.

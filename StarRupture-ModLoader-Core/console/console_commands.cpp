@@ -1545,6 +1545,12 @@ namespace ModConsole
     // -----------------------------------------------------------------------
     static void Cmd_Clients(const std::vector<std::string>& args, Sink& out)
     {
+        if (!SdkGlobals::NamesAvailable())
+        {
+            out.Out("Names are unavailable on this game build, so connected clients cannot be listed.");
+            return;
+        }
+
         auto clients = NetworkChannel::GetClientManifests();
 
         if (clients.empty())

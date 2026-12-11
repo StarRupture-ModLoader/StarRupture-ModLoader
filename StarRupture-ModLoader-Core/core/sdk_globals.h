@@ -94,8 +94,12 @@ namespace SdkGlobals
     // engine is up; a dedicated server has no viewport), or when a member
     // did not resolve: Offsets::GWorld on kBuiltCL, else the GWorld that
     // ResolveAndApply found (null when none). A server takes the found one on
-    // every build.
+    // every build. Always null while NamesAvailable() is false.
     SDK::UWorld* GetWorld();
+
+    // False off the SDK's build when FName::AppendString was not found: every
+    // name reads empty, so an SDK call that looks something up by name fails.
+    bool NamesAvailable();
 
     // True when the SDK walks objects and names through the GObjects and
     // FName::AppendString that ResolveAndApply found (and VerifyGObjects
