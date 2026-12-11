@@ -1519,14 +1519,16 @@ namespace
                         ++sharedRows;
                         const LayoutCheck::TableRow* onServer = rowOf(server, s.name, sr.name);
                         const LayoutCheck::TableRow* onClient = rowOf(client127004, s.name, sr.name);
-                        if (onServer && onClient && !sameRow(*onServer, *onClient) && sameRow(sr, *onServer))
-                            ++serverOwn;
-                        else if (!sameRow(sr, cr) && !keysOnly && !PerBuildRule(s, sr))
+                        const bool split = onServer && onClient && !sameRow(*onServer, *onClient);
+                        const LayoutCheck::TableRow& expected = split ? *onServer : cr;
+                        if (!sameRow(sr, expected) && !keysOnly && !PerBuildRule(s, sr))
                         {
                             ++different;
-                            std::printf("  differs: %s::%s server %u/%u/%u client %u/%u/%u\n", s.name, sr.name, sr.offset, sr.size,
-                                sr.boolMask, cr.offset, cr.size, cr.boolMask);
+                            std::printf("  differs: %s::%s server %u/%u/%u expected %u/%u/%u\n", s.name, sr.name, sr.offset, sr.size,
+                                sr.boolMask, expected.offset, expected.size, expected.boolMask);
                         }
+                        else if (split && sameRow(sr, expected))
+                            ++serverOwn;
                     }
             }
             Check(sharedClasses > 0 && sharedRows > 0 && different == 0,
