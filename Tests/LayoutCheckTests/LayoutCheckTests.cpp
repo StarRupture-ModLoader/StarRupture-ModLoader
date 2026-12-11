@@ -1150,7 +1150,9 @@ namespace
         const auto has = [](const std::wstring& text, const wchar_t* part) { return text.find(part) != std::wstring::npos; };
         Check(has(log, L"did not finish starting within 120 seconds") && has(log, L"could not run")
             && has(log, L"plugins are switched off for this session"), "the log line says the game did not finish starting, with the seconds");
-        Check(has(log, L"Restarting usually fixes this."), "the log line says restarting usually fixes it");
+        for (const std::wstring* text : { &log, &header, &summary })
+            Check(has(*text, L"so the layout check could not run") && has(*text, L"Restarting usually fixes this.")
+                && !has(*text, L"not the game build"), "the log line and the dialog say the same: why, and that a restart helps");
         Check(has(header, L"did not finish starting within 120 seconds") && has(summary, L"did not finish starting within 120 seconds"),
             "the dialog says it, with the seconds");
         Check(has(header, L"message box of its own") && has(header, L"verify the game files in Steam"), "the dialog hints at a stuck game or damaged files");

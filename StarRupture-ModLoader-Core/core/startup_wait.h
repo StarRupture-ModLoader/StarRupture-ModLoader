@@ -65,24 +65,19 @@ namespace StartupWait
     inline std::wstring NotCheckedSummary()
     {
         return L"The game did not finish starting within " + std::to_wstring(TimeoutSeconds())
-            + L" seconds, so the ModLoader could not check it. Its plugins are switched off for this session.";
+            + L" seconds, so the layout check could not run. Plugins are switched off for this session. "
+              L"Restarting usually fixes this.";
     }
 
     // The dialog's header text for the CheckNotRun case (CRLF: the dialog's static
     // control does not render bare '\n' either).
     inline std::wstring NotCheckedHeader()
     {
-        return std::wstring(L"The game did not finish starting within ") + std::to_wstring(TimeoutSeconds())
-            + L" seconds, so the ModLoader could not check it.\r\n"
-              L"\r\n"
-              L"At startup the ModLoader waits for the game to finish starting, then checks that "
-              L"the game data its plugins read is where they expect it. That check never ran, and "
-              L"this is not the game build the ModLoader was made for, so it has switched its "
-              L"plugins off for this session: none will be loaded. This is deliberate, not a bug.\r\n"
+        return NotCheckedSummary() + L"\r\n"
               L"\r\n"
             + NotCheckedHint() + L"\r\n"
               L"\r\n"
-              L"You can play right now without plugins, or quit and try again. Your saves are "
+              L"You can play now without plugins, or quit and start the game again. Your saves are "
               L"untouched either way.";
     }
 }
