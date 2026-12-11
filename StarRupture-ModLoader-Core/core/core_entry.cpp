@@ -275,3 +275,11 @@ void Core_Detach(BOOL processTerminating)
     ShutdownAll();
     g_coreAttached = false;
 }
+
+// Exported for the Game SDK, which looks it up by name at run time to report a
+// failed function lookup in ModLoader.log.
+extern "C" __declspec(dllexport) void ModLoaderSdkWarning(const char* message)
+{
+    if (message)
+        LogToFile::Warn("%s", message);
+}
