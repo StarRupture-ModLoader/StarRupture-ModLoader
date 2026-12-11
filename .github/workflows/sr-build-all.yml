@@ -2,7 +2,8 @@ name: SR build all
 
 # Compile check, one result per component: loader Client, loader Server,
 # BetterDrone, BetterCheats, WAILA, Codex, plus the Plugin SDK interface
-# version check. Build steps and MSBuild arguments are copied from the
+# version check. The loader jobs also build and run the layout check and
+# version map tests. Build steps and MSBuild arguments are copied from the
 # loader's release.yml and the plugins' release.yml, minus everything that
 # tags, releases, uploads to Nexus or writes a manifest.
 #
@@ -173,6 +174,49 @@ jobs:
             build/${{ matrix.config }}/ModLoader/*.dll
           if-no-files-found: error
           retention-days: 3
+
+      # After the upload, so a failing test still leaves the build to look at.
+      - name: Test the layout check and the version map
+        shell: pwsh
+        env:
+          CONFIG: ${{ matrix.config }}
+        run: |
+          # Each program has to build, run and print its own pass line, so one
+          # that never ran cannot count as a pass.
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $counted = '^[1-9][0-9]* checks, 0 failed$'
+          $versionMap = 'Tests\VersionMapTests\VersionMapTests.vcxproj'
+          if ($env:CONFIG -eq 'Client Release') {
+            $tests = @(
+              @{ name = 'layout_check_tests'; project = 'Tests\LayoutCheckTests\LayoutCheckTests.vcxproj'; pass = '^All checks passed$'; extra = @() }
+              @{ name = 'version_map_tests'; project = $versionMap; pass = $counted; extra = @() }
+              @{ name = 'plugin_class_tests'; project = $versionMap; pass = $counted; extra = @('/p:BuiltFor130045=true') }
+            )
+          } else {
+            $tests = @(
+              @{ name = 'version_map_server_tests'; project = $versionMap; pass = $counted; extra = @() }
+            )
+          }
+
+          foreach ($test in $tests) {
+            $name = $test.name
+            $program = "build\tests\$name.exe"
+            if (Test-Path $program) { Remove-Item $program }
+            $extra = $test.extra
+            msbuild $test.project /p:Configuration="$env:CONFIG" /p:Platform=x64 @extra /m /nodeReuse:false /v:minimal
+            if ($LASTEXITCODE -ne 0) { throw "$name did not build (msbuild exit $LASTEXITCODE)" }
+            if (-not (Test-Path $program)) { throw "$name did not build: no $program" }
+
+            $global:LASTEXITCODE = $null
+            $output = @(& ".\$program")
+            $code = $LASTEXITCODE
+            $output
+            if ($null -eq $code -or $code -ne 0) { throw "$name failed (exit $code)" }
+            if (-not ($output -cmatch $test.pass)) { throw "$name ended without its pass line" }
+            $ok = @($output -cmatch '^\s*ok\s').Count
+            "TEST $name ($env:CONFIG): exit $code, $ok ok lines, last line: $($output[-1])"
+          }
 
   # ---- Plugins ----------------------------------------------------------
   plugin:

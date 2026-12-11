@@ -1,6 +1,7 @@
 # Tests
 
-Manual test projects. **Nothing in here is built by "Build Solution" or by CI.**
+Test projects. **Nothing in here is built by "Build Solution".** CI builds and runs LayoutCheckTests
+and VersionMapTests (`.github/workflows/sr-build-all.yml`); the others are run by hand.
 
 Each project appears in `StarRupture-ModLoader.sln` with `ActiveCfg` entries but no `Build.0`
 entries -- which is what unchecking *Build* in Configuration Manager does. Visual Studio still shows

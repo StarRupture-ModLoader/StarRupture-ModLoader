@@ -4,8 +4,8 @@
   VersionMap::ResolveMapKey, the loader's own rows (ResolveLoaderEntry) and
   the map fingerprint.
 
-  A manual test project, like the others under Tests: not part of the solution's
-  build and not run by CI. Build the project file directly:
+  Not part of the solution's build; CI builds and runs it (sr-build-all.yml). To
+  run it yourself, build the project file directly:
 
     msbuild Tests\VersionMapTests\VersionMapTests.vcxproj /p:Configuration="Client Release" /p:Platform=x64
 

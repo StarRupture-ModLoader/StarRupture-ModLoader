@@ -3,8 +3,8 @@
   LayoutCheckTests : a console test for the startup layout check. See Tests/README.md.
 
   Like PreloadTest, this project is in the solution but is deliberately NOT
-  built by "Build Solution" or by CI. Right-click it and pick Build, or build
-  the project file directly:
+  built by "Build Solution". CI builds and runs it (sr-build-all.yml). To run it
+  yourself, right-click it and pick Build, or build the project file directly:
 
     msbuild Tests\LayoutCheckTests\LayoutCheckTests.vcxproj /p:Configuration="Client Release" /p:Platform=x64
 
