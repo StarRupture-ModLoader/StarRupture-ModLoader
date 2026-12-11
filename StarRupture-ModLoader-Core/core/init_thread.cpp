@@ -165,11 +165,15 @@ static void SwitchOffChangedLayoutUsers(const LayoutCheck::Result& layout)
 // refused and the preload plugins shut down, and the game goes on without
 // plugins. `reason` is the first log line, `lines` the details.
 // Called on the init thread with the game thread parked in the engine-init hook.
-static void EnterServerSafeOff(const std::vector<std::string>& lines, const wchar_t* reason)
+static void EnterServerSafeOff(const std::vector<std::string>& lines, const wchar_t* reason,
+    StartupWait::SafeOffKind kind = StartupWait::SafeOffKind::Mismatch)
 {
     PluginManager::RefusePluginLoads();
     PreloadManager::Shutdown();
-    ModLoaderLogger::LogError(L"[init] %s -- plugins are switched off for this session", reason);
+    if (kind == StartupWait::SafeOffKind::CheckNotRun)
+        ModLoaderLogger::LogError(L"%s", StartupWait::NotCheckedLogLine().c_str());
+    else
+        ModLoaderLogger::LogError(L"[init] %s -- plugins are switched off for this session", reason);
     for (const std::string& line : lines)
         ModLoaderLogger::LogWarn(L"[init] %S", line.c_str());
     Splash::Close();
@@ -452,7 +456,7 @@ DWORD WINAPI MainInitThreadProc(LPVOID)
     PluginWatchdog::Start();
     LogToFile::Info("[init] WorldBeginPlay + EngineTick hooks installed");
 
-    [[maybe_unused]] const bool engineWaitTimedOut = WaitForEnginePhase();
+    const bool engineWaitTimedOut = WaitForEnginePhase();
 
     // Not before this point: until GuardedMain the engine's static-init crash
     // filter turns a fault on any thread into a silent ExitProcess. The engine
@@ -489,10 +493,10 @@ DWORD WINAPI MainInitThreadProc(LPVOID)
     LayoutCheck::Result layout;
     // Whether the check ran: it has to have.
     bool layoutRan = false;
+    // Read once: the same answer decides whether the check runs and which
+    // wording a skipped check gets.
+    const bool engineInitSeen = Hooks::EngineInit::IsEngineInitialized();
     {
-        // Read once: the same answer decides whether the check runs and which
-        // wording a skipped check gets.
-        const bool engineInitSeen = Hooks::EngineInit::IsEngineInitialized();
         if (engineInitSeen)
         {
             layoutRan = LayoutCheck::Run(layout, VersionMap::RunningExe().cl);
@@ -558,7 +562,8 @@ DWORD WINAPI MainInitThreadProc(LPVOID)
         unresolved.insert(unresolved.end(), unproven.begin(), unproven.end());
         if (!unresolved.empty())
         {
-            EnterServerSafeOff(unresolved, L"This server game build is not fully known");
+            EnterServerSafeOff(unresolved, L"This server game build is not fully known",
+                StartupWait::ClassifySafeOff(engineInitSeen, engineWaitTimedOut));
             return 0;
         }
     }

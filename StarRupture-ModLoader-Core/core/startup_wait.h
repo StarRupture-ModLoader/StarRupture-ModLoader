@@ -51,7 +51,8 @@ namespace StartupWait
     inline std::wstring NotCheckedLogLine()
     {
         return L"[init] The game did not finish starting within " + std::to_wstring(TimeoutSeconds())
-            + L" seconds, so the layout check could not run -- plugins are switched off for this session";
+            + L" seconds, so the layout check could not run -- plugins are switched off for this session. "
+              L"Restarting usually fixes this.";
     }
 
     inline const wchar_t* NotCheckedHint()
