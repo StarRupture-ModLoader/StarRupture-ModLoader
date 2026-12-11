@@ -6,9 +6,9 @@
 // The pieces of the Stage 2 wait that need no game, as plain functions of their
 // inputs so they can be tested without one.
 //
-// The wait for the engine's init signal has a fixed deadline. On a game build
-// other than the SDK's own the loader then switches plugins off, because the
-// layout check could not run. When the wait ran out that is not a layout
+// The wait for the engine's init signal has a fixed deadline. The loader then
+// switches plugins off, on every game build, because the layout check could not
+// run. When the wait ran out that is not a layout
 // mismatch -- nothing was compared -- and the player is told what happened: the
 // game did not finish starting. A check that ran and found a changed layout, or
 // a hook that failed to install (so no wait took place), keeps its own wording.

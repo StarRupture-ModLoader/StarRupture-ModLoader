@@ -314,16 +314,17 @@ namespace VersionMap
 #endif
 		}
 
-		// Whether a row of kBuiltCL was made on the exe this loader's own
-		// patterns were written for. On the server that is the table's exe, not
-		// a rebuilt one of the same CL.
+		// Whether a row was made on an exe this loader's own patterns were
+		// written for. On the client that is kBuiltCL. On the server it is the
+		// table's exe of any build its SDK was made for, not a rebuilt one of
+		// the same CL.
 		bool OnBuiltExe(const Candidate& row)
 		{
-			if (row.gameCL != kBuiltCL)
-				return false;
 #if defined(MODLOADER_CLIENT_BUILD)
-			return true;
+			return row.gameCL == kBuiltCL;
 #else
+			if (!IsSdkBuild(row.gameCL))
+				return false;
 			const MapData& table = BaselineMap();
 			return std::any_of(table.builds.begin(), table.builds.end(), [&](const MapBuild& b)
 			{
@@ -589,10 +590,10 @@ namespace VersionMap
 		const bool migrated = (built.mapFlags & PLUGIN_MAP_MIGRATED) != 0;
 		// The changed classes are the layout table of the running build (or the
 		// fallback, LayoutCheck::kFallbackCL, when the build has none) against
-		// the game. A plugin that names the build it runs on, when that is not kBuiltCL, was
-		// compiled against that build's layouts.
+		// the game. A plugin that names the build it runs on, when no SDK of the
+		// loader's was made for that build, was compiled against its layouts.
 		if (interfaceVersion >= kFirstMapInterface && built.declared && built.gameCL != 0
-			&& running.cl == built.gameCL && running.cl != kBuiltCL)
+			&& running.cl == built.gameCL && !IsSdkBuild(running.cl))
 			return {};
 		// The SDK names (not the /Script/ forms); the first two by name, so
 		// the reason fits the plugin list's line.
@@ -641,6 +642,16 @@ namespace VersionMap
 		return "CL-" + std::to_string(build.gameCL) + (build.declared ? "" : " (none declared)");
 	}
 
+	std::vector<std::string> UnprovenBoot(bool layoutRan, bool onResolvedGlobals)
+	{
+		std::vector<std::string> lines;
+		if (!layoutRan)
+			lines.push_back("The layout check did not run on this game build");
+		if (!onResolvedGlobals)
+			lines.push_back("GObjects or FName::AppendString was not found on this build");
+		return lines;
+	}
+
 	bool ServesExe(const Exe& running)
 	{
 		return MapServes(running);
@@ -656,10 +667,7 @@ namespace VersionMap
 		};
 		need(gobjects != 0, "GObjects");
 		need(appendString != 0, "FName::AppendString");
-#if !defined(MODLOADER_SERVER_BUILD)
-		if (running.cl != kBuiltCL)
-#endif
-			need(gworld != 0, "GWorld");
+		need(gworld != 0, "GWorld");
 		return missing.empty() ? std::string() : missing + " not found on CL-" + std::to_string(running.cl);
 	}
 
@@ -1582,14 +1590,14 @@ namespace VersionMap
 					value = ValueOf(*row);
 					how   = RowLabel(*row);
 				}
-				else if (onBuilt && haveBuilt && !anySize && running.cl == kBuiltCL
+				else if (onBuilt && haveBuilt && !anySize && IsSdkBuild(running.cl)
 					&& (LayoutChanged(request.className) || SupersChanged(request.className)))
 				{
 					// The compiled offset is the SDK's, and the layout check
 					// found this class, or one it derives from, laid out
-					// otherwise on this build. On kBuiltCL the check compares the
-					// loader's SDK with the game, so it says nothing about a
-					// plugin whose SDK is another build, the one running.
+					// otherwise on this build. On any other build the check
+					// compares another build's layouts with the game, so it says
+					// nothing about a plugin whose SDK is the one running.
 					error = "no row for " + ClText(running.cl) + ", and the layout check found " + request.className
 						+ " or a class it derives from changed on this build, so its built offset is not used";
 					return false;
