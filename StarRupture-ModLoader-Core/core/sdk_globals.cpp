@@ -163,16 +163,37 @@ namespace SdkGlobals
             }
             return ok;
         }
+
+        // The SDK's event wrappers look their function up through this, not at
+        // the address compiled into it. A function the class does not have
+        // gets the stand-in, which ProcessEvent skips.
+        SDK::UFunction* FindEventFunction(const SDK::UObject* object, uint64_t name)
+        {
+            SDK::UFunction* function = object->Class->GetFunction(reinterpret_cast<const SDK::FName&>(name));
+            return function ? function : reinterpret_cast<SDK::UFunction*>(SDK::InSDKUtils::InertFunction);
+        }
+
+        // Stands in for FName::AppendString: leaves every name empty.
+        void AppendNoName(const SDK::FName*, SDK::FString&) {}
     }
 
     void ResolveAndApply()
     {
+        // No SDK call may jump to an address compiled for another game build.
+        // The resolved AppendString replaces the stand-in below; off the SDK's
+        // build, a miss keeps it.
+        SDK::InSDKUtils::FindFunctionOverride = &FindEventFunction;
+        const bool onSdkBuild = VersionMap::RunningExe().cl == VersionMap::kBuiltCL;
+        if (!onSdkBuild)
+            SDK::FName::InitManually(reinterpret_cast<void*>(&AppendNoName));
+
         // The server's map holds the rows of the one exe it was measured on.
         // On any other the SDK keeps its Offsets:: values, as it did before
         // these were resolved on the server, and plugins are handed nothing.
         if (!VersionMap::ServesExe(VersionMap::RunningExe()))
         {
-            ModLoaderLogger::LogInfo(L"[SdkGlobals] The version map has no rows for this exe; the SDK keeps its built-in Offsets::");
+            ModLoaderLogger::LogInfo(L"[SdkGlobals] The version map has no rows for this exe; the SDK keeps its built-in Offsets::%s",
+                onSdkBuild ? L"" : L", with names empty");
             return;
         }
 
@@ -184,8 +205,8 @@ namespace SdkGlobals
         Global gWorld       { "GWorld",       ScanPatterns::GWorld_EngineLoopTick, SDK::Offsets::GWorld };
 
         // Each override stands on its own: a miss on one row says nothing
-        // about another row's bytes. Any miss keeps the SDK on Offsets:: for
-        // that global only, exactly as before.
+        // about another row's bytes. Any miss keeps the SDK as it was for
+        // that global only.
         if (Resolve(gObjects))
         {
             LogApplied(gObjects, base);
@@ -223,7 +244,7 @@ namespace SdkGlobals
 
         ModLoaderLogger::LogInfo(L"[SdkGlobals] SDK uses the %s GObjects and the %s FName::AppendString",
             g_gObjectsOverridden ? L"resolved" : L"built-in",
-            appendString.address ? L"resolved" : L"built-in");
+            appendString.address ? L"resolved" : onSdkBuild ? L"built-in" : L"stand-in");
     }
 
     bool VerifyGObjects()

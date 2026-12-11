@@ -36,10 +36,14 @@ namespace SdkGlobals
 {
     // Resolves all four. GObjects and FName::AppendString are each handed to
     // the SDK (InitManually) when their own pattern resolves, and logged
-    // against Offsets::; a miss keeps that one on Offsets::, exactly as
-    // before. GNames and GWorld are logged only -- the SDK has no run-time
-    // entry point for either, and its Offsets:: values for them are not the
-    // engine globals. Does nothing on an exe VersionMap::ServesExe refuses.
+    // against Offsets::. A miss keeps GObjects on Offsets::, and AppendString
+    // too on the SDK's own build; on any other build an unfound AppendString
+    // leaves names empty, so nothing jumps to a compiled address. For the same
+    // reason the SDK's event wrappers find their UFunction in the object's
+    // class, on every build. GNames and GWorld are logged only -- the SDK has
+    // no run-time entry point the loader needs for either, and its Offsets::
+    // values for them are not the engine globals. On an exe
+    // VersionMap::ServesExe refuses nothing is resolved.
     void ResolveAndApply();
 
     // Checks that the GObjects the SDK now uses has the shape of the engine's
