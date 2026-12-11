@@ -64,21 +64,25 @@ its `ci/VERSION-MAP.md`). Every loader build carries the version map as it stood
 works offline on every build in it. The signed feed (below) adds to that.
 
 **The build the loader is compiled for.** The loader compiles one Game-SDK per configuration, and
-`VersionMap::kBuiltCL` is the CL of that SDK. The client is built against CL-130045 (`Client\build_cl.txt`
-in the SDK) and the server against CL-127004 (`Server\build_cl.txt`); `Shared.props` reads the number
+`VersionMap::kBuiltCL` is the CL of that SDK. The client is built against CL-131596 (`Client\build_cl.txt`
+in the SDK) and so is the server (`Server\build_cl.txt`); `Shared.props` reads the number
 from the file and passes it as `MODLOADER_BUILT_CL`. The `kBuiltCL` line in `version_map.generated.h`
 is the client's (CI keeps that line). A client build stops if that line differs from `Client\build_cl.txt`,
 if the file is missing, or if there is no layout table (`core/layout_table_<CL>.generated.h`) for that CL.
 The server build has its own tables, `core/layout_table_server_<CL>.generated.h`, with the same rule. The
 client loader carries a layout table for CL-127004, CL-130045 and CL-131596, and the start check uses the one
-for the running build's own CL, or the SDK's (CL-130045) when the build has none. A server build with none
+for the running build's own CL, or CL-130045's when the build has none. A server build with none
 takes the newest.
 The client's built-in rows still list every build it has run on, CL-127004 included, so the same
-files run on both. On CL-127004 the compiled offsets are not trusted, the Game-SDK globals are found
-by pattern, and a member that sits elsewhere on that build is read from the version map or the game. In the loader's
-layout table that is `UCrEnviroWaveTimerSubsystem::TimerActor` (0x90 on CL-127004, 0x98 from CL-128786)
-and `ACrCrafter::CraftComponent` (0x6D8 and 0x6E0). The start check leaves both out, so they do not
-count as a changed class. The server is compiled for CL-127004 and lists only that build, plus the builds a downloaded server file adds.
+files run on both. On any other client build than CL-131596 the compiled offsets are not trusted, the
+Game-SDK globals are found by pattern, and a member that sits elsewhere is read from the version map or the
+game. In the loader's layout table that is `UCrEnviroWaveTimerSubsystem::TimerActor` (0x90 on CL-127004,
+0x98 from CL-128786) and `ACrCrafter::CraftComponent` (0x6D8 and 0x6E0). The start check leaves both out, so
+they do not count as a changed class. The server's built-in rows list CL-127004 only, plus the builds a
+downloaded server file adds; on every server build the fields and GWorld come from the version map or the
+game, and plugins run only when the layout check ran and GObjects and `FName::AppendString` were found.
+No SDK call jumps to a compiled address: an event wrapper finds its function in the object's class, and off
+the SDK's build an unfound `FName::AppendString` leaves names empty.
 
 **Not version map data.** Some values a plugin needs are not in the version map on purpose.
 
@@ -410,9 +414,9 @@ size requests it makes on the client.
 (GObjects, GNames, `FName::AppendString` and GWorld) through the same registry rows, and hands them to a
 plugin through `GetSdkGlobals` when the version map serves the running server build (the same match on CL,
 time stamp and image size as above), GObjects has passed the loader's structural check after engine init,
-and `FName::AppendString` was found (GWorld too, off the build the loader is compiled for). On any other server
-exe the loader resolves none of them, the SDK keeps its compiled offsets and `GetSdkGlobals` returns none, as
-before. With no downloaded version map the server lists and runs on CL-127004 only.
+and `FName::AppendString` was found (GWorld too, on every server). On any other server
+exe the loader resolves none of them, the SDK keeps its compiled offsets (off the SDK's build, names come out
+empty) and `GetSdkGlobals` returns none. With no downloaded version map the server lists and runs on CL-127004 only.
 
 ## The dedicated server's downloaded version map
 
@@ -484,8 +488,8 @@ The file has the same format, the same Ed25519 signatures and the same trusted k
   switches the plugins off for the session, with the changed classes in `ModLoader.log` (`[LayoutCheck]`
   lines, then `plugins are switched off for this session`). A class only a version map key names does not: a
   plugin that keeps that layout compiled in is refused, one that takes it from the version map is not, as on
-  the client. On a server game build other than CL-127004, a check that could not run adds a line to the list
-  that keeps the server's plugins off; on CL-127004 it warns and the server carries on. The compatibility
+  the client. On a server, a check that could not run adds a line to the list
+  that keeps the server's plugins off. The compatibility
   report and the menu-state switch-off stay client-only. Every difference is logged as its own
   `[LayoutCheck]` line, so a false alarm on CL-127004 can be read from `ModLoader.log`. To exempt a member that
   only plugins read, at an offset that moves between builds, add it to `kPluginPerBuildMembers` in

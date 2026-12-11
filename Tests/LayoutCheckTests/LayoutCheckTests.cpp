@@ -87,8 +87,8 @@ namespace
     // The loader's own table, with what reads each class.
     const auto kLoaderTable = []
     {
-        return LayoutCheck::ReadTable(SrLayoutTable_130045::kNames, SrLayoutTable_130045::kClasses, SrLayoutTable_130045::kRows,
-            SrLayoutTable_130045::kConsumers, SrLayoutTable_130045::kClassConsumers);
+        return LayoutCheck::ReadTable(SrLayoutTable_131596::kNames, SrLayoutTable_131596::kClasses, SrLayoutTable_131596::kRows,
+            SrLayoutTable_131596::kConsumers, SrLayoutTable_131596::kClassConsumers);
     };
 
     const LayoutCheck::TableClass* ClassNamed(const std::vector<LayoutCheck::TableClass>& table, const char* name)
@@ -433,12 +433,12 @@ namespace
         Check(Contains(whole, "UPerBuild::Resolved: offset SDK 0x30, game 0x48"), "without a per-build rule every row is compared");
     }
 
-    // The loader's table is generated from the Client SDK (CL 130045). The
+    // The loader's table is generated from the Client SDK (CL 131596). The
     // two members of its scope that sit elsewhere on CL 127004 are per-build
     // members, so a 127004 game is not a changed layout.
     void ClientTableOnEitherBuild()
     {
-        std::printf("The loader's table on a 130045 and a 127004 game\n");
+        std::printf("The loader's table on a 131596 and a 127004 game\n");
 
         Check(LayoutCheck::IsPluginPerBuildMember("UCrEnviroWaveTimerSubsystem", "TimerActor"),
             "UCrEnviroWaveTimerSubsystem::TimerActor is a per-build member");
@@ -446,7 +446,7 @@ namespace
             && !LayoutCheck::IsPluginPerBuildMember("ACrCrafter", "TimerActor"),
             "only that class and member");
 
-        Check(SrLayoutTable_130045::kBuiltCL == 130045, "the table is the 130045 one");
+        Check(SrLayoutTable_131596::kBuiltCL == 131596, "the table is the 131596 one");
         const std::vector<LayoutCheck::TableClass> table = kLoaderTable();
 
         const LayoutCheck::Result same = CompareWith(table, AsGame(table));
@@ -1203,7 +1203,7 @@ namespace
         Check(kTables[0].cl == SrLayoutTable_127004::kBuiltCL && kTables[1].cl == SrLayoutTable_130045::kBuiltCL
             && kTables[2].cl == SrLayoutTable_131596::kBuiltCL,
             "each entry's CL is its table's own");
-        Check(LayoutCheck::kClientFallbackCL == 130045, "the fallback is the table of the SDK, 130045");
+        Check(LayoutCheck::kClientFallbackCL == 130045, "a build with no table takes the 130045 one");
 
         for (const LayoutCheck::TableEntry& entry : kTables)
         {
@@ -1230,7 +1230,7 @@ namespace
         Check(LayoutCheck::TableCLFor(128786) == 130045 && LayoutCheck::TableCLFor(129402) == 130045
             && LayoutCheck::TableCLFor(140000) == 130045 && LayoutCheck::TableCLFor(120000) == 130045
             && LayoutCheck::TableCLFor(0) == 130045,
-            "a build with no table is checked against the SDK's table");
+            "a build with no table is checked against the 130045 table");
 
         // A 127004 run selects the 127004 table, and that table is the real
         // 127004 layout (v1.26.1's table, made from the 127004 SDK): nothing
@@ -1329,13 +1329,14 @@ namespace
 
 namespace
 {
-    // The loader is compiled with the SDK's offsets, so a client table for a
-    // newer build may differ from the SDK's only where its code reads nothing.
-    void NewerClientTable()
+    // The loader is compiled with the SDK's offsets, so the table older builds
+    // with none of their own take may differ from the SDK's only where its code
+    // reads nothing.
+    void FallbackClientTable()
     {
-        std::printf("The 131596 client table against the SDK's\n");
+        std::printf("The 130045 client table against the SDK's\n");
         const std::vector<LayoutCheck::TableClass> sdk = kLoaderTable();
-        const std::vector<LayoutCheck::TableClass> newer = LayoutCheck::TableFor(131596).read();
+        const std::vector<LayoutCheck::TableClass> fallback = LayoutCheck::TableFor(130045).read();
 
         const auto sameRows = [](const LayoutCheck::TableClass& a, const LayoutCheck::TableClass& b)
         {
@@ -1346,12 +1347,12 @@ namespace
                         && x.boolMask == y.boolMask;
                 });
         };
-        bool sameClasses = sdk.size() == newer.size();
+        bool sameClasses = sdk.size() == fallback.size();
         bool onlyKeys = true;
         std::vector<std::string> differ;
         for (const LayoutCheck::TableClass& a : sdk)
         {
-            const LayoutCheck::TableClass* b = ClassNamed(newer, a.name);
+            const LayoutCheck::TableClass* b = ClassNamed(fallback, a.name);
             if (!b || std::string(a.path) != b->path || a.consumers != b->consumers)
             {
                 sameClasses = false;
@@ -1366,10 +1367,10 @@ namespace
         Check(differ == std::vector<std::string>{ "ACrCorporationsOwner" } && onlyKeys,
             "they differ in ACrCorporationsOwner alone, which only a version map key names");
 
-        const LayoutCheck::Result result = CompareWith(sdk, AsGame(newer));
+        const LayoutCheck::Result result = CompareWith(sdk, AsGame(fallback));
         const LayoutCheck::Verdict verdict = LayoutCheck::Decide(sdk, result);
         Check(verdict.changed == std::vector<std::string>{ "ACrCorporationsOwner" } && !verdict.safeOff
-            && verdict.featuresOff.empty(), "the SDK's table on a 131596 layout switches nothing off");
+            && verdict.featuresOff.empty(), "the SDK's table on a 130045 layout switches nothing off");
     }
 }
 
@@ -1737,7 +1738,7 @@ int main()
     NewTableOnARealLayoutOf127004();
     OldLoaderOn130045();
     TablePerBuild();
-    NewerClientTable();
+    FallbackClientTable();
     ServerTable();
     MembersTheGameDoesNotReflect();
     ConsumersDecideWhatStops();

@@ -19,7 +19,7 @@ namespace VersionMap { struct LiveField; }
 // (tools\Update-LayoutTable.ps1 regenerates one). The loader carries one table
 // for each game build it supports (layout_tables.h): the running game is
 // checked against the table of its own CL. A build with no table of its own
-// takes the Client SDK's table on a client and the newest on a server
+// takes the one kClientFallbackCL names on a client and the newest on a server
 // (kFallbackCL). Run() walks the running game's reflection data once
 // and logs every class whose layout no longer matches: after a game update
 // that is the list of SDK types that now read the wrong bytes. Members the

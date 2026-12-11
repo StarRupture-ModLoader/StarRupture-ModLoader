@@ -12,11 +12,11 @@
 // The layout tables the loader carries, one per game build it checks, oldest
 // first (tools\Update-LayoutTable.ps1 writes each into its own file and
 // namespace). The running game's own CL picks the table it is checked against
-// (LayoutCheck::SelectTable). A table may be newer than the SDK the loader is
-// built against (VersionMap::kBuiltCL): the code compiled from that SDK must
-// then read nothing that differs between the two (LayoutCheckTests). A client
-// build with no table of its own is checked against the SDK's table
-// (kClientFallbackCL), a server build against the newest. A table for a new
+// (LayoutCheck::SelectTable). A table may be older or newer than the SDK the
+// loader is built against (VersionMap::kBuiltCL): the code compiled from that
+// SDK must then read nothing that differs between the two (LayoutCheckTests).
+// A client build with no table of its own is checked against the one
+// kClientFallbackCL names, a server build against the newest. A table for a new
 // build is listed here (include, Read function, list entry) and in the Core and
 // LayoutCheckTests projects.
 //
