@@ -58,12 +58,14 @@
 namespace VersionMap
 {
 
-// The server's build here is the one the loader's start check was written for.
-static_assert(kBuiltCL == 127004, "the server table is measured on CL-127004; move it with kBuiltCL");
+// kBuiltCL is the game build of the server SDK (Server/build_cl.txt). The rows below are
+// served by exe identity (CL, stamp, size), so they may be for an older build than the SDK,
+// but never for a newer one.
 
 inline constexpr std::array<Build, 1> kServerBuilds = {{
 	{ 127004, 0x2E3595FF, 0x0E2A8000, "server steam_build 25642172" },
 }};
+static_assert(kBuiltCL >= kServerBuilds.back().gameCL, "the server rows are for a newer build than the server SDK; move Server/build_cl.txt");
 
 inline constexpr std::array<FunctionRow, 46> kServerFunctionRows = {{
 	// ACrAPHelper::GetBoxCollisionResult

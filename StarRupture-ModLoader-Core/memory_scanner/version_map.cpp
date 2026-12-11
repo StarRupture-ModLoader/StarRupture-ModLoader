@@ -656,7 +656,9 @@ namespace VersionMap
 		};
 		need(gobjects != 0, "GObjects");
 		need(appendString != 0, "FName::AppendString");
+#if !defined(MODLOADER_SERVER_BUILD)
 		if (running.cl != kBuiltCL)
+#endif
 			need(gworld != 0, "GWorld");
 		return missing.empty() ? std::string() : missing + " not found on CL-" + std::to_string(running.cl);
 	}

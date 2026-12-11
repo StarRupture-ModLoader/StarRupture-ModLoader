@@ -21,7 +21,8 @@ name: SR layout drift
 # file says which those are; tools/Update-LayoutTable.ps1 -Server reads that
 # list. A second job (layout-drift-server) runs that script on Windows instead
 # of repeating the project-file reading here, so CI and the script cannot
-# disagree about which files the server reads.
+# disagree about which files the server reads. An older server table made from
+# the SDK uses the Game-SDK commit in tools/layout-table-server-pins.json.
 #
 # Fix a red run: tools/Update-LayoutTable.ps1 (the failure text says how) and
 # commit the result with the change.
@@ -35,6 +36,7 @@ on:
       - 'StarRupture SDK'
       - 'tools/Update-LayoutTable.ps1'
       - 'tools/layout-table-pins.json'
+      - 'tools/layout-table-server-pins.json'
       - '.github/workflows/sr-layout-drift.yml'
   push:
     branches: [main]
@@ -44,6 +46,7 @@ on:
       - 'StarRupture SDK'
       - 'tools/Update-LayoutTable.ps1'
       - 'tools/layout-table-pins.json'
+      - 'tools/layout-table-server-pins.json'
       - '.github/workflows/sr-layout-drift.yml'
 
 permissions: {}
@@ -289,9 +292,11 @@ jobs:
         working-directory: loader
         shell: bash
         run: |
-          # The Server folder's build_cl.txt (which sets the server build's kBuiltCL
-          # in Shared.props) and the assert in version_map.server.h are one number,
-          # and a server table for that CL exists. A table for a newer CL is made
+          # The Server folder's build_cl.txt sets the server build's kBuiltCL in
+          # Shared.props. version_map.server.h serves rows by exe identity and may be
+          # for an older build than that, never a newer one (its static_assert), and
+          # a server table for the SDK's CL exists. Every older table is pinned to
+          # the Game-SDK commit it was made from. A table for a newer CL is made
           # from the game's PDB (tools/Update-LayoutTable-FromPdb.mjs), not from the
           # SDK: it carries a marker line, is listed newest-last in layout_tables.h,
           # and is not made again here.
@@ -309,11 +314,35 @@ jobs:
             echo "::error::there is no server layout table for CL '$sdkcl', the Game-SDK submodule's Server/build_cl.txt"
             fail=1
           fi
-          built="$(sed -nE 's/.*static_assert\([[:space:]]*kBuiltCL[[:space:]]*==[[:space:]]*([0-9]+).*/\1/p' "$C/hooks/game/version_map.server.h" | head -n1)"
-          if [ "$built" != "$sdkcl" ]; then
-            echo "::error::Server/build_cl.txt says '$sdkcl' but version_map.server.h asserts the server's kBuiltCL is '$built'"
+          builds="$(sed -nE '/kServerBuilds = /,/\}\};/s/^[[:space:]]*\{[[:space:]]*([0-9]+),.*/\1/p' "$C/hooks/game/version_map.server.h" | sort -n)"
+          built="$(printf '%s\n' "$builds" | tail -n1)"
+          if [ -z "$built" ]; then
+            echo "::error::Could not read the server builds from $C/hooks/game/version_map.server.h"
             fail=1
+          elif [ "$built" -gt "$sdkcl" ]; then
+            echo "::error::version_map.server.h has rows for CL $built but Server/build_cl.txt says '$sdkcl'; the rows must not be for a newer build than the server SDK"
+            fail=1
+          elif ! printf '%s\n' "$builds" | grep -qx "$sdkcl"; then
+            echo "::warning::version_map.server.h has no rows for CL $sdkcl, the server SDK's build; a server of that build gets rows only from a downloaded server file"
           fi
+          pins=tools/layout-table-server-pins.json
+          pinned="$(jq -r 'keys[]' "$pins" | tr -d '\r' | sort -n)"
+          older=""
+          for cl in $tables; do
+            if [ "$cl" -lt "$sdkcl" ]; then older="$older$cl"$'\n'; fi
+          done
+          for cl in $(comm -23 <(printf '%s' "$older" | sort) <(printf '%s\n' "$pinned" | sort)); do
+            echo "::error::core/layout_table_server_$cl.generated.h has no Game-SDK commit in $pins"
+            fail=1
+          done
+          for cl in $(comm -13 <(printf '%s' "$older" | sort) <(printf '%s\n' "$pinned" | sort)); do
+            echo "::error::$pins pins CL $cl, which is not an older table in core/"
+            fail=1
+          done
+          for cl in $(jq -r 'to_entries[] | select(.value | test("^[0-9a-f]{40}$") | not) | .key' "$pins" | tr -d '\r'); do
+            echo "::error::the pin for CL $cl in $pins is not a full 40-character commit sha"
+            fail=1
+          done
           for cl in $tables; do
             if [ "$cl" -gt "$sdkcl" ] && ! sed -n 2p "$C/core/layout_table_server_$cl.generated.h" | grep -qF '// layout-table-source: game PDB (tools/Update-LayoutTable-FromPdb.mjs), not the SDK'; then
               echo "::error::server layout table $cl is newer than the SDK's $sdkcl, so it must come from the game's PDB: line 2 needs the layout-table-source marker"
@@ -330,10 +359,10 @@ jobs:
             echo "::error::kServerTables in layout_tables.h lists '$(echo $listed)' but the tables in core/ are '$(echo $tables)'; list every table, oldest first, newest last"
             fail=1
           fi
-          echo "server tables: $(echo $tables); Server/build_cl.txt $sdkcl; version_map.server.h kBuiltCL $built"
+          echo "server tables: $(echo $tables); Server/build_cl.txt $sdkcl; version_map.server.h newest rows CL $built"
           exit $fail
 
-      - name: Make the server table again and diff it with the committed one
+      - name: Make every server table again and diff it with the committed one
         id: regen
         working-directory: loader
         shell: pwsh
@@ -344,35 +373,58 @@ jobs:
           $gen = Join-Path $env:GITHUB_WORKSPACE 'ci\ci\layout-table.mjs'
           $plugin = Join-Path $env:GITHUB_WORKSPACE 'plugin-sdk\tools\rule3-allow.json'
           $core = Join-Path $PWD 'StarRupture-ModLoader-Core\core'
-          # Only the table of the SDK's own CL is made again; newer ones come from the game's PDB.
-          $sdkCl = (Get-Content -Raw -LiteralPath 'StarRupture SDK\Server\build_cl.txt').Trim()
-          $committed = Get-Item -LiteralPath (Join-Path $core "layout_table_server_$sdkCl.generated.h")
-          $kept = Join-Path $env:RUNNER_TEMP 'committed-server-table.h'
-          Copy-Item -LiteralPath $committed.FullName -Destination $kept
+          $script:stale = $false
 
-          # The script's own messages only: the generator also prints the table.
-          & .\tools\Update-LayoutTable.ps1 -Server -Generator $gen -PluginSdk $plugin |
-              Where-Object { $_ -match '^(Server sources|layout-table:|Wrote )' }
+          function Test-ServerTable([string]$Cl, [hashtable]$Source) {
+              $committed = Join-Path $core "layout_table_server_$Cl.generated.h"
+              $kept = Join-Path $env:RUNNER_TEMP "committed-server-table-$Cl.h"
+              Copy-Item -LiteralPath $committed -Destination $kept
 
-          # The committed file has CRLF when checked out on Windows; the
-          # generator never writes it, so compare without it.
-          $made = Join-Path $core $committed.Name
-          $a = (Get-Content -Raw -LiteralPath $kept) -replace "`r`n", "`n"
-          $b = if (Test-Path -LiteralPath $made) { (Get-Content -Raw -LiteralPath $made) -replace "`r`n", "`n" } else { $null }
-          if ($a -ceq $b) {
-              Write-Host "core/$($committed.Name) is fresh"
-              exit 0
+              # The script's own messages only: the generator also prints the table.
+              & .\tools\Update-LayoutTable.ps1 -Server -Generator $gen -PluginSdk $plugin @Source |
+                  Where-Object { $_ -match '^(Server sources|layout-table:|Wrote )' } | Out-Host
+
+              # The committed file has CRLF when checked out on Windows; the
+              # generator never writes it, so compare without it.
+              $a = (Get-Content -Raw -LiteralPath $kept) -replace "`r`n", "`n"
+              $b = (Get-Content -Raw -LiteralPath $committed) -replace "`r`n", "`n"
+              if ($a -ceq $b) {
+                  Write-Host "CL $($Cl): core/layout_table_server_$Cl.generated.h is fresh"
+                  return
+              }
+              $script:stale = $true
+              Write-Host "::error::CL $($Cl): core/layout_table_server_$Cl.generated.h is out of date"
+              Write-Host 'First 200 lines of the difference (- committed, + made again now):'
+              $keptLf = Join-Path $env:RUNNER_TEMP "kept-server-table-$Cl.h"
+              $madeLf = Join-Path $env:RUNNER_TEMP "made-server-table-$Cl.h"
+              [IO.File]::WriteAllText($keptLf, $a)
+              [IO.File]::WriteAllText($madeLf, $b)
+              git diff --no-index --no-color $keptLf $madeLf | Select-Object -First 200 | Out-Host
+              Write-Host 'What the committed table gets wrong, as the table compare reports it:'
+              node $gen compare $keptLf $madeLf | Out-Host
           }
-          Write-Host "::error::core/$($committed.Name) is out of date"
-          Write-Host 'First 200 lines of the difference (- committed, + made again now):'
-          $keptLf = Join-Path $env:RUNNER_TEMP 'kept-server-table.h'
-          $madeLf = Join-Path $env:RUNNER_TEMP 'made-server-table.h'
-          [IO.File]::WriteAllText($keptLf, $a)
-          [IO.File]::WriteAllText($madeLf, $b)
-          git diff --no-index --no-color $keptLf $madeLf | Select-Object -First 200
-          Write-Host 'What the committed table gets wrong, as the table compare reports it:'
-          node $gen compare $keptLf $madeLf
-          exit 1
+
+          # Newer tables than the SDK's come from the game's PDB and are not made here.
+          $sdkCl = (Get-Content -Raw -LiteralPath 'StarRupture SDK\Server\build_cl.txt').Trim()
+          Test-ServerTable $sdkCl @{}
+
+          # An older build: the Game-SDK commit its table was made from.
+          $pins = Get-Content -Raw -LiteralPath 'tools\layout-table-server-pins.json' | ConvertFrom-Json
+          foreach ($pin in $pins.PSObject.Properties) {
+              $sdk = Join-Path $env:RUNNER_TEMP "game-sdk-$($pin.Name)"
+              git init -q $sdk
+              git -C $sdk remote add origin "https://github.com/$env:OWNER/StarRupture-Game-SDK.git"
+              git -C $sdk sparse-checkout set --no-cone Server/Assertions.inl Server/SDK Server/build_cl.txt
+              git -C $sdk fetch -q --depth 1 --filter=blob:none origin $pin.Value
+              if ($LASTEXITCODE -ne 0) {
+                  Write-Host "::error::pinned Game-SDK sha $($pin.Value) for CL $($pin.Name) not found in $env:OWNER/StarRupture-Game-SDK; fix tools/layout-table-server-pins.json"
+                  exit 1
+              }
+              git -C $sdk checkout -q --detach FETCH_HEAD
+              Test-ServerTable $pin.Name @{ SdkServer = (Join-Path $sdk 'Server'); Cl = $pin.Name }
+          }
+          if ($script:stale) { exit 1 }
+          exit 0
 
       - name: What to do
         if: failure() && steps.regen.outcome == 'failure'
@@ -382,5 +434,6 @@ jobs:
           echo "The server layout table core\\layout_table_server_<CL>.generated.h is out of date. It is built from the loader's sources that the Server configurations compile and the Game-SDK's Server folder, and something it is built from changed."
           echo
           echo "Fix: run .\\tools\\Update-LayoutTable.ps1 -Server -Generator <path to starrupture-ci>\\ci\\layout-table.mjs -PluginSdk <path to Plugin SDK>\\tools\\rule3-allow.json"
-          echo "and commit the result with your change. Use the same two repos this job did: starrupture-ci at $CI_SHA and the Plugin SDK at $PLUGIN_SDK_SHA."
+          echo "and commit the result with your change. For an older build also pass -SdkServer <Game-SDK Server folder at the pinned commit> -Cl <CL>"
+          echo "(the commit is in tools\\layout-table-server-pins.json). Use the same two repos this job did: starrupture-ci at $CI_SHA and the Plugin SDK at $PLUGIN_SDK_SHA."
           echo "The classes that changed are listed above."

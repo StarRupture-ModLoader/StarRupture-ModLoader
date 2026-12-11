@@ -499,11 +499,10 @@ int main()
 		VersionMap::SetActiveMap(nullptr);
 	}
 
-	// What plugins are handed on the server: GObjects and FName::AppendString always, GWorld only off the build the
-	// loader was made for (the server's CL 127004 here).
+	// What plugins are handed on the server: GObjects, FName::AppendString and GWorld, on every build.
 	{
 		Check(VersionMap::SdkGlobalsWithheld(kServer, 0x1000, 0x2000, 0x3000).empty(), "globals: all four found on the server exe, handed out");
-		Check(VersionMap::SdkGlobalsWithheld(kServer, 0x1000, 0x2000, 0).empty(), "globals: GWorld missing on the server's own build, still handed out");
+		Check(VersionMap::SdkGlobalsWithheld(kServer, 0x1000, 0x2000, 0).find("GWorld") != std::string::npos, "globals: GWorld missing on the server exe, withheld");
 		Check(VersionMap::SdkGlobalsWithheld(kServer, 0, 0x2000, 0x3000).find("GObjects") != std::string::npos, "globals: GObjects missing on the server exe, withheld");
 		Check(VersionMap::SdkGlobalsWithheld(kServer, 0x1000, 0, 0x3000).find("FName::AppendString") != std::string::npos, "globals: FName::AppendString missing on the server exe, withheld");
 		Check(VersionMap::SdkGlobalsWithheld(kOtherCL, 0x1000, 0x2000, 0x3000).empty(), "globals: all found on another server CL, handed out");

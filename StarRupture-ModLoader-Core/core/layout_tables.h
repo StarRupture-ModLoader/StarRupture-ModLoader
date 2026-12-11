@@ -93,8 +93,10 @@ namespace LayoutCheck
     static_assert(TablesStrictlyIncreasing(kClientTables), "kClientTables must list the tables oldest first, one per CL");
     static_assert(TablesStrictlyIncreasing(kServerTables), "kServerTables must list the tables oldest first, one per CL");
 
-    // The CL of the Client SDK's table (asserted against VersionMap::kBuiltCL in
-    // layout_check.cpp): what a client build with no table of its own takes.
+    // What a client build with no table of its own takes. Older than the SDK's
+    // table, from which it differs only in ACrCorporationsOwner (the table test
+    // checks that), a class the loader reads at no compiled offset: the older
+    // client builds without a table are laid out as this one.
     inline constexpr uint32_t kClientFallbackCL = SrLayoutTable_130045::kBuiltCL;
 
     // The tables of the build being compiled, and the one a build with none of

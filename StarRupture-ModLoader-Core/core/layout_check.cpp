@@ -552,8 +552,9 @@ static_assert(LayoutCheck::HasTableFor(LayoutCheck::kTables, VersionMap::kBuiltC
         && LayoutCheck::kTables[std::size(LayoutCheck::kTables) - 1].cl >= VersionMap::kBuiltCL,
     "no layout table is for the SDK's game build, or the newest is older than it: regenerate it (tools/Update-LayoutTable.ps1) and list it in layout_tables.h");
 #if !defined(MODLOADER_SERVER_BUILD)
-static_assert(LayoutCheck::kClientFallbackCL == VersionMap::kBuiltCL,
-    "a client build with no table of its own takes the SDK's: set kClientFallbackCL in layout_tables.h");
+static_assert(LayoutCheck::HasTableFor(LayoutCheck::kTables, LayoutCheck::kClientFallbackCL)
+        && LayoutCheck::kClientFallbackCL <= VersionMap::kBuiltCL,
+    "the table a client build with none of its own takes must be listed, and not newer than the SDK's: set kClientFallbackCL in layout_tables.h");
 #endif
 
 namespace LayoutCheck

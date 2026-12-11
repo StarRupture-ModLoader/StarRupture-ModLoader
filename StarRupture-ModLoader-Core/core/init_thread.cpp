@@ -483,7 +483,8 @@ DWORD WINAPI MainInitThreadProc(LPVOID)
     //
     // On a build other than the SDK's own, plugins run only on what was
     // checked: a check that could not run, or an SDK still on its built-in
-    // Offsets:: for GObjects or FName::AppendString, switches them off too.
+    // Offsets:: for GObjects or FName::AppendString, switches them off too. A
+    // server always has to pass both.
     // On the client, what the check found stays in every report below, also
     // when a later step switches the plugins off after only some features went
     // off; the server has only the log, where each changed class is already.
@@ -555,18 +556,15 @@ DWORD WINAPI MainInitThreadProc(LPVOID)
         }
     }
 #else
-    // On a game build other than the SDK's own, the loader's fields come from
-    // the game and the map, and plugins run only when they and the globals
-    // were found and the layout was checked (the client's rule).
+    // The loader's fields come from the game and the map, and plugins run only
+    // when they and the globals were found and the layout was checked: the
+    // rule the client has for a build other than the SDK's own, on every server.
     {
         std::vector<std::string> unresolved = SdkGlobals::ResolveFields();
-        if (VersionMap::RunningExe().cl != VersionMap::kBuiltCL)
-        {
-            if (!layoutRan)
-                unresolved.push_back("The layout check did not run, and this is not the build the SDK was made for");
-            if (!SdkGlobals::SdkOnResolvedGlobals())
-                unresolved.push_back("GObjects or FName::AppendString was not found on this build");
-        }
+        if (!layoutRan)
+            unresolved.push_back("The layout check did not run on this server");
+        if (!SdkGlobals::SdkOnResolvedGlobals())
+            unresolved.push_back("GObjects or FName::AppendString was not found on this build");
         if (!unresolved.empty())
         {
             EnterServerSafeOff(unresolved, L"This server game build is not fully known");

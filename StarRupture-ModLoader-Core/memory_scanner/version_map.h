@@ -238,7 +238,8 @@ namespace VersionMap
 	// (IPluginEngineEvents::GetSdkGlobals), as absolute addresses, 0 = not
 	// found. A plugin needs GObjects and FName::AppendString to set up its
 	// SDK; on any build other than kBuiltCL it also needs GWorld, because its
-	// SDK's own UWorld::GetWorld reads kBuiltCL's address. Empty = hand them
+	// SDK's own UWorld::GetWorld reads kBuiltCL's address, and on every server,
+	// where that address is another singleton's cache. Empty = hand them
 	// out; else what is missing, for the log.
 	std::string SdkGlobalsWithheld(const Exe& running, uintptr_t gobjects, uintptr_t appendString, uintptr_t gworld);
 

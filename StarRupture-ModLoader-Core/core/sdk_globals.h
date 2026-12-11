@@ -89,7 +89,8 @@ namespace SdkGlobals
     // build. GWorld only while there is no engine or no viewport (before the
     // engine is up; a dedicated server has no viewport), or when a member
     // did not resolve: Offsets::GWorld on kBuiltCL, else the GWorld that
-    // ResolveAndApply found (null when none).
+    // ResolveAndApply found (null when none). A server takes the found one on
+    // every build.
     SDK::UWorld* GetWorld();
 
     // True when the SDK walks objects and names through the GObjects and
@@ -111,8 +112,8 @@ namespace SdkGlobals
     // before any plugin loads. Returns "key: reason" for each one that did
     // not resolve. On VersionMap::kBuiltCL a member that does not resolve
     // keeps the SDK's compiled offset (logged), so only another build can
-    // return any. The server build takes the compiled offsets on kBuiltCL, and
-    // on any other build reads them as the client does.
+    // return any. The server build never takes a compiled offset: on any build
+    // a member that does not resolve is returned.
     std::vector<std::string> ResolveFields();
 
     // True for a member ResolveFields resolves, and for one only plugins read

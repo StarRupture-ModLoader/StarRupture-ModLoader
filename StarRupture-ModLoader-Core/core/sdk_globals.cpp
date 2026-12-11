@@ -299,10 +299,14 @@ namespace SdkGlobals
 
     // The engine's GWorld global: Offsets::GWorld on the SDK's build, else the
     // one ResolveAndApply found (null when none). GetWorld's fallback.
+    // A server always takes the found one: in its SDK headers Offsets::GWorld
+    // is a world pointer that another singleton caches.
     static SDK::UWorld* GetGWorld()
     {
+#if !defined(MODLOADER_SERVER_BUILD)
         if (VersionMap::RunningExe().cl == VersionMap::kBuiltCL)
             return SDK::UWorld::GetWorld();
+#endif
         return g_gWorld ? *reinterpret_cast<SDK::UWorld**>(g_gWorld) : nullptr;
     }
 }
@@ -400,15 +404,6 @@ namespace SdkGlobals
         for (int id = 0; id < kFieldCount; ++id)
         {
             const FieldSpec& spec = kFieldSpecs[id];
-#if defined(MODLOADER_SERVER_BUILD)
-            // The server's own build keeps the compiled offsets; a game build the
-            // downloaded map added reads them like the client does, below.
-            if (running.cl == VersionMap::kBuiltCL)
-            {
-                g_fieldOffsets[id].store(spec.compiled, std::memory_order_release);
-                continue;
-            }
-#endif
             VersionMap::FieldValue value;
             std::string error;
             if (VersionMap::SelectField("ModLoader", VersionMap::LoaderFieldRequest(spec.key, spec.size, spec.compiled), running, value, error))
@@ -416,7 +411,13 @@ namespace SdkGlobals
                 g_fieldOffsets[id].store(value.offset, std::memory_order_release);
                 continue;
             }
-            if (running.cl != VersionMap::kBuiltCL)
+            // No server exe has the compiled offsets to fall back on.
+#if defined(MODLOADER_SERVER_BUILD)
+            constexpr bool onSdkBuild = false;
+#else
+            const bool onSdkBuild = running.cl == VersionMap::kBuiltCL;
+#endif
+            if (!onSdkBuild)
             {
                 // SelectField has logged it; GetWorld keeps to GWorld.
                 if (id < kMappedFieldCount)
