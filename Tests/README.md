@@ -233,7 +233,8 @@ the other the running game. It covers:
   changed on its own layout; a moved member of a class the loader's own code reads (`UWorld`) or a missing
   class is a safe-off, and a moved member of a class only a version map key names is listed as changed with no
   safe-off. The 131596 table has no row for the three members that build removed, and every row it shares with
-  the 130045 client table (made from the game's own SDK) is equal. The test build is a client build, so it
+  the 130045 client table (made from the game's own SDK) is equal, apart from keys-only and per-build rows and
+  the members the 127004 SDKs already place differently on a server, which keep the server's value. The test build is a client build, so it
   reads the client's list of tables.
 - A member the game does not reflect (`ULevel::Actors`, listed in `kUnreflectedMembers`): the table generator
   leaves it out, so none of the three tables has the row and each finds nothing changed on a game without it, with
