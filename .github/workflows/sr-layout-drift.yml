@@ -8,8 +8,9 @@ name: SR layout drift
 # the Game-SDK submodule moves, or when the table is edited by hand.
 #
 # This job makes every table again from the same inputs and diffs it with the
-# committed file. The newest table uses the Game-SDK submodule; an older table
-# uses the Game-SDK commit in tools/layout-table-pins.json. The generator and
+# committed file. The table for the SDK's build (kBuiltCL) uses the Game-SDK
+# submodule; every other table, older or newer, uses the Game-SDK commit in
+# tools/layout-table-pins.json. The generator and
 # the Plugin SDK's rule-3 list are pinned below, so the result depends only on
 # the checkout, never on what those repos did since. No build, no secrets, no
 # artifacts; every repo is checked out read-only.
@@ -109,8 +110,8 @@ jobs:
         working-directory: loader
         run: |
           # Every table is checked, so a table nobody pinned, a pin with no
-          # table, or a table for another build than the loader's fails here
-          # with its own message instead of a confusing diff further down.
+          # table, or no table for the loader's own build fails here with its
+          # own message instead of a confusing diff further down.
           C=StarRupture-ModLoader-Core
           SDK='StarRupture SDK/Client'
           echo "generator: $CI_REPO at $CI_SHA"
@@ -124,9 +125,8 @@ jobs:
           # The server's table (layout_table_server_<CL>) is checked by the
           # layout-drift-server job.
           tables="$(ls "$C"/core/layout_table_[0-9]*.generated.h | sed -E 's/.*layout_table_([0-9]+)\.generated\.h$/\1/' | sort -n || true)"
-          newest="$(printf '%s\n' "$tables" | tail -n1)"
-          if [ "$newest" != "$built" ]; then
-            echo "::error::version_map.generated.h says CL $built but the newest layout table is for CL $newest"
+          if ! printf '%s\n' "$tables" | grep -qx "$built"; then
+            echo "::error::version_map.generated.h says CL $built but there is no core/layout_table_$built.generated.h"
             fail=1
           fi
           sdkcl="$(tr -d '[:space:]' 2>/dev/null < "$SDK/build_cl.txt" || true)"
@@ -135,20 +135,20 @@ jobs:
             fail=1
           fi
           pinned="$(jq -r 'keys[]' tools/layout-table-pins.json | sort -n)"
-          older="$(printf '%s\n' "$tables" | grep -vx "$newest" || true)"
-          for cl in $(comm -23 <(printf '%s\n' "$older" | sort) <(printf '%s\n' "$pinned" | sort)); do
+          other="$(printf '%s\n' "$tables" | grep -vx "$built" || true)"
+          for cl in $(comm -23 <(printf '%s\n' "$other" | sort) <(printf '%s\n' "$pinned" | sort)); do
             echo "::error::core/layout_table_$cl.generated.h has no Game-SDK commit in tools/layout-table-pins.json"
             fail=1
           done
-          for cl in $(comm -13 <(printf '%s\n' "$older" | sort) <(printf '%s\n' "$pinned" | sort)); do
-            echo "::error::tools/layout-table-pins.json pins CL $cl, which is not an older table in core/"
+          for cl in $(comm -13 <(printf '%s\n' "$other" | sort) <(printf '%s\n' "$pinned" | sort)); do
+            echo "::error::tools/layout-table-pins.json pins CL $cl, which has no table in core/ or is the SDK's own build"
             fail=1
           done
           for cl in $(jq -r 'to_entries[] | select(.value | test("^[0-9a-f]{40}$") | not) | .key' tools/layout-table-pins.json); do
             echo "::error::the pin for CL $cl in tools/layout-table-pins.json is not a full 40-character commit sha"
             fail=1
           done
-          echo "tables: $(echo $tables); newest $newest (kBuiltCL $built); pinned: $(echo $pinned)"
+          echo "tables: $(echo $tables); kBuiltCL $built; pinned: $(echo $pinned)"
           exit $fail
 
       - name: Make every table again and diff it with the committed one
@@ -193,13 +193,13 @@ jobs:
             fi
           }
 
-          newest="$(sed -nE 's/.*kBuiltCL[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p' "$C/hooks/game/version_map.generated.h" | head -n1)"
-          echo "::group::CL $newest from the Game-SDK submodule"
-          regen "$newest" "$ROOT/StarRupture SDK/Client"
-          check "$newest"
+          built="$(sed -nE 's/.*kBuiltCL[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p' "$C/hooks/game/version_map.generated.h" | head -n1)"
+          echo "::group::CL $built from the Game-SDK submodule"
+          regen "$built" "$ROOT/StarRupture SDK/Client"
+          check "$built"
           echo "::endgroup::"
 
-          # An older build: the Game-SDK commit its table was made from.
+          # Another build: the Game-SDK commit its table was made from.
           for cl in $(jq -r 'keys[]' tools/layout-table-pins.json | sort -n); do
             sha="$(jq -r --arg cl "$cl" '.[$cl]' tools/layout-table-pins.json)"
             echo "::group::CL $cl from Game-SDK commit $sha"
@@ -237,7 +237,7 @@ jobs:
           done
           echo
           echo "Fix: run .\\tools\\Update-LayoutTable.ps1 -Generator <path to starrupture-ci>\\ci\\layout-table.mjs -PluginSdk <path to Plugin SDK>\\tools\\rule3-allow.json"
-          echo "and commit the result with your change. For an older build also pass -SdkClient <Game-SDK Client folder at the pinned commit> -Cl <CL>"
+          echo "and commit the result with your change. For a build other than the SDK's also pass -SdkClient <Game-SDK Client folder at the pinned commit> -Cl <CL>"
           echo "(the commit is in tools\\layout-table-pins.json). Use the same two repos this job did: starrupture-ci at $CI_SHA and the Plugin SDK at $PLUGIN_SDK_SHA."
           echo "The classes that changed are listed above."
 

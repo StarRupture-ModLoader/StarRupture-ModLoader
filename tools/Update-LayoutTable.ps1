@@ -12,12 +12,12 @@
 
     The loader carries one table per game build it supports (core\layout_tables.h
     lists them); the running game's own CL picks the table it is checked against.
-    The newest table must be the one for the SDK the loader is built against, so
-    run this after every "Update SDK.bat" and commit the result together with the
-    submodule bump. To refresh the table of an older build, point -SdkClient at
+    The table of the SDK the loader is built against must be listed, so run this
+    after every "Update SDK.bat" and commit the result together with the
+    submodule bump. To refresh the table of another build, point -SdkClient at
     the Client folder of the Game-SDK commit for that build and give -Cl. A table
     for a new build also has to be listed in core\layout_tables.h (include, Read
-    function, kTables entry, newest last) and in the two Core project files and
+    function, list entry, oldest first) and in the two Core project files and
     the LayoutCheckTests project. The generator is layout-table.mjs from the starrupture-ci
     repo (https://github.com/msantoro12/starrupture-ci, ci\layout-table.mjs);
     it needs Node.js. Its format and the checks the loader makes are described
@@ -52,11 +52,12 @@
     CI checks every table (.github\workflows\sr-layout-drift.yml): it makes each
     one again from the loader's sources and the same Game-SDK commit, with this
     script's command, and diffs it with the committed file; a difference fails
-    the run. The newest table uses the Game-SDK submodule; an older one uses the
-    commit listed for its CL in tools\layout-table-pins.json. When you add a
-    newer table, the previous newest becomes an older one: add its CL to the pins
-    file with the Game-SDK commit it was made from, and make every older table
-    again so it lists the classes the sources name now. The run names the
+    the run. The table of the SDK's build uses the Game-SDK submodule; every
+    other one, older or newer, uses the commit listed for its CL in
+    tools\layout-table-pins.json. When you add a table, or the submodule moves to
+    another build, add every other table's CL to the pins file with the Game-SDK
+    commit it was made from, and make each again so it lists the classes the
+    sources name now. The run names the
     starrupture-ci and Plugin SDK commits it used; run this script with those two
     to get the same files, from a checkout with no other checkouts or worktrees
     inside it, as the generator reads every source file under the repository.

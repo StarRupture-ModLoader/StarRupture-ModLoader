@@ -189,7 +189,7 @@ report's JSON and drops the parts that touch the game, so nothing else is linked
 
 The layout tables themselves are checked by CI (`.github/workflows/sr-layout-drift.yml`): it makes
 each `core/layout_table_<CL>.generated.h` again from the loader's sources and the Game-SDK commit it
-was made from (the submodule for the newest, `tools/layout-table-pins.json` for an older one) and
+was made from (the submodule for the SDK's build, `tools/layout-table-pins.json` for every other one) and
 diffs it with the committed file. The server's table (`core/layout_table_server_<CL>.generated.h`) is
 checked the same way by a second job that runs `tools/Update-LayoutTable.ps1 -Server` itself, so the files
 the server build compiles are read from the project file in one place. A table that is out of date fails
@@ -218,15 +218,18 @@ the other the running game. It covers:
   from v1.26.1 lists (kept in `fixtures/layout_table_loader_127004.h`; the tables list more since): the
   same two members differ and nothing else, so a 127004 game has no changed class. The v1.26.1 table
   against a 130045 game, the other way round, finds `TimerActor` as a changed class.
-- One table per game build: which table a running CL picks (its own, else the newest, whether the CL sits
-  between two tables, above the newest, below the oldest or is 0), that the list of tables is strictly
-  increasing, that each table's class and row counts are what its header says, and that a 127004 run selects
-  the 127004 table, which finds nothing changed on the real 127004 layout and needs no per-build rule. The
-  two tables list the same classes except the ones only the 130045 SDK has, and no class a plugin keeps
-  compiled in differs between them except in per-build members, and that comparison saw at least one such
-  class. Members that moved between the builds in other classes (the loader's own, the menu layer, the
-  version-map keys) are only counted, not asserted: each build is compared with its own table, and a move
-  there only matters to a build that has no table of its own.
+- One table per game build: which table a running CL picks (its own, else the SDK's 130045 one on a client,
+  whether the CL sits between two tables, above the newest, below the oldest or is 0), that the list of tables
+  is strictly increasing, that each table's class and row counts are what its header says, and that a 127004
+  run selects the 127004 table, which finds nothing changed on the real 127004 layout and needs no per-build
+  rule. The 127004 and 130045 tables list the same classes except the ones only the 130045 SDK has, and no
+  class a plugin keeps compiled in differs between them except in per-build members, and that comparison saw
+  at least one such class. Members that moved between those builds in other classes (the loader's own, the
+  menu layer, the version-map keys) are only counted, not asserted: each build is compared with its own table,
+  and a move there only matters to a build that has no table of its own.
+- The 131596 client table, newer than the SDK the loader is built from: it lists the same classes as the
+  130045 one and differs from it in `ACrCorporationsOwner` alone, which only a version map key names, so the
+  loader reads nothing there at its compiled offsets; the 130045 table on a 131596 layout switches nothing off.
 - The server's tables (`core/layout_table_server_127004.generated.h`, and the newer
   `core/layout_table_server_131596.generated.h`, made from the game's PDB): each with the counts its header
   states; no class is tagged for the menu layer and the client's menu classes are not in it; it finds nothing
@@ -237,7 +240,7 @@ the other the running game. It covers:
   the members the 127004 SDKs already place differently on a server, which keep the server's value. The test build is a client build, so it
   reads the client's list of tables.
 - A member the game does not reflect (`ULevel::Actors`, listed in `kUnreflectedMembers`): the table generator
-  leaves it out, so none of the three tables has the row and each finds nothing changed on a game without it, with
+  leaves it out, so no compiled table has the row and each finds nothing changed on a game without it, with
   nothing skipped. The list stays as a net for a member the generator misses, so the same cases run on each table
   with the row put back: a game that has every member but that one finds nothing changed, with the skipped row
   listed; another member of the same class is still compared, the same member name on another class is still
