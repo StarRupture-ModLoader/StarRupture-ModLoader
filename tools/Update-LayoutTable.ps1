@@ -238,6 +238,10 @@ $consumers = @(
     "keys=$(Join-Path $core 'hooks\game\scan_patterns.h')"
 )
 $stage = $null
+# Generated into the temp folder first: an unchanged table keeps its file, so
+# nothing that includes it rebuilds.
+$new = Join-Path ([IO.Path]::GetTempPath()) "layout-table-$([guid]::NewGuid().ToString('N')).h"
+
 try {
     if ($Server) {
         # Only the server-compiled files, so only what the server reads is
@@ -256,14 +260,20 @@ try {
     }
 
     $generatorArgs = @('gen', (Join-Path $sdk 'Assertions.inl'), '--cl', $Cl, '--src', $src,
-        '--sdk', (Join-Path $sdk 'SDK'), '--granularity', '1', '--out', $out, '--namespace', $namespace)
+        '--sdk', (Join-Path $sdk 'SDK'), '--granularity', '1', '--out', $new, '--namespace', $namespace)
     foreach ($consumer in $consumers) { $generatorArgs += @('--consumer', $consumer) }
     $generatorArgs += @('--plugin-sdk', $PluginSdk)
     & node $Generator @generatorArgs
     if ($LASTEXITCODE -ne 0) { throw "layout-table.mjs failed (exit $LASTEXITCODE)" }
+
+    # Line endings aside: git checks the table out with CRLF, the generator writes LF.
+    $unchanged = (Test-Path $out) -and
+        ((Get-Content -Raw $out) -replace "`r") -ceq ((Get-Content -Raw $new) -replace "`r")
+    if (-not $unchanged) { Copy-Item -Force $new $out }
 }
 finally {
     if ($stage -and (Test-Path $stage)) { Remove-Item -Recurse -Force $stage }
+    if (Test-Path $new) { Remove-Item -Force $new }
 }
 
-Write-Host "Wrote $out for CL $Cl"
+if ($unchanged) { Write-Host "Unchanged $out for CL $Cl" } else { Write-Host "Wrote $out for CL $Cl" }
