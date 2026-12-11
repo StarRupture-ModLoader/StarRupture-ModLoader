@@ -163,7 +163,8 @@ static void SwitchOffChangedLayoutUsers(const LayoutCheck::Result& layout)
 // loader reads there, or the layout check itself, did not come out. No plugin
 // runs on a build whose loader values are not all in hand: plugin loads are
 // refused and the preload plugins shut down, and the game goes on without
-// plugins. `reason` is the first log line, `lines` the details.
+// plugins. `reason` is the first log line (a check that could not run has its
+// own), `lines` the details.
 // Called on the init thread with the game thread parked in the engine-init hook.
 static void EnterServerSafeOff(const std::vector<std::string>& lines, const wchar_t* reason,
     StartupWait::SafeOffKind kind = StartupWait::SafeOffKind::Mismatch)

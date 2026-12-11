@@ -1,4 +1,4 @@
-- If the game does not finish starting within 2 minutes and mods are switched off, ModLoader.log now says that restarting usually fixes it, on the game and on a dedicated server. The pop-up says the same, and no longer claims your game build is the wrong one.
+- If the game does not finish starting within 2 minutes and mods are switched off, ModLoader.log now says that restarting usually fixes it, on the game and on a dedicated server. The pop-up says the same.
 - For plugin authors: when a game event function lookup fails in a DLL built with a Game SDK that reports it, the warning now appears in ModLoader.log, not only in a debugger.
 - A broken or half-downloaded mod file no longer makes Windows show a "Bad Image" error box: the loader skips it quietly and says why in the log.
 - Faster start: the check for mod updates now looks up to four mods at a time instead of one after another. With 9 mods it took 3.47 s before. What each mod gets is unchanged, and a mod that can't be reached or fails its check keeps its file.
