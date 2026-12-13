@@ -1032,6 +1032,19 @@ namespace LayoutCheck
         }
     }
 
+    const SDK::UStruct* NativeType(const std::string& path)
+    {
+        int32_t index = -1;
+        {
+            std::lock_guard<std::mutex> lock(g_typesLock);
+            const auto it = g_types.byPath.find(path);
+            if (it == g_types.byPath.end())
+                return nullptr;
+            index = it->second;
+        }
+        return TypeAt(index, path.substr(path.rfind('.') + 1));
+    }
+
     VersionMap::LiveField LiveFieldOf(const std::string& className, const std::string& member)
     {
         VersionMap::LiveField answer;

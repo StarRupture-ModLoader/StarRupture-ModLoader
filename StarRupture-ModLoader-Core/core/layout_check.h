@@ -10,6 +10,7 @@
 #include <vector>
 
 namespace VersionMap { struct LiveField; }
+namespace SDK { class UStruct; }
 
 // Startup layout check.
 //
@@ -53,6 +54,10 @@ namespace LayoutCheck
     // exception while reading reflection data); out is then left as it was.
     struct Result;
     bool Run(Result& out, uint32_t runningCL);
+
+    // The native class or script struct at "Module.Name" that Run's pass over
+    // the game's objects found, or null. Game builds only.
+    const SDK::UStruct* NativeType(const std::string& path);
 
     // Which of `tables` (each with a `cl` member, oldest first) a game build is
     // checked against: the one with its own CL, else the one for `fallbackCL`,

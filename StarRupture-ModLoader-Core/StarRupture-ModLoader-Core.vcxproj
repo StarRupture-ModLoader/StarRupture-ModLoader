@@ -589,6 +589,7 @@
     <ClInclude Include="core\unknown_build.h" />
     <ClInclude Include="core\sdk_globals.h" />
     <ClInclude Include="core\layout_check.h" />
+    <ClInclude Include="core\lookup_check.h" />
     <ClInclude Include="core\compat_report.h" />
     <ClInclude Include="core\layout_tables.h" />
     <ClInclude Include="core\layout_table_127004.generated.h" />
@@ -643,6 +644,7 @@
     <ClCompile Include="core\unknown_build.cpp" />
     <ClCompile Include="core\sdk_globals.cpp" />
     <ClCompile Include="core\layout_check.cpp" />
+    <ClCompile Include="core\lookup_check.cpp" />
     <ClCompile Include="core\compat_report.cpp">
       <ExcludedFromBuild Condition="'$(Configuration)' != 'Client Debug' And '$(Configuration)' != 'Client Release' And '$(Configuration)' != 'Local SDK Client Debug' And '$(Configuration)' != 'Local SDK Client Release'">true</ExcludedFromBuild>
     </ClCompile>

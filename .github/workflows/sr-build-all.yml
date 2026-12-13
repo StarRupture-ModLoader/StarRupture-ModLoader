@@ -192,6 +192,7 @@ jobs:
               @{ name = 'layout_check_tests'; project = 'Tests\LayoutCheckTests\LayoutCheckTests.vcxproj'; pass = '^All checks passed$'; extra = @() }
               @{ name = 'version_map_tests'; project = $versionMap; pass = $counted; extra = @() }
               @{ name = 'plugin_class_tests'; project = $versionMap; pass = $counted; extra = @('/p:BuiltFor130045=true') }
+              @{ name = 'lookup_check_tests'; project = 'Tests\LookupCheckTests\LookupCheckTests.vcxproj'; pass = $counted; extra = @() }
             )
           } else {
             $tests = @(

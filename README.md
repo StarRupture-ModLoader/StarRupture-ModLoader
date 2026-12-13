@@ -1067,6 +1067,12 @@ copy is out of date too.
 It also checks that the game still calls ProcessEvent, which every plugin uses to run game functions, at the
 place the plugins expect; if it does not, plugins are switched off the same way.
 
+Plugins also find game functions by name, so before any of them loads the loader tries that on three engine
+functions, on the game and on a dedicated server: one a class declares, one it inherits and one of an
+interface. It checks what comes back, including the size of each function's parameters. If anything is off,
+plugins are switched off the same way, and `ModLoader.log` has one line starting
+`Function lookup check failed:` that says what.
+
 The dedicated server runs the same check against a table of its own, made from the server's game files. If
 a game class the server's loader reads has moved, the server starts with no plugins, and `ModLoader.log` lists
 the classes that changed. The compatibility report is written by the client only.

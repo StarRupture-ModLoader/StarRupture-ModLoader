@@ -25,6 +25,8 @@
 #include "sdk_globals.h"
 #include "../hooks/game/gobject_walk/gobject_walk.h"
 #include "layout_check.h"
+#include "lookup_check.h"
+#include "CoreUObject_classes.hpp"
 #include "../memory_scanner/version_map.h"
 #include "../memory_scanner/version_feed.h"
 #include "../auto_update/feed_fetch.h"
@@ -88,14 +90,17 @@ static std::string ApplyChangedLayouts(const LayoutCheck::Verdict& verdict, cons
 // loader's hooks stay in; the world they read comes from SdkGlobals::GetWorld,
 // which with no per-build fields resolved (they are not, after a safe-off)
 // reads GWorld, the resolved one and never Offsets::GWorld.
+// `failed`, when given, is the log line's subject instead of a layout mismatch.
 static void EnterLayoutSafeOff(const LayoutCheck::Result& layout,
-    StartupWait::SafeOffKind kind = StartupWait::SafeOffKind::Mismatch)
+    StartupWait::SafeOffKind kind = StartupWait::SafeOffKind::Mismatch, const char* failed = nullptr)
 {
     const bool notChecked = (kind == StartupWait::SafeOffKind::CheckNotRun);
     PluginManager::RefusePluginLoads();
     PreloadManager::Shutdown();
     if (notChecked)
         ModLoaderLogger::LogError(L"%s", StartupWait::NotCheckedLogLine().c_str());
+    else if (failed)
+        ModLoaderLogger::LogError(L"[init] %S -- plugins are switched off for this session", failed);
     else
         ModLoaderLogger::LogError(L"[init] Layout mismatch -- plugins are switched off for this session");
 
@@ -574,6 +579,26 @@ DWORD WINAPI MainInitThreadProc(LPVOID)
     Hooks::HttpServer::ResolveVerbOffset();
 #endif
 #endif
+
+    // Plugins call game functions found by name, so that lookup is tried on
+    // known functions before any of them loads.
+    {
+        const std::string broken = LookupCheck::Run({ LayoutCheck::NativeType,
+            [](const SDK::FName& name) { return name.GetRawString(); } });
+        if (!broken.empty())
+        {
+            const std::string line = "Function lookup check failed: " + broken;
+#ifdef MODLOADER_CLIENT_BUILD
+            LayoutCheck::Result failed = layout;
+            failed.lines.push_back(line);
+            EnterLayoutSafeOff(failed, StartupWait::SafeOffKind::Mismatch, line.c_str());
+#else
+            EnterServerSafeOff({}, std::wstring(line.begin(), line.end()).c_str());
+#endif
+            return 0;
+        }
+        LogToFile::Info("[init] Function lookup check passed");
+    }
 
     // ------------------------------------------------------------------
     // Stage 3: Plugin loading and initialisation
