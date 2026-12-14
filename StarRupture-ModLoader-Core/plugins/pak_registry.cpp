@@ -309,7 +309,7 @@ namespace PakRegistry
             {
                 if (!f->IsA(SDK::EClassCastFlags::Function))
                     continue;
-                if (f->GetName() == name)
+                if (_stricmp(f->GetName().c_str(), name) == 0)
                     return static_cast<SDK::UFunction*>(f);
             }
         }

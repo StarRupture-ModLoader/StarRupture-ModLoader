@@ -560,20 +560,26 @@ namespace VersionMap
 		std::vector<std::string> g_layoutChanges;   // SetLayoutChanges
 		std::vector<std::string> g_layoutChangedPaths;
 
+		// The names come from the game, the SDK and plugins, and engine names
+		// ignore case.
+		bool Holds(const std::vector<std::string>& names, const std::string& name)
+		{
+			return std::any_of(names.begin(), names.end(),
+				[&name](const std::string& listed) { return _stricmp(listed.c_str(), name.c_str()) == 0; });
+		}
+
 		bool LayoutChanged(const std::string& className)
 		{
 			std::lock_guard<std::mutex> lock(g_layoutChangesLock);
-			return std::find(g_layoutChanges.begin(), g_layoutChanges.end(), className) != g_layoutChanges.end();
+			return Holds(g_layoutChanges, className);
 		}
 
 		// Whether the class or one of its supers (LiveField::paths) changed.
 		bool LayoutChangedWithSupers(const std::vector<std::string>& paths)
 		{
 			std::lock_guard<std::mutex> lock(g_layoutChangesLock);
-			return std::any_of(paths.begin(), paths.end(), [](const std::string& path)
-			{
-				return std::find(g_layoutChangedPaths.begin(), g_layoutChangedPaths.end(), path) != g_layoutChangedPaths.end();
-			});
+			return std::any_of(paths.begin(), paths.end(),
+				[](const std::string& path) { return Holds(g_layoutChangedPaths, path); });
 		}
 	}
 

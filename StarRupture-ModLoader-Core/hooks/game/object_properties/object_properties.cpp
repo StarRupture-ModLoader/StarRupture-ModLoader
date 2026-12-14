@@ -33,7 +33,7 @@ namespace Hooks::ObjectProperties
 		{
 			for (SDK::FField* field = current->ChildProperties; field; field = field->Next)
 			{
-				if (field->Name.ToString() == propertyName)
+				if (_stricmp(field->Name.ToString().c_str(), propertyName) == 0)
 					return static_cast<SDK::FProperty*>(field);
 			}
 		}

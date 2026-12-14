@@ -206,7 +206,7 @@ namespace Hooks::GObjectWalk
 				continue;
 
 			std::string objClassName = obj->Class->GetName();
-			if (objClassName != className)
+			if (_stricmp(objClassName.c_str(), className) != 0)
 				continue;
 
 			if (outArray && matched < capacity)
@@ -233,7 +233,7 @@ namespace Hooks::GObjectWalk
 			if (ShouldSkip(obj))
 				continue;
 
-			if (obj->GetName() == objectName)
+			if (_stricmp(obj->GetName().c_str(), objectName) == 0)
 				return obj;
 		}
 
@@ -255,7 +255,7 @@ namespace Hooks::GObjectWalk
 				continue;
 
 			std::string thisObjectName = obj->GetName();
-			if (thisObjectName != objectName)
+			if (_stricmp(thisObjectName.c_str(), objectName) != 0)
 				continue;
 
 			if (outArray && matched < capacity)
@@ -281,7 +281,7 @@ namespace Hooks::GObjectWalk
 		for (int32_t i = 0; i < num && !cls; ++i)
 		{
 			SDK::UObject* obj = SDK::UObject::GObjects->GetByIndex(i);
-			if (obj && obj->Class && obj->HasTypeFlag(SDK::EClassCastFlags::Class) && !ShouldSkip(obj) && obj->GetName() == className)
+			if (obj && obj->Class && obj->HasTypeFlag(SDK::EClassCastFlags::Class) && !ShouldSkip(obj) && _stricmp(obj->GetName().c_str(), className) == 0)
 				cls = static_cast<SDK::UClass*>(obj);
 		}
 		if (!cls)

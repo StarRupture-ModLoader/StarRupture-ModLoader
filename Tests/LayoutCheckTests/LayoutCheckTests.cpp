@@ -18,6 +18,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cstdint>
 #include <cstdio>
 #include <iterator>
@@ -343,6 +344,14 @@ namespace
 
         const LayoutCheck::Result same = CompareWith(sdk, game(0x8, 8));
         Check(same.lines.empty() && !LayoutCheck::FoundChanges(same), "Class_0 matches the game's Class: plugins stay on");
+
+        auto spelled = game(0x8, 8);
+        for (LayoutCheck::LiveProperty& property : spelled.begin()->second.properties)
+            for (char& letter : property.name)
+                letter = static_cast<char>(toupper(static_cast<unsigned char>(letter)));
+        const LayoutCheck::Result cased = CompareWith(sdk, spelled);
+        Check(cased.lines.empty() && !LayoutCheck::FoundChanges(cased),
+            "members the game spells in another case still match, the renamed one too");
 
         const LayoutCheck::Result moved = CompareWith(sdk, game(0x10, 8));
         Check(Contains(moved, "SubsystemBlueprintLibrary_GetGameInstanceSubsystem::Class_0: not found in the game")

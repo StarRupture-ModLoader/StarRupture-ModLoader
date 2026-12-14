@@ -41,7 +41,7 @@ namespace Hooks::GameMenu
 		{
 			if (cachedIndex != 0)
 				return tag.ComparisonIndex == cachedIndex && tag.Number == 0;
-			if (tag.ToString() != name)
+			if (_stricmp(tag.ToString().c_str(), name) != 0)
 				return false;
 			cachedIndex = tag.ComparisonIndex;
 			return true;

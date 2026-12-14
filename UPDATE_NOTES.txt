@@ -1,3 +1,4 @@
+- Fixed: game features and mod lookups could be reported as missing when the game spelled a name with different capital letters than usual. The loader now ignores case in names, as the game does.
 - Before plugins load, the loader now checks that the game's functions can still be found by name and called, on the game and on a dedicated server. If a game update broke that, plugins are switched off, you are told the same way as for a changed game layout, and ModLoader.log says what failed.
 - If the game does not finish starting within 2 minutes and mods are switched off, ModLoader.log now says that restarting usually fixes it, on the game and on a dedicated server. The pop-up says the same.
 - For plugin authors: when a game event function lookup fails in a DLL built with a Game SDK that reports it, the warning now appears in ModLoader.log, not only in a debugger.

@@ -26,7 +26,7 @@ namespace LayoutCheck
         {
             for (const LiveProperty& property : live.properties)
             {
-                if (property.name == name)
+                if (_stricmp(property.name.c_str(), name) == 0)
                     return &property;
             }
             return nullptr;
@@ -222,10 +222,6 @@ namespace LayoutCheck
         const auto find = [&](const std::string& wanted) -> const LiveProperty*
         {
             for (const LiveProperty& param : function.params)
-                if (param.name == wanted)
-                    return &param;
-            // FName compares ignore case.
-            for (const LiveProperty& param : function.params)
                 if (_stricmp(param.name.c_str(), wanted.c_str()) == 0)
                     return &param;
             return nullptr;
@@ -405,19 +401,30 @@ namespace LayoutCheck
 #include <chrono>
 #include <cstring>
 #include <mutex>
+#include <map>
 #include <unordered_map>
 
 namespace LayoutCheck
 {
     namespace
     {
+        // Engine names ignore case and keep whichever spelling was registered
+        // first, so anything keyed by one does too.
+        struct NameLess
+        {
+            bool operator()(const std::string& a, const std::string& b) const
+            {
+                return _stricmp(a.c_str(), b.c_str()) < 0;
+            }
+        };
+
         // Everything the walk needs and produces. Keys are table paths:
         // Module.Name for a class or struct, Module.Class.Function for a
         // function's parameters.
         struct Search
         {
-            std::unordered_map<std::string, SDK::UStruct*> structs;                    // seeded with every wanted path
-            std::unordered_map<std::string, std::vector<std::string>> functionOwners;  // class path -> function paths in it
+            std::map<std::string, SDK::UStruct*, NameLess> structs;                    // seeded with every wanted path
+            std::map<std::string, std::vector<std::string>, NameLess> functionOwners;  // class path -> function paths in it
             std::unordered_map<std::string, LiveStruct> live;
             int32_t objects = 0;
             int32_t types = 0;      // classes and structs looked up by name
@@ -434,7 +441,7 @@ namespace LayoutCheck
             {
                 constexpr char kScript[] = "/Script/";
                 std::string name = package->Name.GetRawString();
-                it = cache.emplace(package, name.rfind(kScript, 0) == 0 ? name.substr(sizeof(kScript) - 1) : std::string()).first;
+                it = cache.emplace(package, _strnicmp(name.c_str(), kScript, sizeof(kScript) - 1) == 0 ? name.substr(sizeof(kScript) - 1) : std::string()).first;
             }
             return it->second;
         }
@@ -464,8 +471,8 @@ namespace LayoutCheck
         // themselves are looked up again, and checked, on each use.
         struct TypeIndex
         {
-            std::unordered_map<std::string, std::vector<int32_t>> byName;
-            std::unordered_map<std::string, int32_t> byPath;
+            std::map<std::string, std::vector<int32_t>, NameLess> byName;
+            std::map<std::string, int32_t, NameLess> byPath;
             int32_t objects = -1;   // GObjects count when built; -1 = not built
         };
 
@@ -731,7 +738,7 @@ namespace LayoutCheck
             SDK::UObject* object = SDK::UObject::GObjects.GetTypedPtr()->GetByIndex(i);
             if (!object || !(object->HasTypeFlag(SDK::EClassCastFlags::Class)
                              || object->HasTypeFlag(SDK::EClassCastFlags::ScriptStruct))
-                || object->Name.GetRawString() != name)
+                || _stricmp(object->Name.GetRawString().c_str(), name.c_str()) != 0)
                 return nullptr;
             return static_cast<const SDK::UStruct*>(object);
         }
@@ -820,12 +827,6 @@ namespace LayoutCheck
             }
             const SDK::FProperty* property = Hooks::ObjectProperties::FindPropertyByName(
                 const_cast<SDK::UStruct*>(type), member.c_str());
-            // FName compares ignore case; the SDK's spelling can differ from
-            // the reflected one only in case (UniqueID / UniqueId).
-            for (const SDK::UStruct* current = type; !property && current; current = current->SuperStruct)
-                for (const SDK::FField* field = current->ChildProperties; field && !property; field = field->Next)
-                    if (_stricmp(field->Name.GetRawString().c_str(), member.c_str()) == 0)
-                        property = static_cast<const SDK::FProperty*>(field);
             if (!property)
             {
                 answer.error = "no member " + member + " in it or its supers";
@@ -872,13 +873,13 @@ namespace LayoutCheck
                     if (!owner || !owner->HasTypeFlag(SDK::EClassCastFlags::Class) || !owner->Outer)
                         continue;
                     const std::string& module = ModuleOf(owner->Outer, modules);
-                    if (module.empty() || (!split.module.empty() && split.module != module))
+                    if (module.empty() || (!split.module.empty() && _stricmp(split.module.c_str(), module.c_str()) != 0))
                         continue;
                     ownerSeen = true;
                     for (const SDK::UField* child = owner->Children; child; child = child->Next)
                     {
                         if (!child->HasTypeFlag(SDK::EClassCastFlags::Function)
-                            || child->Name.GetRawString() != split.function)
+                            || _stricmp(child->Name.GetRawString().c_str(), split.function.c_str()) != 0)
                             continue;
                         LiveFunction function{ module + "." + split.owner + "." + split.function, {} };
                         ReadParams(static_cast<const SDK::UStruct*>(child), function);
@@ -911,14 +912,14 @@ namespace LayoutCheck
                 const std::string name = object->Name.GetRawString();
                 for (const ParamSplit& split : splits)
                 {
-                    if (name != split.owner)
+                    if (_stricmp(name.c_str(), split.owner.c_str()) != 0)
                         continue;
                     found.classLoaded = true;
                     const SDK::UStruct* owner = static_cast<const SDK::UStruct*>(object);
                     for (const SDK::UField* child = owner->Children; child; child = child->Next)
                     {
                         if (!child->HasTypeFlag(SDK::EClassCastFlags::Function)
-                            || child->Name.GetRawString() != split.function)
+                            || _stricmp(child->Name.GetRawString().c_str(), split.function.c_str()) != 0)
                             continue;
                         LiveFunction function{ package->Name.GetRawString() + "." + split.owner + "." + split.function, {} };
                         ReadParams(static_cast<const SDK::UStruct*>(child), function);

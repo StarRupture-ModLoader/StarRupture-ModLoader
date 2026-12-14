@@ -1722,6 +1722,13 @@ int main()
 			"field: a base class's change refuses a derived class's built offset");
 		Check(Field("AOther::Plain", "AOther", "Plain", PLUGIN_FIELD_NATIVE, 4, {}, v, e, built) && v.offset == 0,
 			"field: a class with another base is still unaffected");
+		VersionMap::SetLayoutChanges({ "atest" });
+		Check(!Field("ATest::Plain", "ATest", "Plain", PLUGIN_FIELD_NATIVE, 4, {}, v, e, built)
+			&& e.find("the layout check found ATest") != std::string::npos,
+			"field: a changed class listed in another case is still refused");
+		VersionMap::SetLayoutChanges({ "ATest", "/Script/Mod.ATest" }, { "mod.test" });
+		Check(!Field("AChild::Plain", "AChild", "Plain", PLUGIN_FIELD_NATIVE, 4, {}, v, e, built),
+			"field: a base class's path in another case still refuses a derived class");
 		// On a build no SDK of the loader's was made for, the list compares another build's layouts, so a
 		// plugin whose SDK is the running build keeps its built offset; one built for another gets none as before.
 		const VersionMap::Exe other{ 129402, 0, 0 };
