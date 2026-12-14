@@ -1,4 +1,6 @@
 Fixed a crash that could happen on some PCs when a mod hooks a game function
-Dedicated server on the latest game build: ServerUtility's gatherable respawn fix works again
-Loader bar: hide it in Settings or drag it while the loader window is open
-Loader start: game-data and plugin-list checks now run in the background after your mods load
+Fixed a cause of crashes when a mod searches for game objects
+Faster start: mod updates are checked four at a time
+New: frame time per plugin on the Plugins tab, and the loader bar can be hidden or moved
+Dedicated server: ServerUtility's gatherable respawn fix works again
+Plugins are switched off with a message if the game changed in a way that would break them
