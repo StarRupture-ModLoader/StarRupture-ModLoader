@@ -1057,8 +1057,8 @@ identical to the loader's own, differ, were added or were refused.
 
 At startup the loader also checks that the game classes it reads are laid out as it was built for. It carries
 a layout table for each game build it supports and checks the running game against the table of its own build.
-When the build has no table of its own, the client uses the table of the build it was compiled for and the
-dedicated server uses its newest one. If a
+When the build has no table of its own, the client uses its CL-130045 table and the
+dedicated server its newest one. If a
 game update changes a layout, only the features that read it are switched off, not every plugin. A plugin
 that keeps the game's layouts compiled in, instead of taking them from the version map, is not loaded then,
 unless it declares the game build it was compiled for, that build is the one running, and it is not a build
