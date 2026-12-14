@@ -2276,6 +2276,12 @@ int main()
 		ReloadPolicy::NoteWorldBegan(nullptr);
 		ReloadPolicy::NoteWorldEnded(nullptr);
 		Check(!ReloadPolicy::GameplayWorldRunning(), "world: a null name changes nothing");
+		ReloadPolicy::NoteWorldBegan("/Game/Maps/CHIMERAMAIN.chimeraMain");
+		Check(ReloadPolicy::GameplayWorldRunning(), "world: the gameplay world name ignores case");
+		ReloadPolicy::NoteWorldEnded("chimeramain");
+		Check(!ReloadPolicy::GameplayWorldRunning(), "world: the ending name ignores case");
+		Check(ReloadPolicy::IsMainMenuWorldName("map_mainmenu"), "world: the menu name ignores case");
+		Check(!ReloadPolicy::IsGameplayWorldName("Chimera") && !ReloadPolicy::IsGameplayWorldName(""), "world: a partial name is not the gameplay world");
 	}
 
 	// The feed reader and the active map.
