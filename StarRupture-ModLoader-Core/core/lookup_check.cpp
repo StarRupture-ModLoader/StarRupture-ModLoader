@@ -44,6 +44,12 @@ namespace LookupCheck
             { "GameplayTags.GameplayTagAssetInterface", "GameplayTagAssetInterface", "HasMatchingGameplayTag", "Interface" },
         };
 
+        // Unreal names ignore case and keep whichever spelling came first.
+        bool SameName(const std::string& name, const char* wanted)
+        {
+            return _stricmp(name.c_str(), wanted) == 0;
+        }
+
         std::string Hex(uint32_t value)
         {
             char text[16];
@@ -73,11 +79,11 @@ namespace LookupCheck
             const SDK::UStruct* type = engine.findClass(probe.start);
             if (!type)
                 return std::string("class ") + probe.start + " not found";
-            for (int i = 0; type && engine.nameOf(type->Name) != probe.owner; ++i)
+            for (int i = 0; type && !SameName(engine.nameOf(type->Name), probe.owner); ++i)
                 type = i < kMaxSupers ? type->SuperStruct : nullptr;
             if (!type)
                 return std::string(probe.start) + " does not lead to " + probe.owner;
-            if (probe.ownerSuper && (!type->SuperStruct || engine.nameOf(type->SuperStruct->Name) != probe.ownerSuper))
+            if (probe.ownerSuper && (!type->SuperStruct || !SameName(engine.nameOf(type->SuperStruct->Name), probe.ownerSuper)))
                 return std::string(probe.owner) + " does not derive from " + probe.ownerSuper;
 
             // As UClass::GetFunction finds it in the SDK.
@@ -87,7 +93,7 @@ namespace LookupCheck
             {
                 if (field->Class
                     && (static_cast<uint64_t>(field->Class->CastFlags) & static_cast<uint64_t>(SDK::EClassCastFlags::Function))
-                    && engine.nameOf(field->Name) == probe.function)
+                    && SameName(engine.nameOf(field->Name), probe.function))
                     function = static_cast<const SDK::UFunction*>(field);
             }
             if (!function)

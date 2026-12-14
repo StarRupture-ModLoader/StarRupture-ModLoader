@@ -1035,14 +1035,20 @@ namespace LayoutCheck
     const SDK::UStruct* NativeType(const std::string& path)
     {
         int32_t index = -1;
+        std::string name;
         {
             std::lock_guard<std::mutex> lock(g_typesLock);
-            const auto it = g_types.byPath.find(path);
-            if (it == g_types.byPath.end())
-                return nullptr;
-            index = it->second;
+            // Unreal names ignore case, so the game may spell the path another way.
+            for (const auto& [typePath, at] : g_types.byPath)
+            {
+                if (_stricmp(typePath.c_str(), path.c_str()) != 0)
+                    continue;
+                index = at;
+                name  = typePath.substr(typePath.rfind('.') + 1);
+                break;
+            }
         }
-        return TypeAt(index, path.substr(path.rfind('.') + 1));
+        return index < 0 ? nullptr : TypeAt(index, name);
     }
 
     VersionMap::LiveField LiveFieldOf(const std::string& className, const std::string& member)

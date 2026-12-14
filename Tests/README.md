@@ -943,7 +943,7 @@ It prints one line per check and how many failed, and exits 0 when none did.
 
 A console program for the start-up self-test of the by-name function lookup (`core/lookup_check.cpp`).
 It runs the test against a stand-in engine, objects laid out by the SDK's headers, and covers a
-healthy game and each failure: a class that is not found, a super chain that does not reach the
+healthy game, one that spells names in another case, and each failure: a class that is not found, a super chain that does not reach the
 declaring class or loops, an interface class with no `Interface` above it, a function that is not
 found, is not a function or is owned by another class, a `Children` chain that loops, missing function
 flags, a moved `ParmsSize`, unreadable parameters and a fault while reading. The game's real objects

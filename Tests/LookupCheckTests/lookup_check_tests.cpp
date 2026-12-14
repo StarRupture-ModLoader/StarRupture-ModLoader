@@ -7,6 +7,7 @@
 
 #include "core/lookup_check.h"
 
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -159,6 +160,14 @@ int main()
 		World world;
 		const std::string got = world.Run();
 		Check(got.empty(), "a healthy game passes", got);
+	}
+	{
+		World world;
+		for (std::string& name : world.names)
+			for (char& c : name)
+				c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+		const std::string got = world.Run();
+		Check(got.empty(), "names spelled in another case pass", got);
 	}
 	{
 		World world;
