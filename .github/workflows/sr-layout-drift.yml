@@ -63,7 +63,7 @@ env:
   # starrupture-ci: ci/layout-table.mjs with --consumer and --plugin-sdk.
   CI_SHA: ddbfa6f8b86ad299b511b3d48867a3c9941953f6
   # StarRupture-Plugin-SDK: tools/rule3-allow.json (read for enginePackages).
-  PLUGIN_SDK_SHA: 75ac2f51f129573989e7e7fbe38e0aa0e8259f54
+  PLUGIN_SDK_SHA: 44f1e578d20ec9ffc157af049765ad007b549a16
 
 jobs:
   layout-drift:
