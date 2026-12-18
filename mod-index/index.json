@@ -243,5 +243,21 @@
     "download_size": 37376,
     "install_files": ["ConfirmHotkey.dll", "ConfirmHotkey.json"],
     "update_manifest_url": "https://github.com/NasserHabib/StarRupture-Plugin-ConfirmHotkey/releases/latest/download/ConfirmHotkey-client-manifest.json"
+  },
+  {
+    "id": "replay",
+    "name": "Replay",
+    "author": "Kian369 (LetMeInside on GitHub)",
+    "version": "1.0.0",
+    "summary": "Replay the Forgotten Engine with regenerated enemies, loot, doors, progression and repeatable completion rewards. Supports Solo, hosted multiplayer and Dedicated Servers.",
+    "page_url": "https://github.com/LetMeInside/StarRupture-Plugin-Replay",
+    "readme_url": "https://raw.githubusercontent.com/LetMeInside/StarRupture-Plugin-Replay/main/README.md",
+    "tested_loader": "1.28.1",
+    "interface_version_min": 75,
+    "download_url": "https://github.com/LetMeInside/StarRupture-Plugin-Replay/releases/download/v1.0.0/Replay-Client.dll",
+    "download_sha256": "3528d65f2428bff50c6f4fb5d39233fb039ff1534da439e12ac326149f638e10",
+    "download_size": 3205632,
+    "install_files": ["Replay.dll", "Replay.json"],
+    "update_manifest_url": "https://github.com/LetMeInside/StarRupture-Plugin-Replay/releases/latest/download/Replay-client-manifest.json"
   }
 ]
