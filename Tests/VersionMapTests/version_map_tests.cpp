@@ -2416,6 +2416,10 @@ int main()
 			&& !absentOn("FHotbarInternalSlotData::SlotType", 129402) && !absentOn("FHotbarArray::SlotsArray", 129402)
 			&& !fieldRow("FHotbarInternalSlotData::SlotType", 129402) && !fieldRow("FHotbarArray::SlotsArray", 129402),
 			"real field rows: the slot members are absent on CL-127004, and reflected (no row) on CL-129402");
+		// A function the game build does not have is listed the same way, so a plugin that asks for it there is quiet.
+		Check(absentOn("UCrMassBuildingRepresentationSubsystem::RegisterPillarNavigation", 129402)
+			&& !absentOn("UCrMassBuildingRepresentationSubsystem::RegisterPillarNavigation", 130045),
+			"real absent list: RegisterPillarNavigation is absent on CL-129402 only");
 		// The members of the engine texture chain the icon copy reads, one row per live build, measured the same
 		// on CL-127004 and CL-129402 and absent from CL-128786.
 				for (const ChainRow& m : kChain)

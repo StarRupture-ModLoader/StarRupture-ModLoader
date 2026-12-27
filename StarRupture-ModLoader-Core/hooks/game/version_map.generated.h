@@ -3010,7 +3010,7 @@ inline constexpr std::array<Index, 319> kFields = {{
 	{ "WidgetBlueprintLibrary_SetInputMode_GameOnly", 865, 3 },
 }};
 
-inline constexpr std::array<AbsentField, 9> kAbsentFields = {{
+inline constexpr std::array<AbsentField, 10> kAbsentFields = {{
 	{ "ACrAPHelper::SnapState", 127004 },
 	{ "ACrAPHelper::SnappedActors", 128786 },
 	{ "ACrAPHelper::SnappedActors", 129402 },
@@ -3020,5 +3020,6 @@ inline constexpr std::array<AbsentField, 9> kAbsentFields = {{
 	{ "FHotbarInternalSlotData::SlotType", 127004 },
 	{ "UCrHotbarLocalPlayerSubsystem::CurrentHotbarIndex", 127004 },
 	{ "UCrHotbarLocalPlayerSubsystem::Hotbars", 127004 },
+	{ "UCrMassBuildingRepresentationSubsystem::RegisterPillarNavigation", 129402 },
 }};
 }

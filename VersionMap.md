@@ -57,6 +57,7 @@ On CL-127004 the hotbar members `UCrHotbarLocalPlayerSubsystem::CurrentHotbarInd
 and the hotbar slot members `FHotbarInternalSlotData::SlotType` and `FHotbarArray::SlotsArray`, are listed
 this way, so the feature that needs them is off there without a warning. A member whose row is just
 missing, because the map is stale, still warns.
+The function `UCrMassBuildingRepresentationSubsystem::RegisterPillarNavigation` is listed absent on CL-129402.
 
 The version map lives in `hooks/game/version_map.generated.h`, written by CI
 (`ci/version-map.mjs` in [starrupture-ci](https://github.com/msantoro12/starrupture-ci), format in
