@@ -42,14 +42,18 @@ namespace UI::KeysPageModel
     // One registered key. `owner` is the plugin's name, "" for the loader
     // itself and "unknown" when no plugin matched. `id` tells registrations
     // apart (the callback's address); 0 means unknown, and then each one
-    // counts as its own.
+    // counts as its own. `description` is shown when no Keybind setting
+    // supplies one. `noClash` keeps the entry out of clash grouping, for a
+    // line that stands for a handler and not for one key.
     struct Registration
     {
         std::string combo;
         std::string owner;
+        std::string description;
         bool        onRelease = false;
         bool        viaName   = false;
         bool        blocking  = false;
+        bool        noClash   = false;
         uint64_t    id        = 0;
     };
 
@@ -87,6 +91,7 @@ namespace UI::KeysPageModel
         Source      source       = Source::Registered;
         bool        onRelease    = false;
         bool        viaName      = false;  // the loader can move it live
+        bool        noClash      = false;
         uint64_t    regId        = 0;
     };
 
@@ -239,7 +244,8 @@ namespace UI::KeysPageModel
 
         inline bool SameSlot(const KeyRow& a, const KeyRow& b)
         {
-            return !a.normalized.empty() && a.normalized == b.normalized && a.onRelease == b.onRelease;
+            return !a.noClash && !b.noClash && !a.normalized.empty() &&
+                   a.normalized == b.normalized && a.onRelease == b.onRelease;
         }
     }
 
@@ -339,6 +345,8 @@ namespace UI::KeysPageModel
             row.blocksGame = r.blocking;
             row.onRelease  = r.onRelease;
             row.viaName    = r.viaName;
+            row.noClash    = r.noClash;
+            row.description = r.description;
             row.regId      = r.id;
 
             if (!row.loaderOwned)

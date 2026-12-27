@@ -206,6 +206,17 @@ int main()
         Check(g.size() == 3 && g[1] != 0 && g[1] == g[2], "a declared row clashes with a registered row of another mod");
     }
 
+    {
+        Registration wa = Reg("Wheel handler", "PluginA", 0);
+        Registration wb = Reg("Wheel handler", "PluginB", 0);
+        wa.noClash = wb.noClash = true;
+        wa.description = "Reacts to the mouse wheel";
+        const std::vector<KeyRow> rows = BuildRows({ wa, wb }, {}, {});
+        const std::vector<int> g = MarkClashes(rows);
+        Check(rows.size() == 2 && g[0] == 0 && g[1] == 0, "handler lines of two mods are not a clash");
+        Check(rows[0].description == "Reacts to the mouse wheel" && rows[1].description.empty(), "a registration's own description is kept");
+    }
+
     std::printf("sort\n");
     {
         std::vector<KeyRow> rows = { Row("F10", "B"), Row("Delete", "A"), Row("F2", "C"), Row("Ctrl+F2", "A"), Row("X", "B"), Row("A", "C") };
