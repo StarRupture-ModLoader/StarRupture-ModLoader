@@ -2393,6 +2393,10 @@ int main()
 		Check(isStartRow(oldRow, 0x0448F900) && isStartRow(newRow, 0x0448F280)
 			&& strcmp(oldRow->pattern, ScanPatterns::UNetConnection_RemoteAddressToString) == 0 && strcmp(newRow->pattern, ScanPatterns::UNetConnection_RemoteAddressToString) == 0,
 			"real function rows: RemoteAddressToString has the one pattern and a row on CL-129402 and CL-130045");
+		oldRow = functionRow("UMassVisualizationComponent::FindOrAddVisualDesc", 129402);
+		Check(isStartRow(oldRow, 0x06675770), "real function rows: FindOrAddVisualDesc resolves on CL-129402");
+		newRow = functionRow("UMassVisualizationComponent::FindOrAddVisualDesc", 130045);
+		Check(isStartRow(newRow, 0x066753F0), "real function rows: FindOrAddVisualDesc resolves on CL-130045");
 		// UObject::ReleaseRef is the engine's reference release that pairs with UObject::AddRef: a global key, so any
 		// plugin may ask for it by name. Its entry is the target of the guard wrapper MiniMap's site row points at,
 		// not that row. Both keys have one function-start row on each build, and ReleaseRef's pattern is its own.
