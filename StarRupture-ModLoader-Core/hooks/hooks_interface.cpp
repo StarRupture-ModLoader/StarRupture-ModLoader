@@ -35,6 +35,7 @@
 #endif
 #ifdef MODLOADER_CLIENT_BUILD
 #include "hooks/input/keybind_registry.h"
+#include "hooks/input/declared_keys.h"
 #include "hooks/input/mouse_wheel_registry.h"
 #include "hooks/input/input_processor.h"
 #include "UI/plugin_panel_registry.h"
@@ -1175,6 +1176,38 @@ namespace ModLoaderLogger
 		         static_cast<unsigned>(key), static_cast<unsigned>(mods), static_cast<unsigned>(event));
 	}
 
+	// v85. The owner is the plugin DLL the call came from. This interface carries no
+	// plugin context, so the return address is the only identity (see HooksInstallHook);
+	// read here, in the frame the plugin called into. A call from no tracked plugin,
+	// which a tail call can cause by hiding the plugin, is ignored.
+	static HMODULE CallerPluginModule(const void* caller)
+	{
+		return PluginGuard::SlotIndex(caller) >= 0 ? PluginGuard::ModuleOf(caller) : nullptr;
+	}
+
+	static void HooksDeclareKeyUse(const char* combo, const char* description)
+	{
+		const void* const caller = _ReturnAddress();
+		const HMODULE module = CallerPluginModule(caller);
+		if (!module)
+		{
+			static std::atomic<bool> warned{false};
+			if (!warned.exchange(true))
+				LogWarn(L"[HooksInterface] DeclareKeyUse ignored: the call did not come from a loaded plugin (called from %S)",
+				        Hooks::GetCallerModuleName(const_cast<void*>(caller)).c_str());
+			return;
+		}
+		if (Hooks::Input::DeclaredKeys::Declare(module, combo, description) == Hooks::Input::DeclaredKeys::Result::RejectedFirst)
+			LogWarn(L"[HooksInterface] DeclareKeyUse refused for %S: text empty or too long, or more than %zu keys (further refusals are not logged)",
+			        Hooks::GetCallerModuleName(const_cast<void*>(caller)).c_str(), Hooks::Input::DeclaredKeys::kMaxPerPlugin);
+	}
+
+	static void HooksClearDeclaredKeyUse()
+	{
+		if (const HMODULE module = CallerPluginModule(_ReturnAddress()))
+			Hooks::Input::DeclaredKeys::Clear(module);
+	}
+
 	// Input sub-interface struct (v15, extended v28/v29)
 	static IPluginInputEvents g_inputEvents = {
 		HooksRegisterKeybind,
@@ -1185,7 +1218,9 @@ namespace ModLoaderLogger
 		HooksUnregisterKeybindCombo,  // v28
 		Hooks::MouseWheel::Register,  // v70
 		Hooks::MouseWheel::Unregister, // v70
-		Hooks::Input::IsKeyHeld        // v72
+		Hooks::Input::IsKeyHeld,       // v72
+		HooksDeclareKeyUse,            // v85
+		HooksClearDeclaredKeyUse       // v85
 	};
 
 	// --- UI sub-interface wrappers (v15, client only) ---

@@ -180,6 +180,18 @@ namespace Hooks::Input
 	// registrations, taken under the registry lock. Any thread.
 	void EnumerateRegistrations(std::vector<RegistrationInfo>& out);
 
+	// A key a plugin declared with DeclareKeyUse (v85): the plugin's name and its
+	// own words for the combination and what it does. Display only.
+	struct DeclaredKeyInfo
+	{
+		std::string ownerPlugin;
+		std::string combo;
+		std::string description;
+	};
+
+	// A copy of every declared key. Any thread.
+	std::vector<DeclaredKeyInfo> EnumerateDeclaredKeys();
+
 	// Process a WM_KEY*/WM_MOUSE* window message: translate it to an EModKey,
 	// fire all registered keybind callbacks (simple + combo), and return true if
 	// the message should be swallowed (blocking mode is set for this combo).

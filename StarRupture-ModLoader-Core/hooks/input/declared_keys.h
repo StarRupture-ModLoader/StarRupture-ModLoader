@@ -1,0 +1,58 @@
+#pragma once
+
+#include <windows.h>
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+// ---------------------------------------------------------------------------
+// Declared keys (v85)
+//
+// Keys and mouse combinations a plugin reads itself (polling, a wheel handler,
+// a window hook) and tells the loader about through
+// IPluginInputEvents::DeclareKeyUse, so the Keys page can list them and flag
+// clashes. Display only: nothing here is ever dispatched.
+//
+// An entry belongs to the plugin DLL that made the call, kept as the module so
+// it can be dropped when that plugin unloads; the plugin's name is looked up
+// when the list is read (Hooks::Input::EnumerateDeclaredKeys).
+// ---------------------------------------------------------------------------
+
+namespace Hooks::Input::DeclaredKeys
+{
+	constexpr size_t kMaxComboLength       = 64;
+	constexpr size_t kMaxDescriptionLength = 200;
+	constexpr size_t kMaxPerPlugin         = 64;
+
+	struct Entry
+	{
+		HMODULE     owner = nullptr;
+		std::string combo;         // as the plugin wrote it
+		std::string description;
+	};
+
+	enum class Result
+	{
+		Added,
+		Replaced,        // same owner and combination: the description was replaced
+		Rejected,        // empty, too long, or the plugin is at its limit
+		RejectedFirst    // Rejected, and the first for this plugin: the caller logs it
+	};
+
+	// Two spellings of one combination ("Alt+Wheel", "alt + wheel") are one entry,
+	// the later text winning. Any thread.
+	Result Declare(HMODULE owner, const char* combo, const char* description);
+
+	// Drops every entry `owner` made.
+	void Clear(HMODULE owner);
+
+	// A plugin being unloaded: its entries go, and so does the note that it was warned.
+	void ForgetModule(HMODULE module);
+
+	// A copy, taken under the lock.
+	std::vector<Entry> Snapshot();
+
+	// Changes whenever the list does, so a page can tell when to look again.
+	uint32_t Revision();
+}

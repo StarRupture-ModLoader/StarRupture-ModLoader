@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "keybind_registry.h"
+#include "declared_keys.h"
 #include "hooks/game/text_input_focus/text_input_focus.h"
 #include "UI/imgui_backend.h"
 #include "logging/logger.h"
@@ -260,6 +261,7 @@ namespace Hooks::Input
 			PluginGuard::ForgetModule(s_comboCallbacks, module, [](const ComboCallbackEntry& e) { return e.callback; });
 		if (dropped)
 			ModLoaderLogger::LogDebug(L"[KeybindRegistry] Dropped %zu keybind(s) of an unloading plugin", dropped);
+		DeclaredKeys::ForgetModule(module);   // v85: what it declared goes too
 	}
 
 	// -----------------------------------------------------------------------
@@ -1236,6 +1238,15 @@ namespace Hooks::Input
 			info.ownerPlugin = OwnerNameOfModule(
 				PluginGuard::ModuleOf(reinterpret_cast<const void*>(info.callbackId)), plugins);
 		}
+	}
+
+	std::vector<DeclaredKeyInfo> EnumerateDeclaredKeys()
+	{
+		const std::vector<PluginModuleName> plugins = GetPluginModuleNames();
+		std::vector<DeclaredKeyInfo> out;
+		for (DeclaredKeys::Entry& e : DeclaredKeys::Snapshot())
+			out.push_back({OwnerNameOfModule(e.owner, plugins), std::move(e.combo), std::move(e.description)});
+		return out;
 	}
 
 	// -----------------------------------------------------------------------
