@@ -125,7 +125,7 @@ namespace UI::KeysTab
             Refilter();
 
         const ImGuiTableFlags flags = ImGuiTableFlags_Sortable | ImGuiTableFlags_Resizable | ImGuiTableFlags_ScrollY |
-                                      ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV |
+                                      ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_PadOuterX |
                                       ImGuiTableFlags_SizingStretchProp;
         if (!ImGui::BeginTable("##keys_table", 5, flags))
             return;
@@ -134,7 +134,7 @@ namespace UI::KeysTab
         ImGui::TableSetupColumn("Key", ImGuiTableColumnFlags_DefaultSort | ImGuiTableColumnFlags_WidthFixed);
         ImGui::TableSetupColumn("Mod", ImGuiTableColumnFlags_WidthFixed);
         ImGui::TableSetupColumn("What it does", ImGuiTableColumnFlags_WidthStretch | ImGuiTableColumnFlags_NoSort, 3.0f);
-        ImGui::TableSetupColumn("Clash", ImGuiTableColumnFlags_WidthStretch | ImGuiTableColumnFlags_NoSort, 1.0f);
+        ImGui::TableSetupColumn("Clash", ImGuiTableColumnFlags_WidthStretch | ImGuiTableColumnFlags_NoSort, 1.5f);
         ImGui::TableSetupColumn("##action", ImGuiTableColumnFlags_WidthFixed | ImGuiTableColumnFlags_NoSort | ImGuiTableColumnFlags_NoHeaderLabel);
         ImGui::TableHeadersRow();
 
