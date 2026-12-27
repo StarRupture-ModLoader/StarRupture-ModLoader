@@ -8,6 +8,7 @@
 // touching the real desktop. Key messages go straight to the registry's
 // ProcessWindowMessage, as the overlay's window procedure hands them over.
 #include "hooks/input/keybind_registry.h"
+#include "hooks/input/declared_keys.h"
 #include "plugins/plugin_guard.h"
 #include "utils/game_thread_dispatch.h"
 #include "plugins/plugin_timing.h"
@@ -1379,6 +1380,100 @@ static void PluginTimingMath()
     PluginGuard::Untrack(self);
 }
 
+// ---------------------------------------------------------------------------
+// DeclaredKeys (v85): keys a plugin says it reads itself. The owner is only a
+// module handle here, so two made-up ones stand for two plugins.
+// ---------------------------------------------------------------------------
+static const HMODULE kPluginA = reinterpret_cast<HMODULE>(0x1000);
+static const HMODULE kPluginB = reinterpret_cast<HMODULE>(0x2000);
+
+static size_t DeclaredCount(HMODULE owner)
+{
+    size_t n = 0;
+    for (const auto& e : Hooks::Input::DeclaredKeys::Snapshot())
+        n += e.owner == owner;
+    return n;
+}
+
+static void DeclaredKeysCollapse()
+{
+    using namespace Hooks::Input::DeclaredKeys;
+    Clear(kPluginA);
+    const uint32_t rev = Revision();
+    CHECK(Declare(kPluginA, "Alt+Wheel", "Zooms.") == Result::Added);
+    CHECK(Revision() != rev);
+    CHECK(Declare(kPluginA, "alt + wheel", "Zooms the minimap.") == Result::Replaced);
+    CHECK(Declare(kPluginA, "ALT+MouseWheel", "Zooms it.") == Result::Replaced);
+    CHECK(DeclaredCount(kPluginA) == 1);
+    const auto all = Snapshot();
+    CHECK(!all.empty() && all.back().description == "Zooms it.");
+    CHECK(!all.empty() && all.back().combo == "ALT+MouseWheel");   // the text as written, for display
+    CHECK(Declare(kPluginA, "Ctrl+Alt+Wheel", "Other.") == Result::Added);
+    CHECK(DeclaredCount(kPluginA) == 2);
+    // The same combination from another plugin is its own entry.
+    CHECK(Declare(kPluginB, "Alt+Wheel", "Scrolls.") == Result::Added);
+    CHECK(DeclaredCount(kPluginB) == 1);
+    Clear(kPluginA);
+    Clear(kPluginB);
+}
+
+static void DeclaredKeysClearAndUnload()
+{
+    using namespace Hooks::Input::DeclaredKeys;
+    Clear(kPluginA);
+    Clear(kPluginB);
+    Declare(kPluginA, "R", "One.");
+    Declare(kPluginA, "Ctrl+Click", "Two.");
+    Declare(kPluginB, "R", "Three.");
+
+    Clear(kPluginA);
+    CHECK(DeclaredCount(kPluginA) == 0);
+    CHECK(DeclaredCount(kPluginB) == 1);
+
+    Declare(kPluginA, "R", "Again.");
+    const uint32_t rev = Revision();
+    Clear(kPluginA);
+    Declare(kPluginA, "R", "Again.");
+    Hooks::Input::ForgetModule(kPluginB);   // the unload path
+    CHECK(DeclaredCount(kPluginB) == 0);
+    CHECK(DeclaredCount(kPluginA) == 1);
+    CHECK(Revision() != rev);
+    Hooks::Input::ForgetModule(kPluginA);
+    CHECK(Snapshot().empty());
+    CHECK(Hooks::Input::EnumerateDeclaredKeys().empty());
+}
+
+static void DeclaredKeysLimits()
+{
+    using namespace Hooks::Input::DeclaredKeys;
+    Clear(kPluginA);
+    CHECK(Declare(kPluginA, nullptr, "x") == Result::RejectedFirst);   // null-safe, no throw
+    CHECK(Declare(kPluginA, "R", nullptr) == Result::Rejected);        // the warning comes once per plugin
+    CHECK(Declare(kPluginA, "", "x") == Result::Rejected);
+    CHECK(Declare(kPluginA, "R", "") == Result::Rejected);
+    CHECK(Declare(kPluginA, " + ", "x") == Result::Rejected);          // no key in it
+    CHECK(Declare(kPluginB, "R", nullptr) == Result::RejectedFirst);   // another plugin has its own warning
+    CHECK(Declare(nullptr, "R", "x") == Result::RejectedFirst);
+    CHECK(Declare(kPluginA, std::string(kMaxComboLength + 1, 'a').c_str(), "x") == Result::Rejected);
+    CHECK(Declare(kPluginA, "R", std::string(kMaxDescriptionLength + 1, 'a').c_str()) == Result::Rejected);
+    CHECK(DeclaredCount(kPluginA) == 0);
+    CHECK(Declare(kPluginA, std::string(kMaxComboLength, 'a').c_str(), std::string(kMaxDescriptionLength, 'b').c_str()) == Result::Added);
+    Clear(kPluginA);
+
+    for (size_t i = 0; i < kMaxPerPlugin; ++i)
+        CHECK(Declare(kPluginA, ("Key" + std::to_string(i)).c_str(), "x") == Result::Added);
+    CHECK(Declare(kPluginA, "OneMore", "x") == Result::Rejected);
+    CHECK(Declare(kPluginA, "Key0", "Replaced at the limit.") == Result::Replaced);   // replacing is not adding
+    CHECK(DeclaredCount(kPluginA) == kMaxPerPlugin);
+    CHECK(Declare(kPluginB, "OneMore", "x") == Result::Added);         // the limit is per plugin
+
+    Hooks::Input::ForgetModule(kPluginA);   // forgets the warning too
+    CHECK(Declare(kPluginA, "", "x") == Result::RejectedFirst);
+    Hooks::Input::ForgetModule(kPluginA);
+    Hooks::Input::ForgetModule(kPluginB);
+    CHECK(Snapshot().empty());
+}
+
 int main()
 {
     RunTest("IsGameThread: false on every thread before the first tick", GameThreadBeforeFirstTick);
@@ -1421,6 +1516,9 @@ int main()
     RunTest("UELog: percent signs reach the engine escaped", UELogEscapesPercent);
     RunTest("ForgetModule: an unloading plugin's keybinds go",ForgetModuleDropsItsKeybinds);
     RunTest("ForgetModule: an unloading plugin's game-thread tasks go", ForgetModuleDropsItsGameThreadTasks);
+    RunTest("DeclaredKeys: the same combination in other spellings is one entry", DeclaredKeysCollapse);
+    RunTest("DeclaredKeys: Clear and unload take only that plugin's entries", DeclaredKeysClearAndUnload);
+    RunTest("DeclaredKeys: empty, long and too many are refused, warned once", DeclaredKeysLimits);
     RunTest("UIState: mask filter, once per change", UIStateMaskAndOncePerChange);
     RunTest("UIState: first comparison is against 0", UIStateFirstComparisonIsAgainstZero);
     RunTest("UIState: duplicate registration ignored", UIStateDuplicateIgnored);

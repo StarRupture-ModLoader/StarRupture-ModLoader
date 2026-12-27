@@ -67,6 +67,7 @@ namespace Hooks::TextInputFocus
 namespace PluginManager
 {
     HMODULE GetPluginModule(const char*) { return nullptr; }
+    int GetLoadedPluginInfos(const PluginInfo**, int) { return 0; }
 }
 
 namespace ModLoaderLogger
