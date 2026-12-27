@@ -23,7 +23,10 @@
 #include <hooks/input/input_hook.h>
 #include "../memory_scanner/pattern_preflight.h"
 #include "sdk_globals.h"
+#include "../hooks/game/gobject_walk/gobject_walk.h"
 #include "layout_check.h"
+#include "lookup_check.h"
+#include "CoreUObject_classes.hpp"
 #include "../memory_scanner/version_map.h"
 #include "../memory_scanner/version_feed.h"
 #include "../auto_update/feed_fetch.h"
@@ -38,6 +41,7 @@
 #include "../hooks/http/http_server_hook.h"
 #include "../utils/thread_utils.h"
 #include "../utils/pak_list.h"
+#include "params/param_blocks.h"
 
 // The part of a partial layout change (LayoutCheck::Decide) both builds share:
 // the preload plugins shut down (they keep the game's layouts compiled in and
@@ -85,16 +89,18 @@ static std::string ApplyChangedLayouts(const LayoutCheck::Verdict& verdict, cons
 // the preload plugins shut down before the dialog waits on the player. The
 // loader's hooks stay in; the world they read comes from SdkGlobals::GetWorld,
 // which with no per-build fields resolved (they are not, after a safe-off)
-// reads GWorld: on a build other than the SDK's own the resolved one, not
-// Offsets::GWorld.
+// reads GWorld, the resolved one and never Offsets::GWorld.
+// `failed`, when given, is the log line's subject instead of a layout mismatch.
 static void EnterLayoutSafeOff(const LayoutCheck::Result& layout,
-    StartupWait::SafeOffKind kind = StartupWait::SafeOffKind::Mismatch)
+    StartupWait::SafeOffKind kind = StartupWait::SafeOffKind::Mismatch, const char* failed = nullptr)
 {
     const bool notChecked = (kind == StartupWait::SafeOffKind::CheckNotRun);
     PluginManager::RefusePluginLoads();
     PreloadManager::Shutdown();
     if (notChecked)
         ModLoaderLogger::LogError(L"%s", StartupWait::NotCheckedLogLine().c_str());
+    else if (failed)
+        ModLoaderLogger::LogError(L"[init] %S -- plugins are switched off for this session", failed);
     else
         ModLoaderLogger::LogError(L"[init] Layout mismatch -- plugins are switched off for this session");
 
@@ -162,13 +168,18 @@ static void SwitchOffChangedLayoutUsers(const LayoutCheck::Result& layout)
 // loader reads there, or the layout check itself, did not come out. No plugin
 // runs on a build whose loader values are not all in hand: plugin loads are
 // refused and the preload plugins shut down, and the game goes on without
-// plugins. `reason` is the first log line, `lines` the details.
+// plugins. `reason` is the first log line (a check that could not run has its
+// own), `lines` the details.
 // Called on the init thread with the game thread parked in the engine-init hook.
-static void EnterServerSafeOff(const std::vector<std::string>& lines, const wchar_t* reason)
+static void EnterServerSafeOff(const std::vector<std::string>& lines, const wchar_t* reason,
+    StartupWait::SafeOffKind kind = StartupWait::SafeOffKind::Mismatch)
 {
     PluginManager::RefusePluginLoads();
     PreloadManager::Shutdown();
-    ModLoaderLogger::LogError(L"[init] %s -- plugins are switched off for this session", reason);
+    if (kind == StartupWait::SafeOffKind::CheckNotRun)
+        ModLoaderLogger::LogError(L"%s", StartupWait::NotCheckedLogLine().c_str());
+    else
+        ModLoaderLogger::LogError(L"[init] %s -- plugins are switched off for this session", reason);
     for (const std::string& line : lines)
         ModLoaderLogger::LogWarn(L"[init] %S", line.c_str());
     Splash::Close();
@@ -299,6 +310,8 @@ DWORD WINAPI MainInitThreadProc(LPVOID)
     const bool feedAsked = FeedFetch::Stage1(feedConfig, g_mainThreadParked);
 #endif
     VersionFeed::ActivateCached(feedConfig.cachePath);
+    // Needs only the map, so it holds even when the layout check cannot run.
+    Hooks::GObjectWalk::ResolveUnreachableBit();
 #ifdef MODLOADER_CLIENT_BUILD
     PluginCatalog::LoadCache(feedConfig.catalogCachePath, feedConfig.keys);
 #endif
@@ -395,6 +408,7 @@ DWORD WINAPI MainInitThreadProc(LPVOID)
     }
 
     SdkGlobals::ResolveAndApply();
+    ParamBlocks::InstallGameOps();
 
     LogToFile::Info("[init] Installing engine hooks...");
     const ULONGLONG hooksStart = GetTickCount64();
@@ -430,11 +444,9 @@ DWORD WINAPI MainInitThreadProc(LPVOID)
     InitSubsystems();
     LogToFile::Info("[init] Subsystems initialised");
 
-    // Started here rather than after the plugins so it is up while the engine is
-    // still booting -- on a dedicated server that is exactly the stretch where
-    // nothing else says anything. Commands that need the game thread simply
-    // queue until the first tick. No-op without -console.
-    ServerConsole::Start();
+    // Only the window here, ahead of the engine's boot; the rest of the console
+    // starts after WaitForEnginePhase(). No-op without -console.
+    ServerConsole::OpenWindow();
 
 #ifdef MODLOADER_CLIENT_BUILD
     ModLoaderLogger::LogInfo(L"Running client build of modloader");
@@ -450,7 +462,15 @@ DWORD WINAPI MainInitThreadProc(LPVOID)
     PluginWatchdog::Start();
     LogToFile::Info("[init] WorldBeginPlay + EngineTick hooks installed");
 
-    [[maybe_unused]] const bool engineWaitTimedOut = WaitForEnginePhase();
+    const bool engineWaitTimedOut = WaitForEnginePhase();
+
+    // Not before this point: until GuardedMain the engine's static-init crash
+    // filter turns a fault on any thread into a silent ExitProcess. The engine
+    // is parked in its init hook here, so the console still comes up before the
+    // plugins load. Commands that need the game thread queue until the first
+    // tick. No-op without -console.
+    ServerConsole::Start();
+
     LogToFile::Info("[init] Stage 2 complete in %llu ms -- %s", GetTickCount64() - stage2Start,
         Hooks::EngineInit::IsEngineInitialized() ? "engine ready" : "engine init not observed");
 
@@ -470,19 +490,19 @@ DWORD WINAPI MainInitThreadProc(LPVOID)
     // off only what reads the changed classes (SwitchOffChangedLayoutUsers on
     // the client, ApplyChangedLayouts on the server).
     //
-    // On a build other than the SDK's own, plugins run only on what was
-    // checked: a check that could not run, or an SDK still on its built-in
-    // Offsets:: for GObjects or FName::AppendString, switches them off too.
+    // Plugins run only on what was checked, on every build: a check that could
+    // not run, or an SDK not on the GObjects and FName::AppendString that were
+    // found, switches them off too.
     // On the client, what the check found stays in every report below, also
     // when a later step switches the plugins off after only some features went
     // off; the server has only the log, where each changed class is already.
     LayoutCheck::Result layout;
-    // Whether the check ran: on a build other than the SDK's own, it has to have.
+    // Whether the check ran: it has to have.
     bool layoutRan = false;
+    // Read once: the same answer decides whether the check runs and which
+    // wording a skipped check gets.
+    const bool engineInitSeen = Hooks::EngineInit::IsEngineInitialized();
     {
-        // Read once: the same answer decides whether the check runs and which
-        // wording a skipped check gets.
-        const bool engineInitSeen = Hooks::EngineInit::IsEngineInitialized();
         if (engineInitSeen)
         {
             layoutRan = LayoutCheck::Run(layout, VersionMap::RunningExe().cl);
@@ -511,18 +531,13 @@ DWORD WINAPI MainInitThreadProc(LPVOID)
         }
 
 #ifdef MODLOADER_CLIENT_BUILD
-        if (VersionMap::RunningExe().cl != VersionMap::kBuiltCL)
+        const std::vector<std::string> unproven = VersionMap::UnprovenBoot(layoutRan, SdkGlobals::SdkOnResolvedGlobals());
+        if (!unproven.empty())
         {
             LayoutCheck::Result unchecked = layout;
-            if (!layoutRan)
-                unchecked.lines.push_back("The layout check did not run, and this is not the build the SDK was made for");
-            if (!SdkGlobals::SdkOnResolvedGlobals())
-                unchecked.lines.push_back("GObjects or FName::AppendString was not found on this build");
-            if (unchecked.lines.size() > layout.lines.size())
-            {
-                EnterLayoutSafeOff(unchecked, StartupWait::ClassifySafeOff(engineInitSeen, engineWaitTimedOut));
-                return 0;
-            }
+            unchecked.lines.insert(unchecked.lines.end(), unproven.begin(), unproven.end());
+            EnterLayoutSafeOff(unchecked, StartupWait::ClassifySafeOff(engineInitSeen, engineWaitTimedOut));
+            return 0;
         }
 #endif
     }
@@ -531,8 +546,8 @@ DWORD WINAPI MainInitThreadProc(LPVOID)
     // dedicated server as on the client.
     VersionMap::SetLiveFieldSource(LayoutCheck::LiveFieldOf);
 #ifdef MODLOADER_CLIENT_BUILD
-    // The loader's own fields are resolved from it. On a build other than the
-    // SDK's own, one that does not resolve switches plugins off.
+    // The loader's own fields are resolved from it. One that does not resolve
+    // switches plugins off.
     {
         const std::vector<std::string> failures = SdkGlobals::ResolveFields();
         if (!failures.empty())
@@ -544,21 +559,17 @@ DWORD WINAPI MainInitThreadProc(LPVOID)
         }
     }
 #else
-    // On a game build other than the SDK's own, the loader's fields come from
-    // the game and the map, and plugins run only when they and the globals
-    // were found and the layout was checked (the client's rule).
+    // The loader's fields come from the game and the map, and plugins run only
+    // when they and the globals were found and the layout was checked, as on
+    // the client.
     {
         std::vector<std::string> unresolved = SdkGlobals::ResolveFields();
-        if (VersionMap::RunningExe().cl != VersionMap::kBuiltCL)
-        {
-            if (!layoutRan)
-                unresolved.push_back("The layout check did not run, and this is not the build the SDK was made for");
-            if (!SdkGlobals::SdkOnResolvedGlobals())
-                unresolved.push_back("GObjects or FName::AppendString was not found on this build");
-        }
+        const std::vector<std::string> unproven = VersionMap::UnprovenBoot(layoutRan, SdkGlobals::SdkOnResolvedGlobals());
+        unresolved.insert(unresolved.end(), unproven.begin(), unproven.end());
         if (!unresolved.empty())
         {
-            EnterServerSafeOff(unresolved, L"This server game build is not fully known");
+            EnterServerSafeOff(unresolved, L"This server game build is not fully known",
+                StartupWait::ClassifySafeOff(engineInitSeen, engineWaitTimedOut));
             return 0;
         }
     }
@@ -568,6 +579,26 @@ DWORD WINAPI MainInitThreadProc(LPVOID)
     Hooks::HttpServer::ResolveVerbOffset();
 #endif
 #endif
+
+    // Plugins call game functions found by name, so that lookup is tried on
+    // known functions before any of them loads.
+    {
+        const std::string broken = LookupCheck::Run({ LayoutCheck::NativeType,
+            [](const SDK::FName& name) { return name.GetRawString(); } });
+        if (!broken.empty())
+        {
+            const std::string line = "Function lookup check failed: " + broken;
+#ifdef MODLOADER_CLIENT_BUILD
+            LayoutCheck::Result failed = layout;
+            failed.lines.push_back(line);
+            EnterLayoutSafeOff(failed, StartupWait::SafeOffKind::Mismatch, line.c_str());
+#else
+            EnterServerSafeOff({}, std::wstring(line.begin(), line.end()).c_str());
+#endif
+            return 0;
+        }
+        LogToFile::Info("[init] Function lookup check passed");
+    }
 
     // ------------------------------------------------------------------
     // Stage 3: Plugin loading and initialisation
@@ -633,6 +664,13 @@ DWORD WINAPI MainInitThreadProc(LPVOID)
     Splash::SetStatus(L"Ready.");
     Splash::SetProgress(1.0f);
     ModLoaderLogger::LogInfo(L"Mod loader initialised successfully.");
+
+    // The version object map and plugin catalog are fetched for the next launch,
+    // so the boot does not wait on them. Started before the loaded event is set,
+    // so ShutdownAll, which waits for that event, finds the handle to wait on.
+    g_autoUpdateThread = CreateThread(nullptr, 0, FeedRefreshThreadProc, nullptr, 0, nullptr);
+    if (!g_autoUpdateThread)
+        LogToFile::Warn("[ModLoader] Failed to create feed refresh thread (%lu) -- skipping it this launch", GetLastError());
 
     if (g_pluginsLoadedEvent)
         SetEvent(g_pluginsLoadedEvent);

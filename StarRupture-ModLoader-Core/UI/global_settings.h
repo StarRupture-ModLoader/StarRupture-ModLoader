@@ -52,6 +52,19 @@ namespace UI::GlobalSettings
     bool GetShowDebugValues();
     void SetShowDebugValues(bool v);
 
+    // The loader's own bottom-left bar (name, version, plugin count, F2 hint).
+    // Default on. Hiding it leaves the HUD overlay lines above untouched.
+    bool GetShowLoaderBar();
+    void SetShowLoaderBar(bool v);
+
+    // The bar's bottom-left corner as a fraction of the display (0..1), so it
+    // survives a resolution change. Returns false while the bar is at its
+    // default spot. SetLoaderBarPos saves to the ini; ResetLoaderBarPos puts
+    // the bar back at the default and removes the saved position.
+    bool GetLoaderBarPos(float* fx, float* fy);
+    void SetLoaderBarPos(float fx, float fy);
+    void ResetLoaderBarPos();
+
     // [UI] KeyboardNavigation -- Dear ImGui's keyboard navigation (Tab, the
     // arrow keys, Space/Enter to activate) while an overlay window is open.
     // Default on. client_ui.cpp applies it to the shared ImGui context.

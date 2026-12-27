@@ -5,6 +5,7 @@
 #include "logging/logger.h"
 #include "plugins/plugin_call_gate.h"
 #include "plugins/plugin_guard.h"
+#include "plugins/plugin_timing.h"
 #include "plugins/plugin_manager.h"
 #include "plugins/reload_policy.h"
 #include "memory_scanner/scanner.h"
@@ -140,13 +141,12 @@ namespace Hooks::EngineTick
 			const PluginCallGate::Scope gate;   // before the callback is read
 			if (g_pluginCallbacks[i])
 			{
-				LARGE_INTEGER cbStart{}, cbEnd{};
-				if (profileThisTick)
-					QueryPerformanceCounter(&cbStart);
-
+				uint64_t cbTicks = 0;
 				try
 				{
 					PluginWatchdog::Scope watch(reinterpret_cast<const void*>(g_pluginCallbacks[i]), "tick callback");
+					PluginTiming::Scope timed(PluginGuard::SlotIndex(reinterpret_cast<const void*>(g_pluginCallbacks[i])),
+					                          PluginTiming::kGame, &cbTicks);
 					PluginGuard::Invoke(g_pluginCallbacks[i], "tick callback", deltaSeconds);
 				}
 				catch (...)
@@ -157,16 +157,15 @@ namespace Hooks::EngineTick
 				}
 
 				if (profileThisTick)
-				{
-					QueryPerformanceCounter(&cbEnd);
-					s_callbackMs[i] = (cbEnd.QuadPart - cbStart.QuadPart) * 1000.0 / static_cast<double>(g_qpcFrequency.QuadPart);
-				}
+					s_callbackMs[i] = PluginTiming::TicksToMs(cbTicks);
 			}
 			else
 			{
 				ModLoaderLogger::LogWarn(L"[EngineTick::Detour] Callback %zu is NULL", i + 1);
 			}
 		}
+
+		PluginTiming::Frame();
 
 		// The image library's pump runs after the plugin callbacks, so a request a
 		// plugin made this tick is served in it, and its time is its own entry in

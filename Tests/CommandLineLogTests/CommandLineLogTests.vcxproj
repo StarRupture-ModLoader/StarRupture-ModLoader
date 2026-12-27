@@ -2,6 +2,7 @@
 <!--
   CommandLineLogTests : a console test for the command line the loader and the proxy
   log (core/command_line_log.h, header-only): program name and switch names, no values.
+  Also the OS console on/off decision that splits the line with it (console/console_switch.h).
 
   A manual test project, like the others under Tests: not part of the solution's
   build and not run by CI. Build the project file directly:
@@ -91,6 +92,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="$(CoreDir)core\command_line_log.h" />
+    <ClInclude Include="$(CoreDir)console\console_switch.h" />
     <ClCompile Include="command_line_log_tests.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

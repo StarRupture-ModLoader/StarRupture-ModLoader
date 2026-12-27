@@ -6,6 +6,7 @@
 #include "../scan_patterns.h"
 #include <vector>
 #include <algorithm>
+#include <atomic>
 
 namespace Hooks::GameInstanceInit
 {
@@ -13,7 +14,7 @@ namespace Hooks::GameInstanceInit
 
 	static Hook             g_hook;
 	static ProcessEvent_t   g_original  = nullptr;
-	static volatile LONG    g_initFired = 0;
+	static std::atomic<bool> g_initFired{ false };
 	static uintptr_t        g_target    = 0;
 
 	static std::vector<ProcessEventCallback> g_callbacks;
@@ -21,7 +22,8 @@ namespace Hooks::GameInstanceInit
 	static void __fastcall Detour(void* obj, void* fn, void* params)
 	{
 		// One-shot: only the very first ProcessEvent call triggers plugin init.
-		if (InterlockedCompareExchange(&g_initFired, 1, 0) == 0)
+		// Every later call only reads the flag: no locked instruction on this path.
+		if (!g_initFired.load(std::memory_order_relaxed) && !g_initFired.exchange(true))
 		{
 			ModLoaderLogger::LogInfo(L"[GameInstanceInit] First ProcessEvent -- GObjects ready, initializing plugins");
 			PluginManager::InitAllLoadedPlugins();
@@ -71,7 +73,7 @@ namespace Hooks::GameInstanceInit
 
 	bool HasFired()
 	{
-		return InterlockedCompareExchange(&g_initFired, 1, 1) == 1;
+		return g_initFired.load();
 	}
 
 	void Remove()
@@ -80,7 +82,7 @@ namespace Hooks::GameInstanceInit
 		g_hook.Remove();
 		g_original  = nullptr;
 		g_target    = 0;
-		g_initFired = 0;
+		g_initFired = false;
 		g_callbacks.clear();
 	}
 

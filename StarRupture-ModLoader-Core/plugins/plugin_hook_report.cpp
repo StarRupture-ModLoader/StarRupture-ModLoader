@@ -29,8 +29,8 @@ namespace PluginHookReport
 {
     namespace
     {
-        // The plugin reads its flag with std::atomic_ref (PluginMapFeature::On), so
-        // every loader write goes through the same type.
+        // The plugin reads its flags (enabled, notInBuild) with std::atomic_ref
+        // (PluginMapFeature::On), so every loader write goes through the same type.
         void StoreFeatureOn(bool& flag, bool on)
         {
             std::atomic_ref<bool>(flag).store(on, std::memory_order_relaxed);
@@ -45,6 +45,7 @@ namespace PluginHookReport
             std::vector<std::string> keys;
             std::vector<std::string> configKeys;
             bool*                    enabled = nullptr;   // the plugin's flag; written only while the session is open
+            bool*                    notInBuild = nullptr;   // likewise
         };
 
         struct Session
@@ -82,6 +83,7 @@ namespace PluginHookReport
             std::string              title;
             std::vector<std::string> configKeys;
             bool*                    enabled = nullptr;   // the plugin's flag; valid until ForgetFeatures
+            bool*                    notInBuild = nullptr;   // likewise
             bool                     hostOff = false;     // the server's list has switched it off
         };
 
@@ -169,6 +171,42 @@ namespace PluginHookReport
             return false;
         }
 
+        // Whether the feature is off for the build alone and only because the game
+        // does not have what it lists: a key of it is absent and no other key missed
+        // or waits. Worked out from the lists each time. Caller holds s_mutex.
+        bool NotInBuildLocked(const std::string& plugin, bool preload, const std::string& id)
+        {
+            const auto isThis = [&](const auto& k) { return SameName(k.plugin, plugin) && k.featureId == id; };
+            if (!std::any_of(s_absent.begin(), s_absent.end(), isThis)
+                || std::any_of(s_pending.begin(), s_pending.end(), isThis))
+                return false;
+            for (const PluginReport& r : s_reports)
+                if (r.preload == preload && SameName(r.plugin, plugin))
+                    for (const FeatureOff& f : r.featuresOff)
+                        if (!f.host && f.id == id)
+                            return false;
+            return true;
+        }
+
+        // The same for a feature of the open session, whose misses are still in it.
+        bool NotInBuildOfSession(const Session& session, const std::string& id)
+        {
+            const auto isThis = [&](const auto& k) { return k.featureId == id; };
+            return std::any_of(session.absent.begin(), session.absent.end(), isThis)
+                && std::none_of(session.pending.begin(), session.pending.end(), isThis)
+                && std::none_of(session.report.featuresOff.begin(), session.report.featuresOff.end(),
+                    [&](const FeatureOff& f) { return f.id == id; });
+        }
+
+        // Write the notInBuild flag of the catalog features of `plugin` (every plugin
+        // when null). Caller holds s_mutex.
+        void StoreNotInBuildLocked(const std::string* plugin)
+        {
+            for (const CatalogEntry& e : s_catalog)
+                if (e.notInBuild && (!plugin || SameName(e.plugin, *plugin)))
+                    StoreFeatureOn(*e.notInBuild, NotInBuildLocked(e.plugin, e.preload, e.id));
+        }
+
         const char* const kHostOffReason = "turned off by this server";
 
         // The plugin's report, or null. Caller holds s_mutex.
@@ -245,6 +283,7 @@ namespace PluginHookReport
         bool ApplyOverlayLocked(const std::string* plugin)
         {
             bool changed = false;
+            StoreNotInBuildLocked(plugin);
             for (CatalogEntry& e : s_catalog)
             {
                 if (plugin && !SameName(e.plugin, *plugin))
@@ -407,6 +446,7 @@ namespace PluginHookReport
                 e.title      = std::move(d.title);
                 e.configKeys = std::move(d.configKeys);
                 e.enabled    = d.enabled;
+                e.notInBuild = d.notInBuild;
                 s_catalog.push_back(std::move(e));
             }
 
@@ -573,6 +613,8 @@ namespace PluginHookReport
             off->misses.push_back(FeatureMiss{ name, detail ? detail : "" });
             if (d.enabled)
                 StoreFeatureOn(*d.enabled, false);
+            if (d.notInBuild)
+                StoreFeatureOn(*d.notInBuild, false);
         }
         if (covered)
             return;
@@ -606,6 +648,8 @@ namespace PluginHookReport
             covered = true;
             if (d.enabled)
                 StoreFeatureOn(*d.enabled, false);
+            if (d.notInBuild)
+                StoreFeatureOn(*d.notInBuild, false);
             PendingKey p;
             p.plugin       = session->report.plugin;
             p.key          = name;
@@ -637,6 +681,8 @@ namespace PluginHookReport
             if (s_pending.size() == before)
                 return;
             ++s_generation;
+            const std::string name = self->name;
+            StoreNotInBuildLocked(&name);
             if (s_deny.empty())
                 return;
         }
@@ -853,16 +899,19 @@ namespace PluginHookReport
             covered = true;
             if (d.enabled)
                 StoreFeatureOn(*d.enabled, false);
-            if (std::any_of(session->absent.begin(), session->absent.end(),
+            if (!std::any_of(session->absent.begin(), session->absent.end(),
                     [&](const AbsentKey& x) { return x.featureId == d.id && x.key == name; }))
-                continue;
-            AbsentKey a;
-            a.plugin       = session->report.plugin;
-            a.key          = name;
-            a.featureId    = d.id;
-            a.featureTitle = d.title;
-            a.configKeys   = d.configKeys;
-            session->absent.push_back(std::move(a));
+            {
+                AbsentKey a;
+                a.plugin       = session->report.plugin;
+                a.key          = name;
+                a.featureId    = d.id;
+                a.featureTitle = d.title;
+                a.configKeys   = d.configKeys;
+                session->absent.push_back(std::move(a));
+            }
+            if (d.notInBuild)
+                StoreFeatureOn(*d.notInBuild, NotInBuildOfSession(*session, d.id));
         }
         if (covered)
             return;
@@ -876,7 +925,7 @@ namespace PluginHookReport
 
     bool DeclareFeature(const IPluginSelf* self, const char* id, const char* title,
                         const std::vector<std::string>& keys, const std::vector<std::string>& configKeys,
-                        bool* enabled)
+                        bool* enabled, bool* notInBuild)
     {
         std::lock_guard<std::mutex> lock(s_mutex);
 
@@ -898,8 +947,11 @@ namespace PluginHookReport
         d.keys       = keys;
         d.configKeys = configKeys;
         d.enabled    = enabled;
+        d.notInBuild = notInBuild;
         if (enabled)
             StoreFeatureOn(*enabled, true);
+        if (notInBuild)
+            StoreFeatureOn(*notInBuild, false);
         session->declared.push_back(std::move(d));
         return true;
     }

@@ -216,15 +216,15 @@ namespace VersionMap
 	// init thread, before any plugin loads.
 	void SetLayoutChanges(std::vector<std::string> classNames, std::vector<std::string> paths = {});
 
-	// Whether a plugin may run although classes changed. That list comes from
-	// the loader's own SDK (kBuiltCL) compared with the game, so a plugin that
-	// declares the build it was compiled for (interface 72 or later,
-	// gameBuiltCL set), on that same build as `running`, is admitted when that
-	// build is not kBuiltCL: its layouts are that build's, on the plugin's
-	// word. Otherwise only one that takes every game layout from the version
-	// map (interface 72 or later, PLUGIN_MAP_MIGRATED, and a declared game
-	// build) may. Any other keeps the layouts compiled in and would read the
-	// changed classes' old ones.
+	// Whether a plugin may run although classes changed. A plugin that declares
+	// the build it was compiled for (interface 72 or later, gameBuiltCL set), on
+	// that same build as `running`, is admitted when no SDK of the loader's was
+	// made for it (IsSdkBuild): the list then comes from another build's
+	// layouts, and the plugin's are the running build's, on its word. On an SDK
+	// build the list means the game was rebuilt. Otherwise only one that takes
+	// every game layout from the version map (interface 72 or later,
+	// PLUGIN_MAP_MIGRATED, and a declared game build) may. Any other keeps the
+	// layouts compiled in and would read the changed classes' old ones.
 	// Empty = admitted (also when nothing changed); else the reason.
 	std::string LayoutRefusal(const Exe& running, int interfaceVersion, const PluginGameBuild& built);
 
@@ -234,12 +234,17 @@ namespace VersionMap
 	// Game-SDK globals are resolved and handed to plugins only where it does.
 	bool ServesExe(const Exe& running);
 
+	// Why plugins may not run on what the start of the loader proved, on every
+	// game build, the SDK's own included: the layout check has to have run, and
+	// the SDK has to be on the GObjects and FName::AppendString that were found.
+	// Empty = proven.
+	std::vector<std::string> UnprovenBoot(bool layoutRan, bool onResolvedGlobals);
+
 	// Whether the Game-SDK globals found on `running` may be handed to plugins
 	// (IPluginEngineEvents::GetSdkGlobals), as absolute addresses, 0 = not
 	// found. A plugin needs GObjects and FName::AppendString to set up its
-	// SDK; on any build other than kBuiltCL it also needs GWorld, because its
-	// SDK's own UWorld::GetWorld reads kBuiltCL's address. Empty = hand them
-	// out; else what is missing, for the log.
+	// SDK, and GWorld, because no build's compiled address is trusted. Empty =
+	// hand them out; else what is missing, for the log.
 	std::string SdkGlobalsWithheld(const Exe& running, uintptr_t gobjects, uintptr_t appendString, uintptr_t gworld);
 
 	// Resolves `request` (the component's own pattern, kind and transforms)
@@ -353,6 +358,10 @@ namespace VersionMap
 		uint32_t    builtCL     = 0;
 		int32_t     builtOffset = -1;
 		std::vector<FieldCandidate> candidates;
+		// For the loader's own requests: className is a plain C++ type, which no
+		// reflection describes. A native member is then served from the build's
+		// row alone, without asking reflection for the class's size.
+		bool        plainType   = false;
 	};
 
 	struct FieldValue
@@ -406,6 +415,13 @@ namespace VersionMap
 	// repeat the line.
 	bool SelectField(const char* owner, const FieldRequest& request, const Exe& running,
 		FieldValue& out, std::string& error, bool* pending = nullptr, bool* absent = nullptr);
+
+	// Whether a key of a Resolve (a function or a data address, by the name the plugin passes) is
+	// listed as absent on the running build: the game has no such code. The list is the one SelectField
+	// reads, so a member and a function share it; it is compiled only. True: detail says "not in this
+	// game version (CL-n)", the [Map] line is logged, and the caller records the key as absent and
+	// scans nothing. Like a field, a plugin the map is switched off for (modloader.ini) is not held to it.
+	bool SelectAbsentKey(const char* owner, const char* key, const Exe& running, std::string& detail);
 
 	// How one size request (member empty) came out, for the compatibility report:
 	// the row it was set against, the size the game reflects, and which of the

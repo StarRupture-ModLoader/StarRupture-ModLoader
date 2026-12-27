@@ -4,6 +4,7 @@
 #ifdef MODLOADER_CLIENT_BUILD
 
 #include "imgui_host_interface.h"
+#include "../core/quiet_load.h"
 #include "../logging/log.h"
 
 #include <atomic>
@@ -48,7 +49,7 @@ namespace UI::ImGuiBackend
             wcscpy_s(slash + 1, static_cast<rsize_t>(MAX_PATH - (slash + 1 - dllPath)),
                 L"ModLoader\\StarRupture-ImGui.dll");
 
-        g_hostDll = LoadLibraryW(dllPath);
+        g_hostDll = LoadLibraryQuiet(dllPath);
         if (!g_hostDll)
         {
             LogToFile::Error("[ImGuiBackend] Failed to load ModLoader\\StarRupture-ImGui.dll (error %lu)",

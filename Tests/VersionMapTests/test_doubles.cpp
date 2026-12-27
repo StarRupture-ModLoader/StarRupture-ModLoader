@@ -127,7 +127,8 @@ namespace ScanCache
 	void Store(const std::wstring&, const std::string&, const Entry&) {}
 }
 
-std::wstring GetGameVersionString() { return std::wstring(); }
+std::wstring TestDoubles::g_gameVersion;
+std::wstring GetGameVersionString() { return TestDoubles::g_gameVersion; }
 
 // The call gate only reaches the guard when it frees a module, which no test here does.
 namespace PluginGuard { void Untrack(HMODULE) {} size_t ImageSize(HMODULE) { return 0; } }

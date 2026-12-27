@@ -3,7 +3,7 @@
 How the mod loader finds game functions and game-class members across game builds, how a new
 build reaches players without a loader release, and what each failure looks like. For plugin
 authors the request side is in the
-[SDK guide](https://github.com/AlienXAXS/StarRupture-Plugin-SDK/blob/main/PluginDevelopment.md);
+[SDK guide](https://github.com/StarRupture-ModLoader/StarRupture-Plugin-SDK/blob/main/PluginDevelopment.md);
 for players the short version is the README's [Game updates](README.md#game-updates).
 
 A game update moves functions and fields. The version object map (v map) is the one place that says where they
@@ -23,7 +23,7 @@ image size). There are four kinds of row.
 | data | a global's name | A function row of kind `DATA` |
 | field | `Class::Member` | `offset`, `size`, a bool mask, and the member's new name when it was renamed |
 | absent | any function key | No locator: CI could not place the key on that build |
-| absent (field) | `Class::Member` | A member the game build does not have. It is the `kAbsentFields` array in the generated header, which the loader reads; the version map file has no such line |
+| absent (key) | `Class::Member`, or the key of a function or global | A member or function the game build does not have. It is the `kAbsentFields` array in the generated header, which the loader reads; the version map file has no such line |
 
 **Key.** A key names a function, a global or a member in Dumper-7 naming. A global key (kinds
 `FUNCTION_START` and `DATA`) names one game symbol, the same for every plugin, and has no `/`. A
@@ -47,9 +47,10 @@ a global key it lists the owners whose requests CI tested; for a site key it car
 tested. It binds only those requests: they fail with no fallback, because their locators were
 found unsafe on that build. A verified row replaces an `absent` row; nothing else does.
 
-An absent field is a member the game build does not have, for example a class that arrives in a
-later build. A request for it on that build is answered "not in this game version" and nothing
-else is tried, not even a row the plugin brings. That answer is not a failure: see
+An absent key is a member or a function the game build does not have, for example a class that
+arrives in a later build, or a function that build lacks. A request for it on that build, by
+`ResolveField` or by `Resolve` with that key as the hook name, is answered "not in this game
+version" and nothing else is tried, not even a row or a pattern the plugin brings. That answer is not a failure: see
 [Features](#features). The list is compiled into the loader (`kAbsentFields`); the version map
 file cannot carry it.
 On CL-127004 the hotbar members `UCrHotbarLocalPlayerSubsystem::CurrentHotbarIndex` and `::Hotbars`,
@@ -63,20 +64,25 @@ its `ci/VERSION-MAP.md`). Every loader build carries the version map as it stood
 works offline on every build in it. The signed feed (below) adds to that.
 
 **The build the loader is compiled for.** The loader compiles one Game-SDK per configuration, and
-`VersionMap::kBuiltCL` is the CL of that SDK. The client is built against CL-130045 (`Client\build_cl.txt`
-in the SDK) and the server against CL-127004 (`Server\build_cl.txt`); `Shared.props` reads the number
+`VersionMap::kBuiltCL` is the CL of that SDK. The client is built against CL-131596 (`Client\build_cl.txt`
+in the SDK) and so is the server (`Server\build_cl.txt`); `Shared.props` reads the number
 from the file and passes it as `MODLOADER_BUILT_CL`. The `kBuiltCL` line in `version_map.generated.h`
 is the client's (CI keeps that line). A client build stops if that line differs from `Client\build_cl.txt`,
-if the file is missing, or if the newest layout table (`core/layout_table_<CL>.generated.h`) is for another CL.
-The server build has its own table, `core/layout_table_server_<CL>.generated.h`, with the same rule.
-The loader carries one layout table for each build it supports (CL-127004 and CL-130045), and the start check
-uses the one for the running build's own CL, or the newest when the build has none.
+if the file is missing, or if there is no layout table (`core/layout_table_<CL>.generated.h`) for that CL.
+The server build has its own tables, `core/layout_table_server_<CL>.generated.h`, with the same rule. The
+client loader carries a layout table for CL-127004, CL-130045 and CL-131596, and the start check uses the one
+for the running build's own CL, or CL-130045's when the build has none. A server build with none
+takes the newest.
 The client's built-in rows still list every build it has run on, CL-127004 included, so the same
-files run on both. On CL-127004 the compiled offsets are not trusted, the Game-SDK globals are found
-by pattern, and a member that sits elsewhere on that build is read from the version map or the game. In the loader's
-layout table that is `UCrEnviroWaveTimerSubsystem::TimerActor` (0x90 on CL-127004, 0x98 from CL-128786)
-and `ACrCrafter::CraftComponent` (0x6D8 and 0x6E0). The start check leaves both out, so they do not
-count as a changed class. The server is compiled for CL-127004 and lists only that build, plus the builds a downloaded server file adds.
+files run on both. On every client and server build, CL-131596 included, the loader trusts no compiled
+offset of its own: the Game-SDK globals are found by pattern, its members are read from the version map or
+the game, and plugins run only when the layout check ran and GObjects and `FName::AppendString` were found.
+In the loader's layout table, two members sit elsewhere between builds:
+`UCrEnviroWaveTimerSubsystem::TimerActor` (0x90 on CL-127004, 0x98 from CL-128786) and
+`ACrCrafter::CraftComponent` (0x6D8 and 0x6E0). The start check leaves both out, so they do not count as a
+changed class. The server's built-in rows list CL-127004 only, plus the builds a downloaded server file adds.
+No SDK call jumps to a compiled address: an event wrapper finds its function in the object's class, and an
+unfound `FName::AppendString` leaves names empty.
 
 **Not version map data.** Some values a plugin needs are not in the version map on purpose.
 
@@ -154,7 +160,8 @@ where a row and the game disagree the game wins, and the disagreement is logged.
 when the row is the running build's own (a version map bug), and a debug line when the row is another
 build's, which is expected to differ (the latest row stands in for a build with none). A native
 offset (reflection does not describe it) comes from the running CL's row or the compiled offset
-on the build it was compiled for; a row carried forward from an older CL cannot be checked on
+on the build it was compiled for (not on CL-130045 or CL-131596, or a server's CL-127004 or CL-131596,
+when the layout check found the class, or one it derives from, changed there); a row carried forward from an older CL cannot be checked on
 this build, so the field is unresolved. `PLUGIN_FIELD_ANY_SIZE` (size 0) works for a native member
 too: the running build's own row serves the offset and its size comes back, so a plugin that only
 takes the member's address need not know the size; with no row for the running build it is refused.
@@ -259,6 +266,14 @@ The loader writes `[UnknownBuild] Session` in `modloader.ini` before it hooks an
 it on a clean exit. A session that ends any other way keeps mods off at the next start on that
 build until `Retry=1` is set. `Enabled=0` keeps the old refusal. The server always refuses.
 
+## Native members the object search reads
+
+`FUObjectItem::Unreachable` is the bit of the engine's object table that says the garbage collector
+has found an object unreachable: a one-byte bit field row. The loader's object search
+(`IPluginObjectWalker` and the loader's own searches) skips such an object. `FUObjectItem` is a plain
+C++ type, so the row alone places the bit: reflection is not asked. On a build without the row that one
+check is skipped, `ModLoader.log` says so, and nothing else changes.
+
 ## Native members the image library reads
 
 The image library reads a game texture through eight native members. Each is a field row for the
@@ -285,24 +300,44 @@ without the two heap rows makes the resource resident instead of its heap while 
 **The older icon copy.** The loader's older icon copy (`LoadFromUTexture2D`) reads the same six chain
 rows. On a build that does not have all six, it returns null, the same as the image library does.
 
+## Native functions parameter blocks call
+
+Engine-built parameter blocks (`hooks->ParamBlocks`, interface 84) have the game construct and destroy
+every parameter. They call two virtual functions, each found by pattern under these keys:
+
+| Key | Used for |
+|---|---|
+| `UStruct::InitializeStruct` | Constructing every member of a new block |
+| `UStruct::DestroyStruct` | Freeing what the members hold |
+
+Both are optional. If either is missing, or a UFunction's vtable does not hold both, parameter blocks
+are unavailable (`IsAvailable()` returns false once that is known) and nothing else changes.
+
 ## Features
 
 A plugin can group the keys one part of it needs into a feature, with a plain-English title and
 the config entries it drives. How to declare one is in the SDK guide
-([Features](https://github.com/AlienXAXS/StarRupture-Plugin-SDK/blob/main/PluginDevelopment.md#features----declarefeature)).
+([Features](https://github.com/StarRupture-ModLoader/StarRupture-Plugin-SDK/blob/main/PluginDevelopment.md#features----declarefeature)).
 
 What the loader does with it:
 - A key that fails (step 4 of [Selection](#selection)) and belongs to a declared feature turns
   that feature off. The plugin still loads, `refused` stays false, and `GetCommitSerial()` still
   bumps so the failure window opens.
 - A key that fails and belongs to no feature refuses the plugin, as before.
-- A field key the version map lists as absent on the running build is not a failure. The feature
-  goes off and the plugin loads, but it is not in the failure window, `GetCommitSerial()` does
+- A key (a member or a function) the version map lists as absent on the running build is not a
+  failure. The feature goes off and the plugin loads, but it is not in the failure window, `GetCommitSerial()` does
   not bump, and the log line is
   `[Map] <plugin>: feature "<title>" is not in this game version: <keys>`. The hook failures
   report lists it under "Not in this game version", and the config page says
   `<title> is not in this game version`. With no feature listing the key, the plugin is refused
   as for any other key.
+- A feature can also have a `notInBuild` flag (an appended member of `PluginFeatureDesc`, next to
+  `enabled`). The loader sets it true when a key of the feature is absent on the running build and
+  no other key of it failed or waits, and false otherwise, so `!enabled && notInBuild` means this
+  build has no such code. The server's list never sets it. A late field resolve and the
+  server's list rewrite it, so it follows the build. It is written like `enabled`: read it with
+  `std::atomic_ref<bool>` from another thread. A loader without it never writes it, so a plugin
+  starts it false, which reads as unknown.
 - The failure window lists the feature by its title; the log has one line,
   `[Map] <plugin>: feature "<title>" is off: <keys> (<reason>)`.
 - Its config entries are reported as off (`PluginHookReport::ConfigOffReason`) so the config page
@@ -326,9 +361,11 @@ in a tail from interface v72: `gameBuiltCL` (the build its Game-SDK came from,
   the plugin none, with a log line saying which). Otherwise the Plugins tab shows it as **Incompatible**, with "Needs an update to
   run on CL-...", and it still loads on its own build.
 - On its own built CL it is also not refused when the startup layout check finds changed classes, as long
-  as it declares that CL (interface 72 or later, `gameBuiltCL` set) and it is not the build the loader
-  itself was built against. Those classes come from the loader's
-  own SDK, and the plugin's SDK is the running build's. The loader takes the declared CL on the plugin's
+  as it declares that CL (interface 72 or later, `gameBuiltCL` set) and it is not one of the builds the
+  loader's current or previous SDK was made for: CL-130045 and CL-131596 on a client, CL-127004 and
+  CL-131596 on a server. Each of those has a layout table of its own, so a changed class there means the
+  game was rebuilt under the same CL, and the plugin's compiled layouts are stale too. On any other build the changed classes
+  come from another build's layouts, and the plugin's SDK is the running build's. The loader takes the declared CL on the plugin's
   word and does not check its headers. A plugin that declares no build, or another one, is still
   refused then unless it sets `PLUGIN_MAP_MIGRATED`.
 - A v70 or v71 plugin has no tail and counts as built for `kLegacyPluginCL` (127004), the build
@@ -380,9 +417,9 @@ size requests it makes on the client.
 (GObjects, GNames, `FName::AppendString` and GWorld) through the same registry rows, and hands them to a
 plugin through `GetSdkGlobals` when the version map serves the running server build (the same match on CL,
 time stamp and image size as above), GObjects has passed the loader's structural check after engine init,
-and `FName::AppendString` was found (GWorld too, off the build the loader is compiled for). On any other server
-exe the loader resolves none of them, the SDK keeps its compiled offsets and `GetSdkGlobals` returns none, as
-before. With no downloaded version map the server lists and runs on CL-127004 only.
+and `FName::AppendString` was found (GWorld too, on every server). On any other server
+exe the loader resolves none of them, the SDK keeps its compiled offsets with names empty
+and `GetSdkGlobals` returns none. With no downloaded version map the server lists and runs on CL-127004 only.
 
 ## The dedicated server's downloaded version map
 
@@ -425,17 +462,16 @@ The file has the same format, the same Ed25519 signatures and the same trusted k
   neither has is refused. Where the running exe has rows but not one a plugin needs, the plugin gets
   its own pattern or row if it has one for that exe, and otherwise the loader refuses that request and logs
   it. For a native member with no row, the plugin's compiled offset is used only on a build number it was
-  built for. The fix is a newer file with the missing rows (or a newer loader); it is read at the next
+  built for, and on CL-127004 or CL-131596 not when the layout check found its class changed. The fix is a newer file with the missing rows (or a newer loader); it is read at the next
   start.
 - **Turning it off.** `[AutoUpdate] Enabled=0` in `modloader.ini` makes no request at start, so the start
   is not delayed. A file already cached is still read and applied; delete
   `ModLoader\version-map-server.v1.cache` to run on the built-in table alone.
 - **What the server checks.** The coverage rule the client uses (a game build from a file is kept only if
   it has a row for each loader entry and field) is empty on the server: the loader finds its own entries by
-  their own patterns and reads its own fields from the game, so the file needs no `ModLoader/` rows. On a
-  server build number other than the one the loader was compiled for, the loader reads its fields from
-  the game and uses a file's row only to cross-check (a rebuilt exe of the compiled build number keeps the
-  loader's compiled field offsets); if a field or a game global cannot be found it logs
+  their own patterns and reads its own fields from the game, so the file needs no `ModLoader/` rows. The
+  loader reads its fields from the game on every server build, never from a compiled offset, and uses a
+  file's row only to cross-check; if a field or a game global cannot be found it logs
   which and starts the game with no plugins. A plugin that takes its game data from the version map
   (`PLUGIN_MAP_MIGRATED`) runs on the second build with its fields read per build, from that build's rows.
   A plugin that does not stays refused there.
@@ -454,8 +490,8 @@ The file has the same format, the same Ed25519 signatures and the same trusted k
   switches the plugins off for the session, with the changed classes in `ModLoader.log` (`[LayoutCheck]`
   lines, then `plugins are switched off for this session`). A class only a version map key names does not: a
   plugin that keeps that layout compiled in is refused, one that takes it from the version map is not, as on
-  the client. On a server game build other than CL-127004, a check that could not run adds a line to the list
-  that keeps the server's plugins off; on CL-127004 it warns and the server carries on. The compatibility
+  the client. On a server, a check that could not run adds a line to the list
+  that keeps the server's plugins off. The compatibility
   report and the menu-state switch-off stay client-only. Every difference is logged as its own
   `[LayoutCheck]` line, so a false alarm on CL-127004 can be read from `ModLoader.log`. To exempt a member that
   only plugins read, at an offset that moves between builds, add it to `kPluginPerBuildMembers` in
@@ -507,7 +543,7 @@ applies it on that start.
   built-in version map nor the cache, the splash shows "Downloading game data for CL-n" while it waits;
 - after the version check or the pattern preflight refuses the game build, it is asked once more for the
   next launch, before the process exits, if the startup request did not already ask;
-- the auto-update thread asks for the next launch only if nothing asked at startup this launch.
+- the feed refresh thread, started once the plugins are loaded, asks for the next launch only if nothing asked at startup this launch.
 
 `ModLoader.log` says what the check found: a newer version object map was stored (and then "Newer rows for
 the version object map were fetched and are read on this start"), none is newer, or it could not be
@@ -632,7 +668,7 @@ of refusing the plugin. Older plugins are accepted too, as [Admission](#admissio
 A plugin's own rows are only as current as its last release. A released plugin reads every game value from
 the shared version map and loads on every current game build, so its rows move there before its release.
 To have the pipeline keep a value current on every game build, open an issue on the
-[SDK repository](https://github.com/AlienXAXS/StarRupture-Plugin-SDK/issues) with your plugin's name and the
+[SDK repository](https://github.com/StarRupture-ModLoader/StarRupture-Plugin-SDK/issues) with your plugin's name and the
 `Class::Member` list. We add the key to the shared version map and to the CI key list, and sign and publish
 the rows. What we add:
 

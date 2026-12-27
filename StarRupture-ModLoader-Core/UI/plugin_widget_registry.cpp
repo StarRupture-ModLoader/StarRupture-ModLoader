@@ -10,6 +10,7 @@
 #include "plugins/plugin_watchdog.h"
 #include "plugins/plugin_call_gate.h"
 #include "plugins/plugin_guard.h"
+#include "plugins/plugin_timing.h"
 #include "../core/client_ui.h"
 #include "../core/input_arbitration.h"
 #include <mutex>
@@ -209,6 +210,8 @@ namespace UI::PluginWidgetRegistry
                 // Same recovery as a panel's: a crashed render leaves ImGui as it was.
                 ImGuiErrorRecoveryState before;
                 ImGui::ErrorRecoveryStoreState(&before);
+                PluginTiming::Scope timed(PluginGuard::SlotIndex(reinterpret_cast<const void*>(entry.desc->renderFn)),
+                                          PluginTiming::kRender);
                 if (!PluginGuard::Invoke(entry.desc->renderFn, "widget render", imgui))
                     ImGui::ErrorRecoveryTryToRecoverState(&before);
             }

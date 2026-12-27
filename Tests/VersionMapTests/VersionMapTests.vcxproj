@@ -4,8 +4,8 @@
   VersionMap::ResolveMapKey, the loader's own rows (ResolveLoaderEntry) and
   the map fingerprint.
 
-  A manual test project, like the others under Tests: not part of the solution's
-  build and not run by CI. Build the project file directly:
+  Not part of the solution's build; CI builds and runs it (sr-build-all.yml). To
+  run it yourself, build the project file directly:
 
     msbuild Tests\VersionMapTests\VersionMapTests.vcxproj /p:Configuration="Client Release" /p:Platform=x64
 
@@ -124,7 +124,7 @@
   <!-- The Server configurations also read a signed server feed (server_map_tests.cpp), which they sign with a seeded key of their own and trust through the TEST key slot k1, so they define VMAP_TRUST_TEST_KEY as the feed tests do. -->
   <ItemDefinitionGroup Condition="$(Configuration.StartsWith('Server'))">
     <ClCompile>
-      <PreprocessorDefinitions>MODLOADER_SERVER_BUILD;VMAP_TRUST_TEST_KEY;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>MODLOADER_SERVER_BUILD;VMAP_TRUST_TEST_KEY;MODLOADER_BUILT_CL=131596u;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)'=='Client Debug' Or '$(Configuration)'=='Server Debug'">

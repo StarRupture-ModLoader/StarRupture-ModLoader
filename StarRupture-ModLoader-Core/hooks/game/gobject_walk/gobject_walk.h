@@ -16,10 +16,9 @@
 // into UObject construction/AddObject, so nothing fires live as objects
 // spawn; callers must trigger a walk themselves and cache the result.
 //
-// Known limitation: garbage/pending-kill filtering is best-effort. This SDK
-// dump only exposes EObjectFlags on UObject (BeginDestroyed/FinishDestroyed
-// are checked); EInternalObjectFlags is not separately available, so some
-// objects mid-destruction may still pass the filter.
+// Objects marked as garbage, being destroyed or found unreachable by the GC are
+// skipped. The unreachable check needs a version object map row for the running
+// build (object_liveness.h); without one such an object gets through.
 //
 // UFunction invocation has no parameter marshaling: this SDK dump does not
 // expose a UFunction params-size field, so callers are responsible for
@@ -42,8 +41,7 @@ namespace Hooks::GObjectWalk
 		int32_t       objectIndex; // index into GObjects
 	};
 
-	// Filters layered on top of the BeginDestroyed/FinishDestroyed skip in
-	// ShouldSkip, so callers never need to know raw EObjectFlags bit values.
+	// Filters layered on top of the dead-object skip in ShouldSkip, so callers never need to know raw EObjectFlags bit values.
 	enum class LookupMode
 	{
 		Both,         // CDOs, archetypes, and live instances
@@ -53,6 +51,16 @@ namespace Hooks::GObjectWalk
 
 	// True once GObjects looks populated (mirrors Hooks::EngineInit::IsEngineInitialized()).
 	bool IsReady();
+
+	// Reads the running build's FUObjectItem::Unreachable row. Once, after
+	// the version map is fixed (VersionFeed::ActivateCached) and before any
+	// walk or plugin load.
+	void ResolveUnreachableBit();
+
+	// True for an object that must not be handed out or called into: marked as
+	// garbage, being destroyed, or (on a build with a row) unreachable. Game
+	// thread, for an object still in GObjects.
+	bool IsDeadObject(const SDK::UObject* obj);
 
 	// The FUObjectItem of a GObjects slot, or null (logged) when the slot is
 	// out of range.
@@ -64,7 +72,7 @@ namespace Hooks::GObjectWalk
 	int32_t AllocateOrReadSerialNumber(SDK::FUObjectItem* item);
 
 	// Fills outArray (capacity entries max) with every GObjects entry matching
-	// mode, skipping null Object/Class and BeginDestroyed/FinishDestroyed.
+	// mode, skipping null Object/Class and dead objects (IsDeadObject).
 	// Returns the TOTAL match count, which may exceed capacity -- compare
 	// against capacity to detect truncation. EXPENSIVE -- on-demand only.
 	int WalkAllInto(LookupMode mode, ObjectInfo* outArray, int capacity);

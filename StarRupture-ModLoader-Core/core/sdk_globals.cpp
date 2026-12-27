@@ -163,16 +163,34 @@ namespace SdkGlobals
             }
             return ok;
         }
+
+        // The SDK's event wrappers look their function up through this, not at
+        // the address compiled into it. A function the class does not have
+        // gets the stand-in, which ProcessEvent skips.
+        SDK::UFunction* FindEventFunction(const SDK::UObject* object, uint64_t name)
+        {
+            SDK::UFunction* function = object->Class->GetFunction(reinterpret_cast<const SDK::FName&>(name));
+            return function ? function : reinterpret_cast<SDK::UFunction*>(SDK::InSDKUtils::InertFunction);
+        }
+
+        // Stands in for FName::AppendString: leaves every name empty.
+        void AppendNoName(const SDK::FName*, SDK::FString&) {}
     }
 
     void ResolveAndApply()
     {
+        // No SDK call may jump to a compiled address, on any build: the SDK's
+        // own CL can be rebuilt too. The resolved AppendString replaces the
+        // stand-in below; a miss keeps it.
+        SDK::InSDKUtils::FindFunctionOverride = &FindEventFunction;
+        SDK::FName::InitManually(reinterpret_cast<void*>(&AppendNoName));
+
         // The server's map holds the rows of the one exe it was measured on.
         // On any other the SDK keeps its Offsets:: values, as it did before
         // these were resolved on the server, and plugins are handed nothing.
         if (!VersionMap::ServesExe(VersionMap::RunningExe()))
         {
-            ModLoaderLogger::LogInfo(L"[SdkGlobals] The version map has no rows for this exe; the SDK keeps its built-in Offsets::");
+            ModLoaderLogger::LogInfo(L"[SdkGlobals] The version map has no rows for this exe; the SDK keeps its built-in Offsets::, with names empty");
             return;
         }
 
@@ -184,8 +202,8 @@ namespace SdkGlobals
         Global gWorld       { "GWorld",       ScanPatterns::GWorld_EngineLoopTick, SDK::Offsets::GWorld };
 
         // Each override stands on its own: a miss on one row says nothing
-        // about another row's bytes. Any miss keeps the SDK on Offsets:: for
-        // that global only, exactly as before.
+        // about another row's bytes. Any miss keeps the SDK as it was for
+        // that global only.
         if (Resolve(gObjects))
         {
             LogApplied(gObjects, base);
@@ -223,7 +241,7 @@ namespace SdkGlobals
 
         ModLoaderLogger::LogInfo(L"[SdkGlobals] SDK uses the %s GObjects and the %s FName::AppendString",
             g_gObjectsOverridden ? L"resolved" : L"built-in",
-            appendString.address ? L"resolved" : L"built-in");
+            appendString.address ? L"resolved" : L"stand-in");
     }
 
     bool VerifyGObjects()
@@ -297,12 +315,10 @@ namespace SdkGlobals
         return globals;
     }
 
-    // The engine's GWorld global: Offsets::GWorld on the SDK's build, else the
-    // one ResolveAndApply found (null when none). GetWorld's fallback.
+    // The engine's GWorld global that ResolveAndApply found (null when none),
+    // never Offsets::GWorld. GetWorld's fallback.
     static SDK::UWorld* GetGWorld()
     {
-        if (VersionMap::RunningExe().cl == VersionMap::kBuiltCL)
-            return SDK::UWorld::GetWorld();
         return g_gWorld ? *reinterpret_cast<SDK::UWorld**>(g_gWorld) : nullptr;
     }
 }
@@ -400,15 +416,6 @@ namespace SdkGlobals
         for (int id = 0; id < kFieldCount; ++id)
         {
             const FieldSpec& spec = kFieldSpecs[id];
-#if defined(MODLOADER_SERVER_BUILD)
-            // The server's own build keeps the compiled offsets; a game build the
-            // downloaded map added reads them like the client does, below.
-            if (running.cl == VersionMap::kBuiltCL)
-            {
-                g_fieldOffsets[id].store(spec.compiled, std::memory_order_release);
-                continue;
-            }
-#endif
             VersionMap::FieldValue value;
             std::string error;
             if (VersionMap::SelectField("ModLoader", VersionMap::LoaderFieldRequest(spec.key, spec.size, spec.compiled), running, value, error))
@@ -416,16 +423,10 @@ namespace SdkGlobals
                 g_fieldOffsets[id].store(value.offset, std::memory_order_release);
                 continue;
             }
-            if (running.cl != VersionMap::kBuiltCL)
-            {
-                // SelectField has logged it; GetWorld keeps to GWorld.
-                if (id < kMappedFieldCount)
-                    unresolved.push_back(std::string(spec.key) + ": " + error);
-                continue;
-            }
-            ModLoaderLogger::LogWarn(L"[Map] ModLoader: %S: the SDK's compiled offset 0x%X, on the build it was made for",
-                spec.key, spec.compiled);
-            g_fieldOffsets[id].store(spec.compiled, std::memory_order_release);
+            // SelectField has logged it. No compiled offset stands in, on any
+            // build; GetWorld keeps to GWorld without the viewport's two.
+            if (id < kMappedFieldCount)
+                unresolved.push_back(std::string(spec.key) + ": " + error);
         }
         return unresolved;
     }
@@ -457,10 +458,20 @@ namespace SdkGlobals
         return PointerAt<SDK::UCrCraftingComponent>(crafter, kCraftComponent);
     }
 
+    bool NamesAvailable()
+    {
+        return g_appendStringApplied;
+    }
+
     SDK::UWorld* GetWorld()
     {
-        // Both members resolved (or, on the SDK's build, the compiled ones)
-        // and an engine with a viewport: that viewport's world, null included.
+        // The SDK's native wrappers find their function by name and call
+        // through null when they cannot, so with names empty the loader's
+        // callers get no world to call them on.
+        if (!NamesAvailable())
+            return nullptr;
+
+        // Both members resolved and an engine with a viewport: that viewport's world, null included.
         // Anything short of that is the GWorld global, as before. The offsets
         // are tested first: they are set only once the layout check has
         // verified GObjects, which GetEngine walks.

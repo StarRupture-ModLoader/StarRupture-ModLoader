@@ -1,6 +1,7 @@
 # Tests
 
-Manual test projects. **Nothing in here is built by "Build Solution" or by CI.**
+Test projects. **Nothing in here is built by "Build Solution".** CI builds and runs LayoutCheckTests
+and VersionMapTests (`.github/workflows/sr-build-all.yml`); the others are run by hand.
 
 Each project appears in `StarRupture-ModLoader.sln` with `ActiveCfg` entries but no `Build.0`
 entries -- which is what unchecking *Build* in Configuration Manager does. Visual Studio still shows
@@ -189,7 +190,7 @@ report's JSON and drops the parts that touch the game, so nothing else is linked
 
 The layout tables themselves are checked by CI (`.github/workflows/sr-layout-drift.yml`): it makes
 each `core/layout_table_<CL>.generated.h` again from the loader's sources and the Game-SDK commit it
-was made from (the submodule for the newest, `tools/layout-table-pins.json` for an older one) and
+was made from (the submodule for the SDK's build, `tools/layout-table-pins.json` for every other one) and
 diffs it with the committed file. The server's table (`core/layout_table_server_<CL>.generated.h`) is
 checked the same way by a second job that runs `tools/Update-LayoutTable.ps1 -Server` itself, so the files
 the server build compiles are read from the project file in one place. A table that is out of date fails
@@ -218,25 +219,29 @@ the other the running game. It covers:
   from v1.26.1 lists (kept in `fixtures/layout_table_loader_127004.h`; the tables list more since): the
   same two members differ and nothing else, so a 127004 game has no changed class. The v1.26.1 table
   against a 130045 game, the other way round, finds `TimerActor` as a changed class.
-- One table per game build: which table a running CL picks (its own, else the newest, whether the CL sits
-  between two tables, above the newest, below the oldest or is 0), that the list of tables is strictly
-  increasing, that each table's class and row counts are what its header says, and that a 127004 run selects
-  the 127004 table, which finds nothing changed on the real 127004 layout and needs no per-build rule. The
-  two tables list the same classes except the ones only the 130045 SDK has, and no class a plugin keeps
-  compiled in differs between them except in per-build members, and that comparison saw at least one such
-  class. Members that moved between the builds in other classes (the loader's own, the menu layer, the
-  version-map keys) are only counted, not asserted: each build is compared with its own table, and a move
-  there only matters to a build that has no table of its own.
+- One table per game build: which table a running CL picks (its own, else the SDK's 130045 one on a client,
+  whether the CL sits between two tables, above the newest, below the oldest or is 0), that the list of tables
+  is strictly increasing, that each table's class and row counts are what its header says, and that a 127004
+  run selects the 127004 table, which finds nothing changed on the real 127004 layout and needs no per-build
+  rule. The 127004 and 130045 tables list the same classes except the ones only the 130045 SDK has, and no
+  class a plugin keeps compiled in differs between them except in per-build members, and that comparison saw
+  at least one such class. Members that moved between those builds in other classes (the loader's own, the
+  menu layer, the version-map keys) are only counted, not asserted: each build is compared with its own table,
+  and a move there only matters to a build that has no table of its own.
+- The 131596 client table, newer than the SDK the loader is built from: it lists the same classes as the
+  130045 one and differs from it in `ACrCorporationsOwner` alone, which only a version map key names, so the
+  loader reads nothing there at its compiled offsets; the 130045 table on a 131596 layout switches nothing off.
 - The server's tables (`core/layout_table_server_127004.generated.h`, and the newer
   `core/layout_table_server_131596.generated.h`, made from the game's PDB): each with the counts its header
   states; no class is tagged for the menu layer and the client's menu classes are not in it; it finds nothing
   changed on its own layout; a moved member of a class the loader's own code reads (`UWorld`) or a missing
   class is a safe-off, and a moved member of a class only a version map key names is listed as changed with no
   safe-off. The 131596 table has no row for the three members that build removed, and every row it shares with
-  the 130045 client table (made from the game's own SDK) is equal. The test build is a client build, so it
+  the 130045 client table (made from the game's own SDK) is equal, apart from keys-only and per-build rows and
+  the members the 127004 SDKs already place differently on a server, which keep the server's value. The test build is a client build, so it
   reads the client's list of tables.
 - A member the game does not reflect (`ULevel::Actors`, listed in `kUnreflectedMembers`): the table generator
-  leaves it out, so none of the three tables has the row and each finds nothing changed on a game without it, with
+  leaves it out, so no compiled table has the row and each finds nothing changed on a game without it, with
   nothing skipped. The list stays as a net for a member the generator misses, so the same cases run on each table
   with the row put back: a game that has every member but that one finds nothing changed, with the skipped row
   listed; another member of the same class is still compared, the same member name on another class is still
@@ -288,7 +293,7 @@ It prints one line per check and exits 0 when every check passes.
 
 A compile test for `plugins/plugin_interface.h`, which hides every host-table member added after the
 interface level a plugin declares with `PLUGIN_NEEDS_INTERFACE` (default: 75). It builds one small
-source file per level (72 to 82), one file with nothing set, and one with
+source file per level (72 to 83), one file with nothing set, and one with
 `PLUGIN_INTERFACE_HOST_BUILD` (what the loader itself uses). Each file includes `need_checks.h`,
 which checks with `static_assert` that:
 
@@ -385,6 +390,27 @@ build\tests\hook_broker_tests.exe
 
 It prints each test's name and any failed check, and exits 0 when every check passes.
 
+## TrampolineReachTests
+
+A console program for where a hook's trampoline goes and whether the stolen bytes still work from
+there (`hooks/trampoline_reach.h` and `hooks_common.cpp`). It feeds byte strings to `RelocateStolen`
+and checks the result: a `[rip+disp32]` operand and every branch kind (`EB`, `7x`, `E8`, `E9`, `0F 8x`)
+get a new displacement, short branches grow, bytes with no relative operand are copied unchanged,
+the edge of the 32-bit range works, and an operand that cannot reach fails with the instruction named
+and the direction the trampoline would have to move. It feeds a fake memory map to `FindNearestBlocks`
+(free space only above, only below, both, nothing free, blocks too small, a block that does not reach)
+and checks that the nearest block that reaches is chosen. It also puts one real patch on a function in
+a page of its own: a hook whose operand reaches is installed and still works, a hook whose operand cannot
+reach is refused with a WARN, and a form the decoder does not read is copied and flagged with a WARN.
+The logger is the only test double.
+
+```
+msbuild Tests\TrampolineReachTests\TrampolineReachTests.vcxproj /p:Configuration="Client Release" /p:Platform=x64
+build\tests\trampoline_reach_tests.exe
+```
+
+It prints each test's name and any failed check, and exits 0 when every check passes.
+
 ## VersionMapTests
 
 A console program like LayoutCheckTests, for the loader's map keys (interface v72): a plugin's
@@ -414,6 +440,12 @@ The pattern scan, the scan cache, the game version and the log are test doubles
 - A key the map does not hold: the own pattern, or with none a failure; a global key with a `/`
   reads nothing; a plugin named `ModLoader` is refused.
 - Two loaded plugins with the same name: neither reads site keys, and a global key is unaffected.
+- Function keys in the absent list (a list injected for the test, never a real row): a `Resolve` on a listed
+  key returns 0 without a scan and is not a failure, a feature that lists it goes off with `notInBuild` true, an
+  absent key plus a real miss leaves `notInBuild` false whichever came first, a key no feature lists still
+  refuses the plugin, a row for another build changes nothing, and a description that ends before
+  `notInBuild` leaves the flag untouched. A late field resolve and the server's list write `notInBuild` again
+  from the build alone.
 - Fields: a native member only the map holds takes the map's row; an own row that agrees passes,
   one that disagrees for any build is refused, and one for a build the map lacks is used. A key
   naming another class or member is set aside; a row recording a rename is used. A map row that
@@ -450,6 +482,10 @@ the loader's sources against `fixture130045\` (the fixture map with `kBuiltCL` 1
 programs run `plugin_class_matrix.h`: every kind of released plugin (no tail, built for 127004,
 migrated or not, built for 130045) on a running 127004 and a running 130045. The loader made for
 127004 (v1.26.1's build) and the one made for 130045 must admit and turn away the same plugins.
+
+On a build the loader's SDK was made for (`kSdkCLs` in `version_map_built.h`), the programs also check that
+a changed class refuses what was compiled for that build, and that `GWorld` is required before plugins are
+handed the Game-SDK globals.
 
 ```
 msbuild Tests\VersionMapTests\VersionMapTests.vcxproj /p:Configuration="Client Release" /p:Platform=x64 /p:BuiltFor130045=true
@@ -796,13 +832,19 @@ it.
 
 The plugin manager (`manager_tests.cpp`) runs the loader's own `plugin_manager.cpp` against small test plugin DLLs
 (`ManageTestPlugin.vcxproj`, built along with the tests). The preload step, the network and the other loader parts
-it calls are stand-ins, and work meant for the game thread runs on the caller. There are 9 made-up game folders
-and 15 game starts, each start a process of its own, so a restart is a real one. It checks:
+it calls are stand-ins, and work meant for the game thread runs on the caller. There are 10 made-up game folders
+and 16 game starts, each start a process of its own, so a restart is a real one. It checks:
 
 - Disable, uninstall and restore through the same calls the Browse tab makes, which plugin code runs after each,
   and that file contents do not change.
 - A plugin that cannot unload keeps running until the restart.
 - The auto-updater's sidecar scan skips disabled and uninstalled plugins, and a `.json` left without its DLL.
+- The auto-updater's manifest checks (`sidecar-pass` step, 13 checks), with the network a stand-in: a mixed set
+  (new, same, offline, no version, truncated, failed download, a fetch that throws) leaves the same files and
+  versions whether the pass runs one fetch at a time or in the pool, over five runs; a slow fetch neither holds up
+  nor changes any other plugin; the pool never runs more than its four fetches, and runs 2 to 4 at once for 9 slow ones; and the progress bar
+  only moves forward and ends full. The 9 made-up 0.38 s answers print the one-at-a-time and pooled times for
+  information; no check depends on them.
 - Recovery after a rollback that could not finish.
 - Restore leaves a disabled plugin disabled, and is refused when the same plugin is installed under another file
   name.
@@ -831,7 +873,7 @@ build\tests\plugin_manage_tests.exe
 ```
 
 It prints one line per failed check and a total, and exits 0 when every check passes. The last run was
-`656 checks, 0 failed`.
+`684 checks, 0 failed`.
 
 ## ImageShrinkTests
 
@@ -881,3 +923,60 @@ build\tests\command_line_log_tests.exe
 ```
 
 It prints the number of checks and how many failed, and exits 0 when none did.
+
+## ObjectLivenessTests
+
+A console program that includes the loader's own `hooks/game/gobject_walk/object_liveness.h`, the
+filter that keeps destroyed and unreachable objects from being handed out of GObjects. It checks that
+each of the three flags it names counts as dead and that ordinary flags do not, and that the
+unreachable bit is read only where a row places it (none: nothing is unreachable). It needs only the
+SDK's `Basic.hpp`, not the game. `VersionMapTests` covers the rows and how they are selected.
+
+```
+msbuild Tests\ObjectLivenessTests\ObjectLivenessTests.vcxproj /p:Configuration="Client Release" /p:Platform=x64
+build\tests\object_liveness_tests.exe
+```
+
+It prints one line per check and how many failed, and exits 0 when none did.
+
+## LookupCheckTests
+
+A console program for the start-up self-test of the by-name function lookup (`core/lookup_check.cpp`).
+It runs the test against a stand-in engine, objects laid out by the SDK's headers, and covers a
+healthy game, one that spells names in another case, and each failure: a class that is not found, a super chain that does not reach the
+declaring class or loops, an interface class with no `Interface` above it, a function that is not
+found, is not a function or is owned by another class, a `Children` chain that loops, missing function
+flags, a moved `ParmsSize`, unreadable parameters and a fault while reading. The game's real objects
+are not covered.
+
+```
+msbuild Tests\LookupCheckTests\LookupCheckTests.vcxproj /p:Configuration="Client Release" /p:Platform=x64
+build\tests\lookup_check_tests.exe
+```
+
+It prints one line per failed check, then a count, and exits 0 when none did.
+
+## ParamBlockTests
+
+A console program for the bookkeeping behind `IPluginParamBlocks` (interface v84). It compiles the
+loader's `params/param_blocks.cpp` against a stand-in engine whose constructor gives each parameter
+memory of its own and whose destructor releases it, with every allocation counted. It covers:
+
+- One block each for `FString`, `TArray`, `TSet`, `TMap` and `FText`: built once, the parameter found
+  by name, destroyed once, and no allocation left.
+- Off the game thread: `Create` gives null and `Destroy` false with no engine call, and the block can
+  still be destroyed later on the game thread.
+- The refusals and their log lines: engine functions unavailable, not a live function, bad alignment,
+  over 1 MiB, out of memory.
+- A second `Destroy`, an unknown pointer, a function unloaded since `Create`, and `GetParam` answering
+  from what was read at `Create`.
+
+The engine's own constructors are not covered: those need the game.
+
+```
+msbuild Tests\ParamBlockTests\ParamBlockTests.vcxproj /p:Configuration="Client Release" /p:Platform=x64
+build\tests\param_block_tests.exe
+```
+
+It prints one line per owning type and per failed check, then a count, and exits 0 when every check
+passes.

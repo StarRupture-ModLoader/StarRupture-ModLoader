@@ -1,4 +1,5 @@
 #include "preload/preload_manager.h"
+#include "core/quiet_load.h"
 #include "preload/preload_interface.h"
 #include "preload/preload_patch.h"
 
@@ -49,7 +50,7 @@ namespace PreloadManager
 	{
 		LoadResult r{ nullptr, false };
 		g_lastCrash = CrashCtx{};
-		__try { r.module = LoadLibraryW(path); }
+		__try { r.module = LoadLibraryQuiet(path); }
 		__except (CrashFilter(GetExceptionInformation())) { r.crashed = true; }
 		return r;
 	}

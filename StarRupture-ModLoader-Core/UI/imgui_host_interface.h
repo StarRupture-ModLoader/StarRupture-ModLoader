@@ -120,8 +120,8 @@ IMGUI_HOST_API HWND                   ImGuiHost_GetGameWindow();
 
 // Slate's present step (hooks/game/slate_present). Render thread: builds the
 // ImGui frame for rhiBackBuffer (an FRHITexture*) and keeps a copy of it.
-// Returns the slot to submit, or -1 when nothing was recorded (not
-// initialised, not the game's back buffer, a Present-time draw in progress).
+// Returns the slot to submit, or -1 when there is none (not initialised, not
+// the game's back buffer, a Present-time draw in progress, nothing to draw).
 // Every slot returned must be submitted, and rhiBackBuffer must stay valid
 // until it is.
 IMGUI_HOST_API int                    ImGuiHost_RecordUiOverlay(void* rhiBackBuffer);

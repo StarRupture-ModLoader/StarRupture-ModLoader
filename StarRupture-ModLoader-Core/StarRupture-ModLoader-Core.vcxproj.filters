@@ -112,6 +112,9 @@
     <Filter Include="Source Files\hooks\game\playerJoined">
       <UniqueIdentifier>{59697777-3178-4bb6-a286-27728ad0088f}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Source Files\params">
+      <UniqueIdentifier>{5e1b9d46-8c27-4a0f-b3e9-71d4a2c6f805}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Source Files\hooks\memory">
       <UniqueIdentifier>{cf7c46f1-b2f1-46ea-8e7e-8f7b5d7b2f69}</UniqueIdentifier>
     </Filter>
@@ -166,6 +169,9 @@
       <Filter>Source Files\hooks</Filter>
     </ClInclude>
     <ClInclude Include="hooks\hooks_common.h">
+      <Filter>Source Files\hooks</Filter>
+    </ClInclude>
+    <ClInclude Include="hooks\trampoline_reach.h">
       <Filter>Source Files\hooks</Filter>
     </ClInclude>
     <ClInclude Include="hooks\symbol_resolver.h">
@@ -315,6 +321,9 @@
     <ClInclude Include="plugins\plugin_manage.h">
       <Filter>Source Files\plugins</Filter>
     </ClInclude>
+    <ClInclude Include="plugins\plugin_timing.h">
+      <Filter>Source Files\plugins</Filter>
+    </ClInclude>
     <ClInclude Include="plugins\reload_policy.h">
       <Filter>Source Files\plugins</Filter>
     </ClInclude>
@@ -396,6 +405,9 @@
     <ClInclude Include="hooks\memory\engine_allocator.h">
       <Filter>Source Files\hooks\memory</Filter>
     </ClInclude>
+    <ClInclude Include="params\param_blocks.h">
+      <Filter>Source Files\params</Filter>
+    </ClInclude>
     <ClInclude Include="hooks\game\actor_begin_play\actor_begin_play.h">
       <Filter>Source Files\hooks\game\actor_begin_play</Filter>
     </ClInclude>
@@ -433,6 +445,9 @@
       <Filter>Source Files\hooks\game\log_verbosity</Filter>
     </ClInclude>
     <ClInclude Include="hooks\game\gobject_walk\gobject_walk.h">
+      <Filter>Source Files\hooks\game\gobject_walk</Filter>
+    </ClInclude>
+    <ClInclude Include="hooks\game\gobject_walk\object_liveness.h">
       <Filter>Source Files\hooks\game\gobject_walk</Filter>
     </ClInclude>
     <ClInclude Include="hooks\game\text_input_focus\text_input_focus.h">
@@ -513,6 +528,9 @@
     <ClInclude Include="core\command_line_log.h">
       <Filter>Source Files\core</Filter>
     </ClInclude>
+    <ClInclude Include="core\quiet_load.h">
+      <Filter>Source Files\core</Filter>
+    </ClInclude>
     <ClInclude Include="core\startup_utils.h">
       <Filter>Source Files\core</Filter>
     </ClInclude>
@@ -531,6 +549,9 @@
     <ClInclude Include="core\layout_check.h">
       <Filter>Source Files\core</Filter>
     </ClInclude>
+    <ClInclude Include="core\lookup_check.h">
+      <Filter>Source Files\core</Filter>
+    </ClInclude>
     <ClInclude Include="core\compat_report.h">
       <Filter>Source Files\core</Filter>
     </ClInclude>
@@ -541,6 +562,9 @@
       <Filter>Source Files\core</Filter>
     </ClInclude>
     <ClInclude Include="core\layout_table_130045.generated.h">
+      <Filter>Source Files\core</Filter>
+    </ClInclude>
+    <ClInclude Include="core\layout_table_131596.generated.h">
       <Filter>Source Files\core</Filter>
     </ClInclude>
     <ClInclude Include="core\layout_table_server_127004.generated.h">
@@ -612,6 +636,9 @@
     <ClInclude Include="console\console_screen.h">
       <Filter>Source Files\console</Filter>
     </ClInclude>
+    <ClInclude Include="console\console_switch.h">
+      <Filter>Source Files\console</Filter>
+    </ClInclude>
     <ClInclude Include="console\engine_output_hook.h">
       <Filter>Source Files\console</Filter>
     </ClInclude>
@@ -619,6 +646,12 @@
       <Filter>Source Files\console</Filter>
     </ClInclude>
     <ClInclude Include="UI\global_settings.h">
+      <Filter>Source Files\UI</Filter>
+    </ClInclude>
+    <ClInclude Include="UI\config_presets.h">
+      <Filter>Source Files\UI</Filter>
+    </ClInclude>
+    <ClInclude Include="UI\hud_bar_layout.h">
       <Filter>Source Files\UI</Filter>
     </ClInclude>
     <ClInclude Include="UI\theme.h">
@@ -678,6 +711,9 @@
       <Filter>Source Files\core</Filter>
     </ClCompile>
     <ClCompile Include="core\layout_check.cpp">
+      <Filter>Source Files\core</Filter>
+    </ClCompile>
+    <ClCompile Include="core\lookup_check.cpp">
       <Filter>Source Files\core</Filter>
     </ClCompile>
     <ClCompile Include="core\compat_report.cpp">
@@ -742,6 +778,12 @@
     </ClCompile>
     <ClCompile Include="hooks\memory\engine_allocator.cpp">
       <Filter>Source Files\hooks\memory</Filter>
+    </ClCompile>
+    <ClCompile Include="params\param_blocks.cpp">
+      <Filter>Source Files\params</Filter>
+    </ClCompile>
+    <ClCompile Include="params\param_blocks_game.cpp">
+      <Filter>Source Files\params</Filter>
     </ClCompile>
     <ClCompile Include="UI\imgui_backend_shim.cpp">
       <Filter>Source Files\UI\modloader</Filter>

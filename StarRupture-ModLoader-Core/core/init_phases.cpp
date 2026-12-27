@@ -17,6 +17,12 @@ DWORD WINAPI AutoUpdateThreadProc(LPVOID)
     return 0;
 }
 
+DWORD WINAPI FeedRefreshThreadProc(LPVOID)
+{
+    ModLoaderLogger::RunFeedRefresh();
+    return 0;
+}
+
 void InitSubsystems()
 {
     Splash::SetStatus(L"Initializing logger...");

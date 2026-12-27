@@ -4,9 +4,11 @@
 #include <string>
 #include <vector>
 #include "plugins/plugin_interface.h"
+#include "plugins/plugin_timing.h"
 #include "network_channel/wire_compat.h"
 #ifdef MODLOADER_CLIENT_BUILD
 #include "plugins/plugin_manage.h"
+#include "UI/config_presets.h"
 #include "auto_update/mod_install.h"
 #endif
 
@@ -70,6 +72,9 @@ namespace PluginManager
 
         // True while the joined server denies it (plugins/plugin_guard.h).
         bool isDenied;
+
+        // Frame time of its tick and draw callbacks, while loaded.
+        PluginTiming::PluginReading timing;
     };
 
     // Initialize the plugin manager
@@ -135,6 +140,19 @@ namespace PluginManager
     // plugin has that name. The network channel asks it which other versions of
     // the plugin its packets are compatible with.
     WireCompat::Decl GetWireDecl(const char* pluginName);
+
+#ifdef MODLOADER_CLIENT_BUILD
+    // What the named plugin's GetPluginConfigDisplay export declared for one
+    // config entry (a label to show in place of the key, preset buttons for an
+    // Integer entry), copied at load. False, with *out untouched, when the
+    // plugin has no such export, is not loaded, or said nothing about that
+    // section and key. The F2 config page asks it for each row.
+    bool GetConfigDisplay(const char* pluginName, const char* section, const char* key, ConfigPresets::Display* out);
+
+    // The Boolean entry the plugin's GetPluginConfigDisplay named as the switch
+    // for its developer-only rows. False when it named none.
+    bool GetConfigDisplayGate(const char* pluginName, ConfigPresets::Gate* out);
+#endif
 
     // Name, version and wire declaration of every initialized plugin, for the
     // wire table the server sends behind its manifest ack.

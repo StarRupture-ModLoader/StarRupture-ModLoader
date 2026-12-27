@@ -71,6 +71,19 @@ namespace ModLoaderLogger
 			return 0;
 		}
 
+		// A hook name the loader's map lists as absent on the running build: the game
+		// has no such function. It is recorded as absent, not as a miss, and nothing
+		// is scanned: a feature that lists the name goes off, and a name no feature
+		// lists refuses the plugin, as a miss does.
+		bool RecordIfAbsent(const IPluginSelf* self, const char* hookName)
+		{
+			std::string detail;
+			if (!VersionMap::SelectAbsentKey(self->name, hookName, VersionMap::RunningExe(), detail))
+				return false;
+			PluginHookReport::RecordAbsent(self, hookName, detail.c_str());
+			return true;
+		}
+
 		uintptr_t RunAndRecord(const IPluginSelf* self, const ScanValidation::Request& request, bool required)
 		{
 			if (!InSession(self))
@@ -99,6 +112,8 @@ namespace ModLoaderLogger
 					PluginHookReport::Cause::Request);
 				return 0;
 			}
+			if (RecordIfAbsent(self, hookName))
+				return 0;
 
 			ScanValidation::Request request;
 			request.name    = hookName;
@@ -122,6 +137,8 @@ namespace ModLoaderLogger
 					PluginHookReport::Cause::Request);
 				return 0;
 			}
+			if (RecordIfAbsent(self, hookName))
+				return 0;
 
 			// Each candidate gets the full uniqueness treatment, and the first
 			// one that resolves cleanly wins. Nothing is recorded per candidate:
@@ -260,6 +277,8 @@ namespace ModLoaderLogger
 					PluginHookReport::Cause::Request);
 				return 0;
 			}
+			if (RecordIfAbsent(self, local.hookName))
+				return 0;
 
 			ScanValidation::Request validation;
 			validation.name         = local.hookName;
@@ -520,7 +539,7 @@ namespace ModLoaderLogger
 				if (local.configKeys[i] && local.configKeys[i][0])
 					configKeys.push_back(local.configKeys[i]);
 
-			return PluginHookReport::DeclareFeature(self, local.id, local.title, keys, configKeys, local.enabled);
+			return PluginHookReport::DeclareFeature(self, local.id, local.title, keys, configKeys, local.enabled, local.notInBuild);
 		}
 
 		IPluginHookScanner g_hookScanner = {

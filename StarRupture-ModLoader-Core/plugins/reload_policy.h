@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <cstring>
 #include <mutex>
 #include <string>
 #include <unordered_map>
@@ -63,9 +64,18 @@ namespace ReloadPolicy
 	inline bool GameplayWorldRunning()            { return WorldFlag().load(std::memory_order_acquire); }
 	inline void SetGameplayWorldRunning(bool on)  { WorldFlag().store(on, std::memory_order_release); }
 
-	// World names as the world events deliver them.
-	inline bool IsGameplayWorldName(const char* name) { return name && std::string(name).find("ChimeraMain") != std::string::npos; }
-	inline bool IsMainMenuWorldName(const char* name) { return name && std::string(name).find("Map_MainMenu") != std::string::npos; }
+	// World names as the world events deliver them. Engine names ignore case.
+	inline bool WorldNameHas(const char* name, const char* part)
+	{
+		if (!name)
+			return false;
+		for (const size_t length = std::strlen(part); *name; ++name)
+			if (_strnicmp(name, part, length) == 0)
+				return true;
+		return false;
+	}
+	inline bool IsGameplayWorldName(const char* name) { return WorldNameHas(name, "ChimeraMain"); }
+	inline bool IsMainMenuWorldName(const char* name) { return WorldNameHas(name, "Map_MainMenu"); }
 
 	// A world began play: a gameplay world starts the session; the main menu
 	// world means there is none (the end event of the last one may not have come).

@@ -4,6 +4,7 @@
 #include "logging/logger.h"
 #include "plugins/plugin_call_gate.h"
 #include "plugins/plugin_guard.h"
+#include "plugins/plugin_timing.h"
 #include "memory_scanner/scanner.h"
 #include "../scan_patterns.h"
 #include <vector>
@@ -41,6 +42,9 @@ namespace Hooks::HUDPostRender
 
 			try
 			{
+				// AHUD::PostRender runs on the game thread.
+				PluginTiming::Scope timed(PluginGuard::SlotIndex(reinterpret_cast<const void*>(g_pluginCallbacks[i])),
+				                          PluginTiming::kGame);
 				PluginGuard::Invoke(g_pluginCallbacks[i], "HUD post-render callback", thisPtr);
 			}
 			catch (const std::exception& e)

@@ -10,6 +10,7 @@
 #include <vector>
 
 namespace VersionMap { struct LiveField; }
+namespace SDK { class UStruct; }
 
 // Startup layout check.
 //
@@ -18,8 +19,9 @@ namespace VersionMap { struct LiveField; }
 // of the members it reads, as the SDK of that game build has them
 // (tools\Update-LayoutTable.ps1 regenerates one). The loader carries one table
 // for each game build it supports (layout_tables.h): the running game is
-// checked against the table of its own CL, and a build with no table of its
-// own against the newest. Run() walks the running game's reflection data once
+// checked against the table of its own CL. A build with no table of its own
+// takes the one kClientFallbackCL names on a client and the newest on a server
+// (kFallbackCL). Run() walks the running game's reflection data once
 // and logs every class whose layout no longer matches: after a game update
 // that is the list of SDK types that now read the wrong bytes. Members the
 // loader resolves per build (SdkGlobals::ResolveFields) are not compared
@@ -53,17 +55,26 @@ namespace LayoutCheck
     struct Result;
     bool Run(Result& out, uint32_t runningCL);
 
+    // The native class or script struct at "Module.Name" that Run's pass over
+    // the game's objects found, or null. Game builds only.
+    const SDK::UStruct* NativeType(const std::string& path);
+
     // Which of `tables` (each with a `cl` member, oldest first) a game build is
-    // checked against: the one with its own CL, else the newest, the last.
-    // Returns its index.
+    // checked against: the one with its own CL, else the one for `fallbackCL`,
+    // else the newest, the last. Returns its index.
     template <class TableT, size_t TableCount>
-    constexpr size_t SelectTable(const TableT (&tables)[TableCount], uint32_t runningCL)
+    constexpr size_t SelectTable(const TableT (&tables)[TableCount], uint32_t runningCL, uint32_t fallbackCL = 0)
     {
         static_assert(TableCount > 0, "no layout table");
+        size_t fallback = TableCount - 1;
         for (size_t i = 0; i < TableCount; ++i)
+        {
             if (tables[i].cl == runningCL)
                 return i;
-        return TableCount - 1;
+            if (tables[i].cl == fallbackCL)
+                fallback = i;
+        }
+        return fallback;
     }
 
     // Whether `tables` list their CLs in strictly increasing order, so the last
@@ -364,6 +375,14 @@ namespace LayoutCheck
     inline bool IsPlainType(char letter, bool structSeen, bool classSeen)
     {
         return letter == 'F' ? !structSeen : !structSeen && !classSeen;
+    }
+
+    // Whether the request names a template instantiation
+    // (TClassMap<EClassRepNodeMapping>). The game reflects none, so it is a
+    // plain C++ type whatever its letter.
+    inline bool IsTemplateName(const std::string& className)
+    {
+        return className.find('<') != std::string::npos;
     }
 
     // ---- Function parameter blocks, kept apart from the game so they can be tested ----

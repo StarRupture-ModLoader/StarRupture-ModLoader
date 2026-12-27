@@ -79,6 +79,10 @@ namespace PluginGuard
 	// The bytes a loaded module's image spans from its base.
 	size_t ImageSize(HMODULE module);
 
+	// The tracked plugin `address` lives in, as an index below the module
+	// limit, or -1. Lock-free, any thread.
+	int SlotIndex(const void* address);
+
 	// The address that says which module a hook belongs to: `caller`, where the
 	// install call returns to, unless only the detour is in a tracked plugin. A
 	// plugin whose last act is the install call can be compiled into a tail

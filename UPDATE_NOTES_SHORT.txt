@@ -1,3 +1,6 @@
-Mods run again on servers using the latest game update, with their features on
-The latest game update's version object map entries are built in, so mods work before the online version map refresh arrives
-The loader finds its server functions again, plus the ones ServerUtility and KeepTicking use
+Fixed a crash that could happen on some PCs when a mod hooks a game function
+Fixed a cause of crashes when a mod searches for game objects
+Faster start: mod updates are checked four at a time
+New: frame time per plugin on the Plugins tab, and the loader bar can be hidden or moved
+Dedicated server: ServerUtility's gatherable respawn fix works again
+Plugins are switched off with a message if the game changed in a way that would break them

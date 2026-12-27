@@ -11,6 +11,7 @@
 #include "plugins/plugin_watchdog.h"
 #include "plugins/plugin_call_gate.h"
 #include "plugins/plugin_guard.h"
+#include "plugins/plugin_timing.h"
 #include "logging/logger.h"
 #include <mutex>
 #include <list>
@@ -592,8 +593,12 @@ namespace UI::PluginPanelRegistry
         ImGui::PushID("plugin_title_bar");
         ImGuiErrorRecoveryState before;
         ImGui::ErrorRecoveryStoreState(&before);
-        if (!PluginGuard::Invoke(s_titleBarFn, "panel title bar", s_titleBarImgui))
-            ImGui::ErrorRecoveryTryToRecoverState(&before);
+        {
+            PluginTiming::Scope timed(PluginGuard::SlotIndex(reinterpret_cast<const void*>(s_titleBarFn)),
+                                      PluginTiming::kRender);
+            if (!PluginGuard::Invoke(s_titleBarFn, "panel title bar", s_titleBarImgui))
+                ImGui::ErrorRecoveryTryToRecoverState(&before);
+        }
         ImGui::PopID();
     }
 
@@ -714,6 +719,8 @@ namespace UI::PluginPanelRegistry
                         // pushed open; put ImGui back as it was before it ran.
                         ImGuiErrorRecoveryState before;
                         ImGui::ErrorRecoveryStoreState(&before);
+                        PluginTiming::Scope timed(PluginGuard::SlotIndex(reinterpret_cast<const void*>(panel.desc->renderFn)),
+                                                  PluginTiming::kRender);
                         if (!PluginGuard::Invoke(panel.desc->renderFn, "panel render", imgui))
                             ImGui::ErrorRecoveryTryToRecoverState(&before);
                     }

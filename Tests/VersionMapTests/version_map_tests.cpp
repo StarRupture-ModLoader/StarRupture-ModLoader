@@ -155,7 +155,7 @@ namespace
 			// As the game answers a type it does not find (LayoutCheck::FindType). The game names types without
 			// the prefix letter, so the class Texture (UTexture) carries the name FTexture asks for too.
 			const bool classSeen = className.size() > 1 && className.substr(1) == "Texture";
-			f.unreflected = LayoutCheck::IsPlainType(className[0], false, classSeen);
+			f.unreflected = LayoutCheck::IsTemplateName(className) || LayoutCheck::IsPlainType(className[0], false, classSeen);
 			f.error = "no native " + std::string(className[0] == 'F' ? "struct " : "class ") + className
 				+ (f.unreflected ? std::string() : " (the name exists under another module or kind)");
 		}
@@ -216,6 +216,7 @@ static const ChainRow kChain[] = {
 
 int main()
 {
+	TestDoubles::g_gameVersion = L"1.0.0-CL-128786";
 	TestDoubles::g_rvas = {
 		{ "AA 01", 0x1000 }, { "AB 01", 0x2100 }, { "AC 05", 0x3005 }, { "AD 01 ?? 02", 0x4000 },
 		{ "AD 01 ?? 03", 0x4200 }, { "AE 09", 0x5000 }, { "AF 01", 0x6100 }, { "AF 09", 0x6000 }, { "B0 01", 0x7000 },
@@ -860,6 +861,161 @@ int main()
 		Check(refused && reportOf("CoreAbsent")
 			&& PluginHookReport::BuildReportText().find("not in this game version (CL-128786) (no feature lists this key, so the plugin cannot do without it)") != std::string::npos,
 			"absent report: a plugin that cannot do without the key is refused, with the reason");
+	}
+
+	// A function key in the absent list: a Resolve on it scans nothing and records the key as not in this game
+	// version, like a member. The list is injected for the test; no real map row names these keys. The notInBuild
+	// flag of a feature is true while a key of it is absent and no other key of it missed or waits.
+	{
+		VersionMap::SetLiveFieldSource(FakeLive);
+		VersionMap::MapData withFunctions = VersionMap::BaselineMap();
+		withFunctions.absentFields.push_back({ "AFn::NoSuchFunc", kRunning.cl });
+		withFunctions.absentFields.push_back({ "AFn::OtherFunc", kRunning.cl });
+		withFunctions.absentFields.push_back({ "AFn::NextBuildFunc", 130045 });
+		VersionMap::SetActiveMap(std::make_shared<const VersionMap::MapData>(withFunctions));
+		IPluginHookScanner* scan = ModLoaderLogger::GetPluginHookScanner();
+		// "AE 09" resolves for Test::Kept, so a key that returns 0 with it was never scanned.
+		const auto resolve = [&](const IPluginSelf* self, const char* name, const char* pattern = "AE 09")
+		{
+			PluginScanRequest request = PLUGIN_SCAN_REQUEST_INIT;
+			request.hookName = name;
+			request.pattern  = pattern;
+			request.kind     = PLUGIN_SCAN_ANY;
+			return scan->Resolve(self, &request);
+		};
+		const auto declare = [&](const IPluginSelf* self, const char* id, std::vector<const char*> keys, bool* enabled,
+			bool* notInBuild, size_t structSize = 0)
+		{
+			static const char* cfg[] = { "Fn.*" };
+			PluginFeatureDesc desc = PLUGIN_FEATURE_DESC_INIT;
+			desc.id             = id;
+			desc.title          = id;
+			desc.keys           = keys.data();
+			desc.keyCount       = static_cast<uint32_t>(keys.size());
+			desc.configKeys     = cfg;
+			desc.configKeyCount = 1;
+			desc.enabled        = enabled;
+			desc.notInBuild     = notInBuild;
+			if (structSize)
+				desc.structSize = static_cast<uint32_t>(structSize);
+			return scan->DeclareFeature(self, &desc);
+		};
+		const auto reportOf = [](const char* plugin)
+		{
+			for (const PluginHookReport::PluginReport& r : PluginHookReport::Snapshot())
+				if (r.plugin == plugin)
+					return true;
+			return false;
+		};
+		bool refused = true;
+
+		// The only miss is the absent function: the feature is off and not in this build; nothing is scanned, nothing fails.
+		IPluginSelf fn{ "FnPlug", "1", nullptr, nullptr, nullptr };
+		bool scope = false, scopeNot = true;
+		TestDoubles::g_log.clear();
+		PluginHookReport::BeginSession(&fn, "FnPlug", "FnPlug.dll");
+		Check(declare(&fn, "scope", { "AFn::NoSuchFunc", "Test::Kept" }, &scope, &scopeNot) && scope && !scopeNot,
+			"function key: a feature is declared on, with notInBuild false");
+		Check(resolve(&fn, "AFn::NoSuchFunc") == 0 && resolve(&fn, "Test::Kept") != 0,
+			"function key: the listed key returns 0 without a scan, a key that resolves is untouched");
+		Check(!PluginHookReport::SessionHasFailures(&fn) && !scope && scopeNot,
+			"function key: not a failure; the feature is off and notInBuild is true");
+		Check(Logged(L"[Map] FnPlug: AFn::NoSuchFunc: not in this game version (CL-128786)") && !Logged(L"refused"),
+			"function key: logged as not in this game version, not as a refusal");
+		PluginHookReport::EndSession(&fn, &refused);
+		Check(!refused && !reportOf("FnPlug") && !scope && scopeNot
+			&& PluginHookReport::BuildReportText().find("FnPlug: scope (AFn::NoSuchFunc)") != std::string::npos,
+			"function key: the plugin loads, the report lists it as not in this game version, notInBuild stays true");
+
+		// A row for another build does not apply here.
+		IPluginSelf other{ "FnOtherBuild", "1", nullptr, nullptr, nullptr };
+		PluginHookReport::BeginSession(&other, "FnOtherBuild", "FnOtherBuild.dll");
+		Check(resolve(&other, "AFn::NextBuildFunc") != 0 && !PluginHookReport::SessionHasFailures(&other),
+			"function key: a row for another build leaves the key to the scan");
+		PluginHookReport::EndSession(&other, &refused);
+
+		// One absent key and one real miss: off, but not "not in this build", whichever came first.
+		IPluginSelf mix{ "FnMix", "1", nullptr, nullptr, nullptr };
+		bool a = true, aNot = true, b = true, bNot = true, c = true, cNot = false;
+		PluginHookReport::BeginSession(&mix, "FnMix", "FnMix.dll");
+		declare(&mix, "a", { "AFn::NoSuchFunc", "Test::MissA" }, &a, &aNot);
+		declare(&mix, "b", { "Test::MissB", "AFn::OtherFunc" }, &b, &bNot);
+		declare(&mix, "c", { "AFn::OtherFunc" }, &c, &cNot);
+		Check(!aNot && !bNot && !cNot && a && b && c, "function key: three features declared, every notInBuild reset to false");
+		resolve(&mix, "AFn::NoSuchFunc");
+		resolve(&mix, "Test::MissA", "ZZ 99");
+		resolve(&mix, "Test::MissB", "ZZ 98");
+		resolve(&mix, "AFn::OtherFunc");
+		Check(!a && !b && !c && !aNot && !bNot && cNot,
+			"function key: an absent miss plus a real miss is not in build; a feature with only the absent key is");
+		PluginHookReport::EndSession(&mix, &refused);
+		Check(!refused && PluginHookReport::GetFeaturesOffCount("FnMix") == 2 && !aNot && !bNot && cNot,
+			"function key: the plugin loads with the two real misses reported, flags as before");
+
+		// A key no feature lists cannot go off in its place: the plugin is refused, as for any miss.
+		IPluginSelf core{ "FnCore", "1", nullptr, nullptr, nullptr };
+		PluginHookReport::BeginSession(&core, "FnCore", "FnCore.dll");
+		Check(resolve(&core, "AFn::NoSuchFunc") == 0 && PluginHookReport::SessionHasFailures(&core),
+			"function key: an absent key no feature lists is a failure");
+		PluginHookReport::EndSession(&core, &refused);
+		Check(refused && reportOf("FnCore"), "function key: the plugin that cannot do without it is refused");
+
+		// A description that ends before notInBuild leaves the flag alone: nothing is read or written past structSize.
+		IPluginSelf shortSelf{ "FnShort", "1", nullptr, nullptr, nullptr };
+		bool shortOn = true, stale = true;
+		PluginHookReport::BeginSession(&shortSelf, "FnShort", "FnShort.dll");
+		Check(declare(&shortSelf, "scope", { "AFn::NoSuchFunc" }, &shortOn, &stale, offsetof(PluginFeatureDesc, notInBuild)) && shortOn && stale,
+			"function key: a description without notInBuild is accepted and its flag is not written");
+		resolve(&shortSelf, "AFn::NoSuchFunc");
+		PluginHookReport::EndSession(&shortSelf, &refused);
+		Check(!refused && !shortOn && stale, "function key: an older description's flag is untouched, the feature still goes off");
+
+		// A late field resolve recomputes the flag. The feature with the absent function waits for a class too.
+		const char* sizeKey = "WBP_Slot_C_SetSize";
+		const auto ask = [&](const IPluginSelf* self, PluginFieldResult& result)
+		{
+			PluginFieldRequest request = PLUGIN_FIELD_REQUEST_INIT;
+			request.key       = sizeKey;
+			request.className = "WBP_Slot_C_SetSize";
+			request.flags     = PLUGIN_FIELD_LATE;
+			request.size      = 8;
+			request.builtCL   = 127004;
+			return scan->ResolveField(self, &request, &result);
+		};
+		PluginFieldResult result{};
+		IPluginSelf late{ "FnLate", "1", nullptr, nullptr, nullptr };
+		bool slot = true, slotNot = true, plain = true, plainNot = true;
+		g_bpLoaded = false;
+		PluginHookReport::BeginSession(&late, "FnLate", "FnLate.dll");
+		declare(&late, "slot", { sizeKey, "AFn::NoSuchFunc" }, &slot, &slotNot);
+		declare(&late, "plain", { sizeKey }, &plain, &plainNot);
+		ask(&late, result);
+		resolve(&late, "AFn::NoSuchFunc");
+		Check(!slot && !plain && !slotNot && !plainNot, "late: while a key waits for a class, notInBuild is false");
+		PluginHookReport::EndSession(&late, &refused);
+		Check(!refused && !slotNot && !plainNot, "late: the plugin loads with the flags still false");
+		plainNot = true;   // stale: the loader writes it again
+		g_bpLoaded = true;
+		Check(ask(&late, result) && result.size == 8, "late: the class loads and the field resolves");
+		Check(slotNot && !plainNot, "late: only the absent key is left for slot, which is now not in this build; plain is reset to false");
+
+		// The server's list never makes the flag true, and a hand-back writes it again from the build alone.
+		plainNot = true;
+		PluginHookReport::ApplyHostRules({ { "FnLate", "plain" } });
+		Check(!plain && !plainNot && slotNot, "host rules: a deny writes notInBuild false for a feature the build has on");
+		PluginHookReport::ApplyHostRules({ { "FnLate", "slot" } });
+		Check(!slot && slotNot && !plainNot, "host rules: a deny on the absent feature leaves notInBuild true, as the build has it off");
+		slotNot = false;
+		PluginHookReport::ClearHostRules();
+		Check(!slot && slotNot && !plainNot, "host rules: the hand-back writes notInBuild from the build alone");
+
+		PluginHookReport::ForgetFeatures(&fn);
+		PluginHookReport::ForgetFeatures(&mix);
+		PluginHookReport::ForgetFeatures(&shortSelf);
+		PluginHookReport::ForgetFeatures(&late);
+		g_bpLoaded = false;
+		VersionMap::SetActiveMap(nullptr);
+		VersionMap::SetLiveFieldSource(nullptr);
 	}
 
 	// Blueprint functions: a PLUGIN_FIELD_LATE request is pending while the class is not loaded, and resolves when
@@ -1566,12 +1722,24 @@ int main()
 			"field: a base class's change refuses a derived class's built offset");
 		Check(Field("AOther::Plain", "AOther", "Plain", PLUGIN_FIELD_NATIVE, 4, {}, v, e, built) && v.offset == 0,
 			"field: a class with another base is still unaffected");
-		// The list is the loader's SDK (127004) against the game, so a plugin whose SDK is the running
-		// build (not 127004) keeps its built offset; one built for another build gets no offset as before.
-		const VersionMap::Exe other{ 130045, 0, 0 };
+		VersionMap::SetLayoutChanges({ "atest" });
+		Check(!Field("ATest::Plain", "ATest", "Plain", PLUGIN_FIELD_NATIVE, 4, {}, v, e, built)
+			&& e.find("the layout check found ATest") != std::string::npos,
+			"field: a changed class listed in another case is still refused");
+		VersionMap::SetLayoutChanges({ "ATest", "/Script/Mod.ATest" }, { "mod.test" });
+		Check(!Field("AChild::Plain", "AChild", "Plain", PLUGIN_FIELD_NATIVE, 4, {}, v, e, built),
+			"field: a base class's path in another case still refuses a derived class");
+		// On a build no SDK of the loader's was made for, the list compares another build's layouts, so a
+		// plugin whose SDK is the running build keeps its built offset; one built for another gets none as before.
+		const VersionMap::Exe other{ 129402, 0, 0 };
 		VersionMap::SetLayoutChanges({ "ATest", "/Script/Mod.ATest" });
-		Check(Field("ATest::Plain", "ATest", "Plain", PLUGIN_FIELD_NATIVE, 4, {}, v, e, other, nullptr, 130045) && v.offset == 0,
+		Check(Field("ATest::Plain", "ATest", "Plain", PLUGIN_FIELD_NATIVE, 4, {}, v, e, other, nullptr, 129402) && v.offset == 0,
 			"field: a changed class's built offset is kept for a plugin whose SDK is the running build");
+		// The builds the loader's SDK pins were made for have their own table: a change there is a rebuilt game.
+		for (const uint32_t sdk : { 130045u, 131596u })
+			Check(!Field("ATest::Plain", "ATest", "Plain", PLUGIN_FIELD_NATIVE, 4, {}, v, e, VersionMap::Exe{ sdk, 0, 0 }, nullptr, sdk)
+				&& e.find("the layout check found ATest") != std::string::npos,
+				"field: a changed class's built offset is refused on a rebuild of an SDK build");
 		Check(!Field("ATest::Plain", "ATest", "Plain", PLUGIN_FIELD_NATIVE, 4, {}, v, e, other, nullptr, 127004)
 			&& e.find("a native member has no other source") != std::string::npos,
 			"field: a plugin built for another build than the running one still gets no built offset");
@@ -1611,6 +1779,25 @@ int main()
 			&& e == "reflection: no parameter Nope in Mod.Widget.Resize", "field: an unknown parameter is refused with the reflection's reason");
 		Check(Field("FPlain::Block", "FPlain", "Block", PLUGIN_FIELD_NATIVE | PLUGIN_FIELD_ANY_SIZE, 0, {}, v, e)
 			&& v.offset == 0x120 && v.size == 0xB0, "field: a native member with the any-size flag is served from the build's own row, with the row's size");
+		// The loader's plainType request: the row stands when reflection cannot answer for the class, and
+		// without a row for the build nothing does.
+		{
+			VersionMap::FieldRequest request;
+			request.key        = "AUnready::Bit";
+			request.className  = "AUnready";
+			request.member     = "Bit";
+			request.flags      = PLUGIN_FIELD_NATIVE | PLUGIN_FIELD_BITFIELD;
+			request.size       = 1;
+			request.candidates = { FieldRow(128786, 0xB, 1) };
+			request.candidates[0].boolMask = 0x10;
+			Check(!VersionMap::SelectField("Test", request, kRunning, v, e),
+				"field: a native member whose class reflection cannot answer for is refused");
+			request.plainType = true;
+			Check(VersionMap::SelectField("Test", request, kRunning, v, e) && v.offset == 0xB && v.boolMask == 0x10,
+				"field: a plainType request is served from the row without reflection");
+			Check(!VersionMap::SelectField("Test", request, VersionMap::Exe{ 130000, 0, 0 }, v, e),
+				"field: a plainType request with no row for the build is refused");
+		}
 		Check(!Field("FPlain::Block", "FPlain", "Block", PLUGIN_FIELD_NATIVE | PLUGIN_FIELD_ANY_SIZE, 0, {}, v, e, VersionMap::Exe{ 130000, 0, 0 })
 			&& e.find("no row for CL-130000") == 0, "field: a native any-size request is refused on a build with only another build's row");
 		Check(!Field("FPlain::Block", "FPlain", "Block", PLUGIN_FIELD_NATIVE, 0x20, {}, v, e)
@@ -1669,6 +1856,11 @@ int main()
 			"field: an unreflected type's member with no row is refused, even on the build it was compiled for");
 		Check(!Field("FPlain::Block", "FPlain", "Block", PLUGIN_FIELD_NATIVE, 0xB0, {}, v, e, later)
 			&& e.find("no row for CL-130000") == 0, "field: an unreflected type's member on a build with no row is refused");
+		// A template's member follows the same rule as any unreflected type's.
+		Check(Field("TBox<FPlain>::Block", "TBox<FPlain>", "Block", PLUGIN_FIELD_NATIVE, 8, { FieldRow(128786, 0x30, 8) }, v, e)
+			&& v.offset == 0x30, "field: a template's member resolves from this build's row, with no class bound");
+		Check(!Field("TBox<FPlain>::Block", "TBox<FPlain>", "Block", PLUGIN_FIELD_NATIVE, 8, { FieldRow(128786, 0x30, 8) }, v, e, later)
+			&& e.find("no row for CL-130000") == 0, "field: a template's member with only another build's row is refused");
 		Check(!Field("AUnready::X", "AUnready", "X", PLUGIN_FIELD_NATIVE, 4, { FieldRow(128786, 0, 4) }, v, e)
 			&& e == "reflection, for the size of AUnready: the game's reflection data is not ready",
 			"field: reflection that is not ready is not an unreflected type");
@@ -1923,9 +2115,12 @@ int main()
 		Check(layoutRefusal(72, 0, kM).find("names no game build") != std::string::npos, "layout: MIGRATED with no build is refused");
 		Check(layoutRefusal(72, 127004, kM).empty(), "layout: a MIGRATED plugin with a build is admitted");
 		// A plugin that declares the running build, without the flag: its compiled layouts are that build's.
-		Check(layoutRefusalOn(130045, 72, 130045, 0).empty() && layoutRefusalOn(130045, 78, 130045, 0).empty(),
+		Check(layoutRefusalOn(129402, 72, 129402, 0).empty() && layoutRefusalOn(129402, 78, 129402, 0).empty(),
 			"layout: a plugin declaring the running build is admitted without the flag");
 		Check(layoutRefusalOn(130045, 72, 130045, kM).empty(), "layout: declaring the running build and MIGRATED is admitted");
+		Check(layoutRefusalOn(130045, 72, 130045, 0).find("PLUGIN_MAP_MIGRATED") != std::string::npos
+			&& layoutRefusalOn(131596, 78, 131596, 0).find("PLUGIN_MAP_MIGRATED") != std::string::npos,
+			"layout: a rebuilt SDK build with a changed class refuses a plugin declaring it");
 		Check(layoutRefusalOn(130045, 72, 128786, 0).find("PLUGIN_MAP_MIGRATED") != std::string::npos,
 			"layout: a plugin declaring another build than the running one is still refused");
 		Check(layoutRefusalOn(130045, 72, 128786, kM).empty(), "layout: another declared build with MIGRATED is admitted, as before");
@@ -1939,6 +2134,15 @@ int main()
 		Check(layoutRefusalOn(130045, 72, 0, kM).find("names no game build") != std::string::npos, "layout: MIGRATED with no build is still refused");
 		VersionMap::SetLayoutChanges({});
 		Check(layoutRefusal(72, 127004, 0).empty(), "layout: cleared, admitted again");
+
+		// No build's compiled addresses are trusted, the SDK's own included.
+		const VersionMap::Exe ownBuild{ VersionMap::kBuiltCL, 0, 0 };
+		Check(VersionMap::SdkGlobalsWithheld(ownBuild, 0x1000, 0x2000, 0).find("GWorld") != std::string::npos,
+			"globals: GWorld missing on the SDK's own build, withheld");
+		Check(VersionMap::SdkGlobalsWithheld(ownBuild, 0x1000, 0x2000, 0x3000).empty(), "globals: all found, handed out");
+		Check(VersionMap::UnprovenBoot(true, true).empty(), "boot: checked and on the found globals, plugins run");
+		Check(VersionMap::UnprovenBoot(false, true).size() == 1 && VersionMap::UnprovenBoot(true, false).size() == 1
+			&& VersionMap::UnprovenBoot(false, false).size() == 2, "boot: each unproven thing is named");
 		Check(layoutRefusalOn(130045, 72, 130045, 0).empty() && layoutRefusalOn(130045, 72, 128786, 0).empty(), "layout: nothing changed, nothing refused, declared or not");
 
 		// A zero tail: judged as built on 127004, so refused on 128786; with the flag, refused everywhere.
@@ -2072,6 +2276,12 @@ int main()
 		ReloadPolicy::NoteWorldBegan(nullptr);
 		ReloadPolicy::NoteWorldEnded(nullptr);
 		Check(!ReloadPolicy::GameplayWorldRunning(), "world: a null name changes nothing");
+		ReloadPolicy::NoteWorldBegan("/Game/Maps/CHIMERAMAIN.chimeraMain");
+		Check(ReloadPolicy::GameplayWorldRunning(), "world: the gameplay world name ignores case");
+		ReloadPolicy::NoteWorldEnded("chimeramain");
+		Check(!ReloadPolicy::GameplayWorldRunning(), "world: the ending name ignores case");
+		Check(ReloadPolicy::IsMainMenuWorldName("map_mainmenu"), "world: the menu name ignores case");
+		Check(!ReloadPolicy::IsGameplayWorldName("Chimera") && !ReloadPolicy::IsGameplayWorldName(""), "world: a partial name is not the gameplay world");
 	}
 
 	// The feed reader and the active map.
@@ -2237,6 +2447,40 @@ int main()
 				nativeRows = nativeRows && !fieldRow(n.key, 130046);
 			}
 			Check(nativeRows, "real field rows: the policy map, its key and OuterPrivate on all four builds and on no other");
+		}
+		// The GC's unreachable bit of the native FUObjectItem::Flags: the same byte and mask on all five builds.
+		{
+			bool unreachableRows = true;
+			for (const uint32_t cl : { 127004u, 128786u, 129402u, 130045u, 131596u })
+			{
+				const Real::VersionMap::FieldRow* row = fieldRow("FUObjectItem::Unreachable", cl);
+				unreachableRows = unreachableRows && row && row->offset == 0xB && row->size == 1 && row->boolMask == 0x10;
+			}
+			Check(unreachableRows && !fieldRow("FUObjectItem::Unreachable", 131597),
+				"real field rows: FUObjectItem::Unreachable on all five builds and on no other");
+			// The loader's own request (ResolveUnreachableBit) against those rows: served as ModLoader on each build,
+			// with no reflection to bound it.
+			bool served = true;
+			for (const uint32_t cl : { 127004u, 128786u, 129402u, 130045u, 131596u })
+			{
+				VersionMap::FieldRequest request = VersionMap::LoaderFieldRequest("FUObjectItem::Unreachable", sizeof(uint8_t), -1);
+				request.flags     = PLUGIN_FIELD_NATIVE | PLUGIN_FIELD_BITFIELD;
+				request.builtCL   = 0;
+				request.plainType = true;
+				for (const Real::VersionMap::Index& index : Real::VersionMap::kFields)
+					if (strcmp(index.key, "FUObjectItem::Unreachable") == 0)
+						for (uint16_t i = index.first; i < index.first + index.count; ++i)
+						{
+							request.candidates.push_back(FieldRow(Real::VersionMap::kFieldRows[i].gameCL,
+								Real::VersionMap::kFieldRows[i].offset, Real::VersionMap::kFieldRows[i].size));
+							request.candidates.back().boolMask = Real::VersionMap::kFieldRows[i].boolMask;
+						}
+				VersionMap::FieldValue value;
+				std::string error;
+				served = served && VersionMap::SelectField("ModLoader", request, VersionMap::Exe{ cl, 0, 0 }, value, error)
+					&& value.offset == 0xB && value.boolMask == 0x10;
+			}
+			Check(served, "real field rows: the loader's plainType request for FUObjectItem::Unreachable is served on all five builds");
 		}
 		// The hotbar subsystem exists only on CL-129402: a row there, none on the older builds.
 		const Real::VersionMap::FieldRow* index = fieldRow("UCrHotbarLocalPlayerSubsystem::CurrentHotbarIndex", 129402);

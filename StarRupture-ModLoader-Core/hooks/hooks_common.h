@@ -16,9 +16,16 @@ namespace Hooks
 {
 	// ---------------------------------------------------------------------------
 	// Lightweight x64 instruction length decoder
-	// Returns the length of the instruction at the given address
+	// Returns the length of the instruction at the given address. `layout`, when
+	// given, says where its ModRM byte is, if it has one.
 	// ---------------------------------------------------------------------------
-	size_t GetInstructionLength(const uint8_t* code);
+	struct InstrLayout
+	{
+		bool hasModRM = false;
+		size_t modrmOffset = 0; // from the first byte, prefixes included
+	};
+
+	size_t GetInstructionLength(const uint8_t* code, InstrLayout* layout = nullptr);
 
 	// ---------------------------------------------------------------------------
 	// Calculate minimum bytes to steal for a hook
@@ -70,8 +77,12 @@ namespace Hooks
 		// everything else uses Install/Remove above. Calling InstallRaw directly
 		// on an address that is already hooked is exactly the corruption the
 		// broker exists to prevent. InstallRaw writes outTrampoline before it
-		// patches the target.
-		bool InstallRaw(uintptr_t target, void* jumpTo, void** outTrampoline);
+		// patches the target. It puts the trampoline within 32-bit reach of every
+		// [rip+disp32] operand and branch in the stolen bytes (see trampoline_reach.h),
+		// and returns false, writing nothing, when no block does. owner/name only
+		// name the hook in the log.
+		bool InstallRaw(uintptr_t target, void* jumpTo, void** outTrampoline,
+				const char* owner = nullptr, const char* name = nullptr);
 		void RemoveRaw();
 	};
 

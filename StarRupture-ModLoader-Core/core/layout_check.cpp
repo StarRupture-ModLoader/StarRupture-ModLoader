@@ -26,7 +26,7 @@ namespace LayoutCheck
         {
             for (const LiveProperty& property : live.properties)
             {
-                if (property.name == name)
+                if (_stricmp(property.name.c_str(), name) == 0)
                     return &property;
             }
             return nullptr;
@@ -222,10 +222,6 @@ namespace LayoutCheck
         const auto find = [&](const std::string& wanted) -> const LiveProperty*
         {
             for (const LiveProperty& param : function.params)
-                if (param.name == wanted)
-                    return &param;
-            // FName compares ignore case.
-            for (const LiveProperty& param : function.params)
                 if (_stricmp(param.name.c_str(), wanted.c_str()) == 0)
                     return &param;
             return nullptr;
@@ -405,19 +401,30 @@ namespace LayoutCheck
 #include <chrono>
 #include <cstring>
 #include <mutex>
+#include <map>
 #include <unordered_map>
 
 namespace LayoutCheck
 {
     namespace
     {
+        // Engine names ignore case and keep whichever spelling was registered
+        // first, so anything keyed by one does too.
+        struct NameLess
+        {
+            bool operator()(const std::string& a, const std::string& b) const
+            {
+                return _stricmp(a.c_str(), b.c_str()) < 0;
+            }
+        };
+
         // Everything the walk needs and produces. Keys are table paths:
         // Module.Name for a class or struct, Module.Class.Function for a
         // function's parameters.
         struct Search
         {
-            std::unordered_map<std::string, SDK::UStruct*> structs;                    // seeded with every wanted path
-            std::unordered_map<std::string, std::vector<std::string>> functionOwners;  // class path -> function paths in it
+            std::map<std::string, SDK::UStruct*, NameLess> structs;                    // seeded with every wanted path
+            std::map<std::string, std::vector<std::string>, NameLess> functionOwners;  // class path -> function paths in it
             std::unordered_map<std::string, LiveStruct> live;
             int32_t objects = 0;
             int32_t types = 0;      // classes and structs looked up by name
@@ -434,7 +441,7 @@ namespace LayoutCheck
             {
                 constexpr char kScript[] = "/Script/";
                 std::string name = package->Name.GetRawString();
-                it = cache.emplace(package, name.rfind(kScript, 0) == 0 ? name.substr(sizeof(kScript) - 1) : std::string()).first;
+                it = cache.emplace(package, _strnicmp(name.c_str(), kScript, sizeof(kScript) - 1) == 0 ? name.substr(sizeof(kScript) - 1) : std::string()).first;
             }
             return it->second;
         }
@@ -464,8 +471,8 @@ namespace LayoutCheck
         // themselves are looked up again, and checked, on each use.
         struct TypeIndex
         {
-            std::unordered_map<std::string, std::vector<int32_t>> byName;
-            std::unordered_map<std::string, int32_t> byPath;
+            std::map<std::string, std::vector<int32_t>, NameLess> byName;
+            std::map<std::string, int32_t, NameLess> byPath;
             int32_t objects = -1;   // GObjects count when built; -1 = not built
         };
 
@@ -545,16 +552,16 @@ namespace LayoutCheck
 #include "layout_tables.h"
 #include "../hooks/game/version_map_built.h"
 
-#if defined(MODLOADER_SERVER_BUILD)
-// A server table may be newer than the SDK the loader is built from (one made
-// from the game's own PDB, tools/Update-LayoutTable-FromPdb.mjs), but the SDK's
-// own table must be listed.
+// A table may be newer than the SDK the loader is built from (a server one made
+// from the game's own PDB, tools/Update-LayoutTable-FromPdb.mjs, or a client one
+// made from a newer Game-SDK commit), but the SDK's own table must be listed.
 static_assert(LayoutCheck::HasTableFor(LayoutCheck::kTables, VersionMap::kBuiltCL)
         && LayoutCheck::kTables[std::size(LayoutCheck::kTables) - 1].cl >= VersionMap::kBuiltCL,
-    "no server layout table is for the SDK's game build, or the newest is older than it: regenerate it (tools/Update-LayoutTable.ps1 -Server) and list it in layout_tables.h");
-#else
-static_assert(LayoutCheck::kTables[std::size(LayoutCheck::kTables) - 1].cl == VersionMap::kBuiltCL,
-    "the newest layout table is for another game build than the SDK: regenerate it (tools/Update-LayoutTable.ps1) and list it in layout_tables.h");
+    "no layout table is for the SDK's game build, or the newest is older than it: regenerate it (tools/Update-LayoutTable.ps1) and list it in layout_tables.h");
+#if !defined(MODLOADER_SERVER_BUILD)
+static_assert(LayoutCheck::HasTableFor(LayoutCheck::kTables, LayoutCheck::kClientFallbackCL)
+        && LayoutCheck::kClientFallbackCL <= VersionMap::kBuiltCL,
+    "the table a client build with none of its own takes must be listed, and not newer than the SDK's: set kClientFallbackCL in layout_tables.h");
 #endif
 
 namespace LayoutCheck
@@ -643,8 +650,8 @@ namespace LayoutCheck
             return false;
         }
 
-        // The table of the running build's own CL, else the newest.
-        const TableEntry& tableEntry = kTables[SelectTable(kTables, runningCL)];
+        // The table of the running build's own CL, else the fallback.
+        const TableEntry& tableEntry = TableFor(runningCL);
         const std::vector<TableClass> table = tableEntry.read();
 
         Search search;
@@ -702,7 +709,7 @@ namespace LayoutCheck
             tableEntry.cl, result.classes, result.checked, result.mismatched, result.missing, result.deferred,
             result.perBuild, static_cast<int>(result.notReflected.size()),
             search.walkMs, search.objects, search.types, totalMs,
-            runningCL, tableEntry.cl == runningCL ? L"" : L", no table of its own: the newest is used");
+            runningCL, tableEntry.cl == runningCL ? L"" : L", no table of its own");
 
         result.verdict = Decide(table, result);
         out = std::move(result);
@@ -731,7 +738,7 @@ namespace LayoutCheck
             SDK::UObject* object = SDK::UObject::GObjects.GetTypedPtr()->GetByIndex(i);
             if (!object || !(object->HasTypeFlag(SDK::EClassCastFlags::Class)
                              || object->HasTypeFlag(SDK::EClassCastFlags::ScriptStruct))
-                || object->Name.GetRawString() != name)
+                || _stricmp(object->Name.GetRawString().c_str(), name.c_str()) != 0)
                 return nullptr;
             return static_cast<const SDK::UStruct*>(object);
         }
@@ -745,6 +752,12 @@ namespace LayoutCheck
         {
             VersionMap::LiveField answer;
             type = nullptr;
+            if (IsTemplateName(className))
+            {
+                answer.error       = className + " is a template, which the game does not reflect";
+                answer.unreflected = true;
+                return answer;
+            }
             constexpr char kScript[] = "/Script/";
             const bool byPath = className.rfind(kScript, 0) == 0;
             const size_t dot = byPath ? className.rfind('.') : std::string::npos;
@@ -814,12 +827,6 @@ namespace LayoutCheck
             }
             const SDK::FProperty* property = Hooks::ObjectProperties::FindPropertyByName(
                 const_cast<SDK::UStruct*>(type), member.c_str());
-            // FName compares ignore case; the SDK's spelling can differ from
-            // the reflected one only in case (UniqueID / UniqueId).
-            for (const SDK::UStruct* current = type; !property && current; current = current->SuperStruct)
-                for (const SDK::FField* field = current->ChildProperties; field && !property; field = field->Next)
-                    if (_stricmp(field->Name.GetRawString().c_str(), member.c_str()) == 0)
-                        property = static_cast<const SDK::FProperty*>(field);
             if (!property)
             {
                 answer.error = "no member " + member + " in it or its supers";
@@ -866,13 +873,13 @@ namespace LayoutCheck
                     if (!owner || !owner->HasTypeFlag(SDK::EClassCastFlags::Class) || !owner->Outer)
                         continue;
                     const std::string& module = ModuleOf(owner->Outer, modules);
-                    if (module.empty() || (!split.module.empty() && split.module != module))
+                    if (module.empty() || (!split.module.empty() && _stricmp(split.module.c_str(), module.c_str()) != 0))
                         continue;
                     ownerSeen = true;
                     for (const SDK::UField* child = owner->Children; child; child = child->Next)
                     {
                         if (!child->HasTypeFlag(SDK::EClassCastFlags::Function)
-                            || child->Name.GetRawString() != split.function)
+                            || _stricmp(child->Name.GetRawString().c_str(), split.function.c_str()) != 0)
                             continue;
                         LiveFunction function{ module + "." + split.owner + "." + split.function, {} };
                         ReadParams(static_cast<const SDK::UStruct*>(child), function);
@@ -905,14 +912,14 @@ namespace LayoutCheck
                 const std::string name = object->Name.GetRawString();
                 for (const ParamSplit& split : splits)
                 {
-                    if (name != split.owner)
+                    if (_stricmp(name.c_str(), split.owner.c_str()) != 0)
                         continue;
                     found.classLoaded = true;
                     const SDK::UStruct* owner = static_cast<const SDK::UStruct*>(object);
                     for (const SDK::UField* child = owner->Children; child; child = child->Next)
                     {
                         if (!child->HasTypeFlag(SDK::EClassCastFlags::Function)
-                            || child->Name.GetRawString() != split.function)
+                            || _stricmp(child->Name.GetRawString().c_str(), split.function.c_str()) != 0)
                             continue;
                         LiveFunction function{ package->Name.GetRawString() + "." + split.owner + "." + split.function, {} };
                         ReadParams(static_cast<const SDK::UStruct*>(child), function);
@@ -979,7 +986,8 @@ namespace LayoutCheck
                 answer = FindType(g_types, className, type);
                 // A class or struct wins; a name that is neither may be a
                 // function's parameter struct.
-                if (!type && !LookupParams(className, member, answer) && className.find('_') != std::string::npos)
+                if (!type && !IsTemplateName(className) && !LookupParams(className, member, answer)
+                    && className.find('_') != std::string::npos)
                     answer.error += " (nor does any native class have a function with that parameter struct)";
             };
             resolve();
@@ -1023,6 +1031,25 @@ namespace LayoutCheck
                 return false;
             }
         }
+    }
+
+    const SDK::UStruct* NativeType(const std::string& path)
+    {
+        int32_t index = -1;
+        std::string name;
+        {
+            std::lock_guard<std::mutex> lock(g_typesLock);
+            // Unreal names ignore case, so the game may spell the path another way.
+            for (const auto& [typePath, at] : g_types.byPath)
+            {
+                if (_stricmp(typePath.c_str(), path.c_str()) != 0)
+                    continue;
+                index = at;
+                name  = typePath.substr(typePath.rfind('.') + 1);
+                break;
+            }
+        }
+        return index < 0 ? nullptr : TypeAt(index, name);
     }
 
     VersionMap::LiveField LiveFieldOf(const std::string& className, const std::string& member)

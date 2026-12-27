@@ -146,9 +146,9 @@ bool WaitForEngineReady()
         }
         timedOut = (r == WAIT_TIMEOUT);
         if (timedOut)
-            LogToFile::Warn("[ModLoader] Timed out waiting for engine init (%u ms) -- loading plugins anyway", StartupWait::kEngineTimeoutMs);
+            LogToFile::Warn("[ModLoader] Timed out waiting for engine init (%u ms)", StartupWait::kEngineTimeoutMs);
         else
-            LogToFile::Warn("[ModLoader] Waiting for engine init failed (%lu) -- loading plugins anyway", r);
+            LogToFile::Warn("[ModLoader] Waiting for engine init failed (%lu)", r);
         break;
     }
 

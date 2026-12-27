@@ -1,5 +1,5 @@
 # StarRupture ModLoader
-[![Build and Release](https://github.com/AlienXAXS/StarRupture-ModLoader/actions/workflows/release.yml/badge.svg)](https://github.com/AlienXAXS/StarRupture-ModLoader/actions/workflows/release.yml)
+[![Build and Release](https://github.com/StarRupture-ModLoader/StarRupture-ModLoader/actions/workflows/release.yml/badge.svg)](https://github.com/StarRupture-ModLoader/StarRupture-ModLoader/actions/workflows/release.yml)
 
 A plugin-based mod loader for [StarRupture](https://store.steampowered.com/app/1631270/StarRupture/). Loads automatically via DLL proxy injection — no game files are modified.
 
@@ -23,7 +23,7 @@ Found a bug? [Tell us on Discord](https://discord.gg/G5a4GYsvrz) and attach your
 
 ### 1. Download the right ZIP
 
-Two builds are published on the [releases page](https://github.com/AlienXAXS/StarRupture-ModLoader/releases):
+Two builds are published on the [releases page](https://github.com/StarRupture-ModLoader/StarRupture-ModLoader/releases):
 
 | ZIP | Use for |
 |---|---|
@@ -168,6 +168,9 @@ is available.
   - **Duplicate** is a plugin whose name is already in the list.
   - The `rescan` console command prints the same lines.
 - Click a loaded plugin's row to open its page on the Config tab. The buttons on the row work as before. <sup>[✦](#msantoro12)</sup>
+- **ms/frame** shows how much time each running plugin takes per frame, in milliseconds, as game /
+  render. Orange is over 0.5 and red is over 2; hover for the longest single call in the last second.
+  It counts the plugin's tick and draw work, not its own hooks into the game. <sup>[✦](#msantoro12)</sup>
 - **Cannot Load** is a server plugin on a client, or the reverse.
 - **Needs Update** names the side that is behind: the plugin or the mod loader.
 - **WHY?** on a Hooks Failed row reopens the [report](#pop-up-windows).
@@ -241,12 +244,18 @@ splash have none. How a plugin declares these is in the SDK's `PluginDevelopment
 - **Ctrl+Click** a slider to type an exact value.
 - **-** and **+** beside a slider step it by 1 (decimal: 1% of range). **Ctrl** steps 10%. They
   repeat while held. <sup>[✦](#msantoro12)</sup>
-- A number field applies as you type; a text field on **Enter** or when you click away.
+- A number field applies as you type; a text field on **Enter** or when you click away. The number box
+  beside a row of preset buttons saves on Enter or when you click away; a preset button applies at once.
 - **Rebind** waits for the next key; hold Ctrl, Shift or Alt for a combo, **Esc** cancels. No
   keybind fires meanwhile.
 - Press and release a modifier alone to bind just that modifier. <sup>[✦](#msantoro12)</sup>
 - **Block** stops the game also reacting to the combo.
 - A setting with a fixed set of choices is a dropdown. <sup>[✦](#msantoro12)</sup>
+- A whole-number setting that a plugin gives common values for (a frame-rate target, say) shows a button
+  for each value and a number box in place of the slider. The box keeps a typed number inside the range.
+  A plugin can also give any setting a readable name. A plugin without this looks as before. <sup>[✦](#msantoro12)</sup>
+- A plugin can keep some rows for its developer behind a switch of its own. While the switch is off those rows,
+  and a section left with nothing to show, are not drawn. Their values still load and save. <sup>[✦](#msantoro12)</sup>
 - A setting that belongs to a turned-off feature is greyed out. Hover it for the reason; its value
   is kept, and it works again when the feature does. <sup>[✦](#msantoro12)</sup>
 - **Saved state** stands for values a plugin keeps by itself, such as where its windows were
@@ -263,6 +272,9 @@ splash have none. How a plugin declares these is in the SDK's `PluginDevelopment
 
 - The HUD toggles share one draggable box. It starts at the top left and remembers where you put
   it. **ModLoader Debug Values** adds input details to it ([Troubleshooting](#troubleshooting)).
+- **Show Loader Bar** (on by default) shows the bar at the bottom left with the loader name, version, plugin count
+  and the key that opens this window. Turn it off to hide only that bar; the HUD lines stay. While this
+  window is open you can drag the bar to move it, and **Reset position** puts it back.
 - **Keyboard navigation** (on by default) lets Tab, the arrow keys and Space or Enter drive the loader
   and plugin windows while they are open. <sup>[✦](#msantoro12)</sup>
 - **Restart crashed plugins automatically** (on by default) reloads a [crashed](#plugins-tab) plugin
@@ -502,8 +514,9 @@ plugin's author. <sup>[✦](#msantoro12)</sup>
 
 ## The Server Console (dedicated server)
 
-A dedicated server has no UI. Launch it with `-console` for a console window with the same
-[commands](#console-commands). Tab completes, Up and Down walk your history, **Ctrl+C** or
+A dedicated server has no UI. Launch it with `-console`, or set `ShowConsole=1` under
+`[Console]` in [`modloader.ini`](#modloaderini), for a console window with the same
+[commands](#console-commands). `-noconsole` keeps it off whatever else is set. Tab completes, Up and Down walk your history, **Ctrl+C** or
 **Ctrl+U** clears the line. `stop` shuts the server down. `close` closes the window and leaves the
 server running; the X ends the server. `exit` and `quit` only print a reminder of those two.
 
@@ -594,12 +607,12 @@ the rest of the session.
 
 ## Developing Your Own Plugins
 
-Use the [StarRupture-Plugin-SDK](https://github.com/AlienXAXS/StarRupture-Plugin-SDK) — it has everything you need (headers, UE5 SDK, an example plugin, and a pre-built `dwmapi.dll`) without requiring a fork of this repo. Clone the SDK with `git clone --recursive` (the `StarRupture SDK` submodule holds the game headers) into the same parent folder as your plugin repo: plugin projects look for `../StarRupture-Plugin-SDK/include` unless you set `PluginSDKInclude`.
+Use the [StarRupture-Plugin-SDK](https://github.com/StarRupture-ModLoader/StarRupture-Plugin-SDK) — it has everything you need (headers, UE5 SDK, an example plugin, and a pre-built `dwmapi.dll`) without requiring a fork of this repo. Clone the SDK with `git clone --recursive` (the `StarRupture SDK` submodule holds the game headers) into the same parent folder as your plugin repo: plugin projects look for `../StarRupture-Plugin-SDK/include` unless you set `PluginSDKInclude`.
 
 Plugins can also submit many textured triangles in one call with
 `IModLoaderImGui::DL_AddTexturedTriangles` (interface v78, ModLoader 1.25.0 or newer). This function
 must be called from a render callback. See the SDK's
-[PluginDevelopment.md](https://github.com/AlienXAXS/StarRupture-Plugin-SDK/blob/main/PluginDevelopment.md)
+[PluginDevelopment.md](https://github.com/StarRupture-ModLoader/StarRupture-Plugin-SDK/blob/main/PluginDevelopment.md)
 for plugin interface requirements and development guidance.
 
 A plugin declares its settings as a config schema (string, integer, float, boolean, keybind or a
@@ -724,9 +737,11 @@ if (len > 0)
 
 `hooks->Registry->GetFeatureCatalog(buf, size)` (interface 80) copies the plugin catalog into `buf` as text: the
 project's own list of plugins and the features they declare. It is published by the project's CI next to the version
-object map and signed with the same key. The mod loader checks the signature, fetches the file once per launch, keeps
-the last good copy on disk and refuses an older file, so the text is a snapshot of the last verified file. It can be
-older than the plugins you are running; use `GetDeclaredFeatures` for what is running now. It works like
+object map and signed with the same key. The mod loader checks the signature, keeps the last good copy on disk and
+refuses an older file, so the text is a snapshot of the last verified file. A new one is fetched once per launch, in the
+background after the plugins load: at `PluginInit` and in the first ticks you may still read the copy an earlier launch
+stored, and the text can change while the game runs. It can be older than the plugins you are running; use
+`GetDeclaredFeatures` for what is running now. It works like
 `GetDeclaredFeatures`: the full length comes back, the text is cut to `size` and ends in a NUL, and a null `buf` with
 a `size` of 0 only measures (a cut can fall inside a character, so measure first). It returns -1 when the mod loader
 holds no verified catalog: until a catalog is published, on a first launch that could not fetch it, and
@@ -830,10 +845,69 @@ Before any of the plugin's own code runs, a loader with interface 80 calls its `
 tells it the loader's interface level. A loader below 80 never calls it, so `PluginHostLevel()` stays at the plugin's
 declared need and every accessor returns `nullptr`. `PluginHostHas(n)` says whether the loader has level
 `n`. The accessors are `PluginOptImages` (77), `PluginOptDL_AddTexturedTriangles` (78),
-`PluginOptRegistry` and `PluginOptServerAddress` (80); each exists only when
+`PluginOptRegistry` and `PluginOptServerAddress` (80), and `PluginOptParamBlocks` (84, ModLoader 1.29.0:
+the game builds the parameter block for a UFunction call); each exists only when
 `PLUGIN_OPTIONAL_INTERFACE` is at least its level. A plugin without the export loads as before. A fault
 inside the export is handled like a fault in `PluginInit`.
 <sup>[✦](#msantoro12)</sup>
+
+### Preset buttons for a number setting
+
+By default an `Integer` setting with a range is a slider. To show a button for each common value and a number
+box instead, export `GetPluginConfigDisplay` (no interface version bump; a loader without this feature never
+looks for it, and shows the normal slider). The same table can give any setting a readable name.
+
+```cpp
+// The setting, in the plugin's config schema (Integer, range 20 to 240, default 60):
+{ "Display", "TargetFps", ConfigValueType::Integer, "60", "Frame rate the plugin aims to stay above", 20.0f, 240.0f },
+
+// How the config page draws it:
+static const PluginConfigDisplay kDisplay[] = {
+    { "Display", "TargetFps", "Minimum framerate target", 6, { 30, 45, 60, 90, 120, 144 } },
+};
+static const PluginConfigDisplayList kDisplayList = { kDisplay, 1 };
+extern "C" __declspec(dllexport) const PluginConfigDisplayList* GetPluginConfigDisplay() { return &kDisplayList; }
+```
+
+Each row names the section and key of a schema entry, a label to show instead of the key (`nullptr` or `""` keeps
+the key), up to `PLUGIN_CONFIG_PRESETS_MAX` (8) values for the buttons, and an optional `developerOnly` flag
+(see below). The button that equals the current
+value is highlighted; any other value shows in the number box with no button highlighted. Values outside the
+range, and repeats, are left out. A click on a button or leaving the box saves the value the way the slider
+did, so the plugin's change notification and the reset arrow work as before.
+
+- Presets apply to an `Integer` entry with `rangeMax > rangeMin`. Other entries only use the label.
+- Return a pointer to a static list; the loader copies it when the plugin loads.
+- Needs a loader release that has `GetPluginConfigDisplay`. Older loaders ignore it, so the plugin still loads
+  there and shows its slider.
+
+#### Rows only a developer should see
+
+So players see just a few rows, flag the rest `developerOnly` (the last field of a row, after the presets;
+any setting type can be flagged) and name a switch for them in the list. The switch is a `Boolean` entry of
+the same plugin, so add it to the schema as well. The loader has no developer mode of its own: you decide how
+the switch gets turned on, for example by telling your testers to set it in the plugin's `.ini`.
+
+```cpp
+// Also in the schema: a Boolean entry that is the switch (default off).
+{ "Developer", "ShowDeveloperRows", ConfigValueType::Boolean, "0", "Show the rows meant for the developer" },
+
+static const PluginConfigDisplay kDisplay[] = {
+    { "Display",   "TargetFps",     "Minimum framerate target", 6, { 30, 45, 60, 90, 120, 144 } },
+    { "Developer", "TraceInterval", "Trace interval",           0, {},  1 },   // 1 = developerOnly
+};
+static const PluginConfigDisplayList kDisplayList = { kDisplay, 2, "Developer", "ShowDeveloperRows" };
+```
+
+- Flagged rows are drawn only while the switch is on. The loader reads the switch every frame from the value
+  it already holds, so no file is read.
+- A flagged row that is not drawn still loads, saves and reaches your plugin as before.
+- A section whose rows were all hidden by the flag has no header and no Saved state row. A section the flag
+  does not touch looks as before.
+- If the list names no switch, or the switch is not a `Boolean` entry of your plugin, the flag is ignored and
+  every row is drawn, so a typo cannot hide rows for good.
+- The switch row can be flagged too. It is then hidden while off; turn it on in the `.ini`.
+- Older loaders ignore the export and draw every row.
 
 ### Letting older plugin versions talk to yours
 
@@ -906,7 +980,7 @@ One failing can never stop the game launching: it is unloaded, reported, and the
 without it. That is deliberately the opposite of the loader's own pattern preflight, and it is
 what makes an outdated preload plugin safe to leave installed across a game update.
 
-- SDK and starter project: [StarRupture-PreLoadPlugin-SDK](https://github.com/AlienXAXS/StarRupture-PreLoadPlugin-SDK)
+- SDK and starter project: [StarRupture-PreLoadPlugin-SDK](https://github.com/StarRupture-ModLoader/StarRupture-PreLoadPlugin-SDK)
 - Design and rules: [Preload.md](Preload.md)
 
 If you only need engine events, UI, config or networking, use an ordinary plugin — you get
@@ -926,7 +1000,7 @@ the whole API and you can hot-reload it while the game runs.
 | **UNKNOWN GAME BUILD** at the main menu | The game updated to a build the version object map does not list yet. The mod loader is running on checked values from the newest build it lists, and the window says what, if anything, was switched off. Nothing to do: once the version map has rows for your build, the check at every start finds them and uses them. See [Game updates](#game-updates). |
 | A dialog says the last session on an unknown game build did not end cleanly | The game crashed, stopped responding or was closed without quitting the last time it ran on this build with the mod loader on checked values, so mods are off for this start. To try again, add `Retry=1` under `[UnknownBuild]` in `ModLoader\modloader.ini` and start the game. |
 | A dialog says the game has changed in a way that would break your plugins | At startup the mod loader checks that the game classes it and its plugins read are still laid out the way it was built for. A game update moved some of them. When what moved is read by only some loader features, only those features turn off; when it is read by every plugin, no plugins load this session: start the game without them, or quit until an update is out. The loader writes `ModLoader\compat-report-<CL>.json` (the game build, the executable's SHA-256, what moved and the struct sizes plugins asked for). It says whether only some features turned off or every plugin did, and is what a loader update is made from, so attach it to your report. |
-| A dialog says the game did not finish starting within 120 seconds | The mod loader waits up to 2 minutes for the game to finish starting, then checks the game's layout. On a game build the mod loader was not made for, a game that has not finished starting by then cannot be checked, so no plugins load this session. The game may be stuck on a message box of its own, or its files may be damaged: verify the game files in Steam, then start again. A Steam verify does not remove extra .pak mod files, and they can break on major game updates, so move any extra .pak mod files out of the game's `StarRupture\Content\Paks` folder. ModLoader.log has the line `The game did not finish starting within 120 seconds`. |
+| A dialog says the game did not finish starting within 120 seconds | The mod loader waits up to 2 minutes for the game to finish starting, then checks the game's layout. A game that has not finished starting by then cannot be checked, so no plugins load this session. Restarting usually fixes this. If it keeps happening, the game may be stuck on a message box of its own, or its files may be damaged: verify the game files in Steam, then start again. A Steam verify does not remove extra .pak mod files, and they can break on major game updates, so move any extra .pak mod files out of the game's `StarRupture\Content\Paks` folder. ModLoader.log has the line `The game did not finish starting within 120 seconds`. |
 | A plugin says "Needs an update to run on CL-..." | The plugin was built for another game build and does not declare that it takes its game data from the version map, so it would read this game's data where its own build had it. It loads on the build it names. Ask its author for an update. See [Game updates](#game-updates) and [VersionMap.md](VersionMap.md). |
 | Plugin data does not show up on one side, or the plugin waits for server data | A plugin's data only crosses between a server and a player when their copies of it can read each other's packets. Search `ModLoader\Logs\ModLoader.log`, on the server and on the player's PC, for `[NetworkChannel] Plugin '<name>'`. **`Wire format not known to match, plugin data will not be exchanged.`** (logged a few seconds after joining, once per plugin, with both versions in it) means the two run different versions of that plugin and the plugin has not said they work together: put the same version on both sides, or update both to a build whose author lists the other version as compatible. **`Plugin data is exchanged because they are compatible (...)`** is only a note that two different versions were accepted. **`The server's mod loader sends no plugin wire table, so plugin data flows only for plugins whose version matches the server's exactly.`** is logged once on the player's PC, when a plugin there uses the network channel, and means the server's mod loader is older than this feature: it still needs identical plugin versions and cannot be told otherwise, so match the versions exactly or update the server's mod loader. |
 | Logs / diagnostics | Check `ModLoader\Logs\ModLoader.log`. Raise the detail in the **Logging** tab, or set `Level=DEBUG` under `[Logging]` in `ModLoader\modloader.ini`. |
@@ -946,7 +1020,7 @@ the whole API and you can hot-reload it while the game runs.
 The mod loader carries a version map: for each game build it lists, where the functions and
 game-class members it and its plugins read are. A build in the version map runs with no loader update.
 Plugins that declare they take their game data from the version map (`PLUGIN_MAP_MIGRATED` in their
-`PluginInfo`, see the [SDK guide](https://github.com/AlienXAXS/StarRupture-Plugin-SDK/blob/main/PluginDevelopment.md))
+`PluginInfo`, see the [SDK guide](https://github.com/StarRupture-ModLoader/StarRupture-Plugin-SDK/blob/main/PluginDevelopment.md))
 run on any listed build. A plugin that does not declare it loads only on the build it was compiled
 against, and shows **Incompatible** on the others.
 
@@ -982,14 +1056,22 @@ prints one line per build in a fetched file: this exe or another, its row count,
 identical to the loader's own, differ, were added or were refused.
 
 At startup the loader also checks that the game classes it reads are laid out as it was built for. It carries
-a layout table for each game build it supports and checks the running game against the table of its own build,
-or against the newest one when the build has no table of its own. If a
+a layout table for each game build it supports and checks the running game against the table of its own build.
+When the build has no table of its own, the client uses its CL-130045 table and the
+dedicated server its newest one. If a
 game update changes a layout, only the features that read it are switched off, not every plugin. A plugin
 that keeps the game's layouts compiled in, instead of taking them from the version map, is not loaded then,
-unless it declares the game build it was compiled for and that build is the one running. The changed classes
-are the ones the loader's own copy of the layouts gets wrong, and that plugin's copy is the running build's.
+unless it declares the game build it was compiled for, that build is the one running, and it is not a build
+the mod loader was made for. On such a build a changed layout means the game was rebuilt, so the plugin's
+copy is out of date too.
 It also checks that the game still calls ProcessEvent, which every plugin uses to run game functions, at the
 place the plugins expect; if it does not, plugins are switched off the same way.
+
+Plugins also find game functions by name, so before any of them loads the loader tries that on three engine
+functions, on the game and on a dedicated server: one a class declares, one it inherits and one of an
+interface. It checks what comes back, including the size of each function's parameters. If anything is off,
+plugins are switched off the same way, and `ModLoader.log` has one line starting
+`Function lookup check failed:` that says what.
 
 The dedicated server runs the same check against a table of its own, made from the server's game files. If
 a game class the server's loader reads has moved, the server starts with no plugins, and `ModLoader.log` lists
@@ -1032,6 +1114,7 @@ option into that URL from outside the process in a shipping build.
 | Switch | Effect |
 |---|---|
 | `-console`, `-mlconsole`, `-modloaderconsole` | Open the [console window](#the-server-console-dedicated-server). Works on a client too, without `stop` |
+| `-noconsole` | Keep the console window off, over the switches above and `ShowConsole` |
 | `-PluginLogLevel=<plugin>:<level>` | Set plugin log levels before they load. See [Log Levels](#log-levels) |
 | `-NoPreload` | Skip the preload phase |
 | `-SkipPatternValidation` | Start even if a scan pattern is ambiguous or the wrong kind. It is not an ini key on purpose |
@@ -1064,7 +1147,10 @@ these for you.
 | `[Images]` | `Preload` | `0` | `1` reads the picture sets that mods list in the background. Set by **Preload images from the game** |
 | `[Input]` | `SuppressKeybindsWhileTyping` | `1` | Keybinds ignore keys typed into a game text box |
 | `[Console]` | `OpenKey` | `Tilde` | |
+| | `ShowConsole` | `0` | `1` opens the [console window](#the-server-console-dedicated-server) at start, on a client or a server, like `-console`. Not written to a fresh file |
 | `[HUD]` | `ShowFPS`, `ShowWorldName`, `ShowPlayerPosition`, `ShowDebugValues` | `0` | The Settings toggles |
+| | `ShowLoaderBar` | `1` | `0` hides the loader bar. Set by **Show Loader Bar** |
+| | `LoaderBarX`, `LoaderBarY` | empty | Where the bar sits, as a fraction of the screen (0 to 1), so it survives a resolution change. Written when a drag ends; **Reset position** removes them |
 | `[Network]` | `ConnectionTimeout`, `InitialConnectTimeout` | `300.0` | Seconds, 1 to 3600; anything else logs a warning and uses 300. `0` keeps the engine default. See [Net timeouts](#net-timeouts) |
 | `[AutoUpdate]` | `Enabled` | `1` | Client only, except that a dedicated server also reads it for its own check for a newer version object map file. `0` stops the update checks, including the check for a newer version object map at every start |
 | | `ManifestUrl` | empty | Empty uses the built-in manifest |

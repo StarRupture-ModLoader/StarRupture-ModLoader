@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/quiet_load.h"
 #include "plugins/plugin_interface.h"
 
 #define WIN32_LEAN_AND_MEAN
@@ -45,7 +46,7 @@ namespace PluginDllVersion
     // which needs none of that.
     inline std::string Read(const wchar_t* path, const char* PluginInfo::* field = &PluginInfo::version)
     {
-        HMODULE module = LoadLibraryExW(path, nullptr, DONT_RESOLVE_DLL_REFERENCES);
+        HMODULE module = LoadLibraryQuiet(path, DONT_RESOLVE_DLL_REFERENCES);
         if (!module)
             return {};
 

@@ -12,12 +12,12 @@
 
     The loader carries one table per game build it supports (core\layout_tables.h
     lists them); the running game's own CL picks the table it is checked against.
-    The newest table must be the one for the SDK the loader is built against, so
-    run this after every "Update SDK.bat" and commit the result together with the
-    submodule bump. To refresh the table of an older build, point -SdkClient at
+    The table of the SDK the loader is built against must be listed, so run this
+    after every "Update SDK.bat" and commit the result together with the
+    submodule bump. To refresh the table of another build, point -SdkClient at
     the Client folder of the Game-SDK commit for that build and give -Cl. A table
     for a new build also has to be listed in core\layout_tables.h (include, Read
-    function, kTables entry, newest last) and in the two Core project files and
+    function, list entry, oldest first) and in the two Core project files and
     the LayoutCheckTests project. The generator is layout-table.mjs from the starrupture-ci
     repo (https://github.com/msantoro12/starrupture-ci, ci\layout-table.mjs);
     it needs Node.js. Its format and the checks the loader makes are described
@@ -53,7 +53,8 @@
     one again from the loader's sources and the same Game-SDK commit, with this
     script's command, and diffs it with the committed file; a difference fails
     the run. The newest table uses the Game-SDK submodule; an older one uses the
-    commit listed for its CL in tools\layout-table-pins.json. When you add a
+    commit listed for its CL in tools\layout-table-pins.json (a server's in
+    tools\layout-table-server-pins.json). When you add a
     newer table, the previous newest becomes an older one: add its CL to the pins
     file with the Game-SDK commit it was made from, and make every older table
     again so it lists the classes the sources name now. The run names the
@@ -74,11 +75,16 @@
     The Game-SDK's Client folder (the one with Assertions.inl and SDK). Default:
     the Game-SDK submodule's. Needed with -Cl.
 
+.PARAMETER SdkServer
+    With -Server: the Server folder of an older build's Game-SDK commit. Needs
+    -Cl. Default: the Game-SDK submodule's Server folder.
+
 .PARAMETER Cl
     The game build the SDK is for. Default: kBuiltCL in
-    hooks\game\version_map.generated.h (the build the submodule is on). With
-    -Cl, -SdkClient is required, and a build_cl.txt in that folder must say the
-    same number.
+    hooks\game\version_map.generated.h (the build the submodule is on); with
+    -Server, the number in the Server folder's build_cl.txt. With -Cl,
+    -SdkClient (or -SdkServer) is required, and a build_cl.txt in that folder
+    must say the same number.
 
 .PARAMETER Server
     Make the dedicated server's table, core\layout_table_server_<CL>.generated.h
@@ -89,7 +95,7 @@
     only the files it compiles are read: a class only that client code uses is
     not in the server table, and so cannot switch a server's plugins off. The
     list of files comes from the project file. Cannot be combined with
-    -SdkClient or -Cl.
+    -SdkClient; -Cl goes with -SdkServer.
     A server table for a game build newer than the SDK is not made here: it comes from
     the game's symbol file with tools\Update-LayoutTable-FromPdb.mjs and carries a
     marker line (line 2) saying so.
@@ -101,6 +107,10 @@
 .EXAMPLE
     .\tools\Update-LayoutTable.ps1 -Server -Generator ..\starrupture-ci\ci\layout-table.mjs `
         -PluginSdk ..\StarRupture-Plugin-SDK\tools\rule3-allow.json
+
+.EXAMPLE
+    .\tools\Update-LayoutTable.ps1 -Server -SdkServer <Server folder at the pinned commit> -Cl 127004 `
+        -Generator ..\starrupture-ci\ci\layout-table.mjs -PluginSdk ..\StarRupture-Plugin-SDK\tools\rule3-allow.json
 #>
 param(
     [Parameter(Mandatory = $true)]
@@ -111,6 +121,8 @@ param(
 
     [string]$SdkClient,
 
+    [string]$SdkServer,
+
     [string]$Cl,
 
     [switch]$Server
@@ -119,17 +131,18 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
-if ($Server -and ($SdkClient -or $Cl)) { throw '-Server reads the Server folder of the Game-SDK submodule: do not combine it with -SdkClient or -Cl' }
-$sdk = if ($SdkClient) { $SdkClient } elseif ($Server) { Join-Path $root 'StarRupture SDK\Server' } else { Join-Path $root 'StarRupture SDK\Client' }
+if ($Server -and $SdkClient) { throw '-Server reads a Server folder: do not combine it with -SdkClient' }
+if ($SdkServer -and -not ($Server -and $Cl)) { throw '-SdkServer needs -Server and -Cl' }
+$sdk = if ($SdkClient) { $SdkClient } elseif ($SdkServer) { $SdkServer } elseif ($Server) { Join-Path $root 'StarRupture SDK\Server' } else { Join-Path $root 'StarRupture SDK\Client' }
 $core = Join-Path $root 'StarRupture-ModLoader-Core'
 
 if (-not (Test-Path $Generator)) { throw "Generator not found: $Generator" }
 if (-not (Test-Path $PluginSdk)) { throw "Plugin SDK allow list not found: $PluginSdk" }
 if (-not (Test-Path (Join-Path $sdk 'Assertions.inl'))) {
-    throw "No Assertions.inl under '$sdk'. Run: git submodule update --init `"StarRupture SDK`", or pass -SdkClient"
+    throw "No Assertions.inl under '$sdk'. Run: git submodule update --init `"StarRupture SDK`", or pass -SdkClient or -SdkServer"
 }
 
-if ($Cl -and -not $SdkClient) { throw '-Cl needs -SdkClient: the Client folder of the Game-SDK commit for that build' }
+if ($Cl -and -not ($SdkClient -or $SdkServer)) { throw '-Cl needs -SdkClient or -SdkServer: that folder of the Game-SDK commit for that build' }
 $buildClFile = Join-Path $sdk 'build_cl.txt'
 if ($Cl -and (Test-Path $buildClFile) -and ((Get-Content -Raw $buildClFile).Trim() -ne $Cl)) {
     throw "-Cl $Cl is not the build in '$buildClFile'"
@@ -225,6 +238,10 @@ $consumers = @(
     "keys=$(Join-Path $core 'hooks\game\scan_patterns.h')"
 )
 $stage = $null
+# Generated into the temp folder first: an unchanged table keeps its file, so
+# nothing that includes it rebuilds.
+$new = Join-Path ([IO.Path]::GetTempPath()) "layout-table-$([guid]::NewGuid().ToString('N')).h"
+
 try {
     if ($Server) {
         # Only the server-compiled files, so only what the server reads is
@@ -243,14 +260,20 @@ try {
     }
 
     $generatorArgs = @('gen', (Join-Path $sdk 'Assertions.inl'), '--cl', $Cl, '--src', $src,
-        '--sdk', (Join-Path $sdk 'SDK'), '--granularity', '1', '--out', $out, '--namespace', $namespace)
+        '--sdk', (Join-Path $sdk 'SDK'), '--granularity', '1', '--out', $new, '--namespace', $namespace)
     foreach ($consumer in $consumers) { $generatorArgs += @('--consumer', $consumer) }
     $generatorArgs += @('--plugin-sdk', $PluginSdk)
     & node $Generator @generatorArgs
     if ($LASTEXITCODE -ne 0) { throw "layout-table.mjs failed (exit $LASTEXITCODE)" }
+
+    # Line endings aside: git checks the table out with CRLF, the generator writes LF.
+    $unchanged = (Test-Path $out) -and
+        ((Get-Content -Raw $out) -replace "`r") -ceq ((Get-Content -Raw $new) -replace "`r")
+    if (-not $unchanged) { Copy-Item -Force $new $out }
 }
 finally {
     if ($stage -and (Test-Path $stage)) { Remove-Item -Recurse -Force $stage }
+    if (Test-Path $new) { Remove-Item -Force $new }
 }
 
-Write-Host "Wrote $out for CL $Cl"
+if ($unchanged) { Write-Host "Unchanged $out for CL $Cl" } else { Write-Host "Wrote $out for CL $Cl" }

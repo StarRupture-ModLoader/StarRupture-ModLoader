@@ -20,13 +20,6 @@
 
 void ShutdownAll()
 {
-    if (g_autoUpdateThread)
-    {
-        WaitForSingleObject(g_autoUpdateThread, 15'000);
-        CloseHandle(g_autoUpdateThread);
-        g_autoUpdateThread = NULL;
-    }
-
     if (g_engineReadyEvent)
     {
         CloseHandle(g_engineReadyEvent);
@@ -46,6 +39,15 @@ void ShutdownAll()
             LogToFile::Warn("Timed out waiting for init thread -- proceeding with shutdown anyway");
         CloseHandle(g_pluginsLoadedEvent);
         g_pluginsLoadedEvent = NULL;
+    }
+
+    // After the loaded event: the init thread starts the feed refresh just
+    // before setting it, and clears the handle of the update check before that.
+    if (g_autoUpdateThread)
+    {
+        WaitForSingleObject(g_autoUpdateThread, 15'000);
+        CloseHandle(g_autoUpdateThread);
+        g_autoUpdateThread = NULL;
     }
 
     if (g_mainInitThread)

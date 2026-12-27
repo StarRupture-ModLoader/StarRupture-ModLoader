@@ -11,6 +11,7 @@
 #include "auto_update/loader_manifest.h"
 #include "auto_update/plugin_dll_version.h"
 #include "auto_update/version_compare.h"
+#include "core/quiet_load.h"
 #include "memory_scanner/version_feed.h"
 #include "memory_scanner/version_map.h"
 #include "plugins/plugin_catalog.h"
@@ -40,6 +41,26 @@ extern "C" __declspec(dllexport) PluginInfo* GetPluginInfo()
 {
 	static PluginInfo info = { "Test", "9.8.7-test", "test", "test", PLUGIN_INTERFACE_VERSION_MAX, 0 };
 	return &info;
+}
+
+// Watches the thread error mode a load runs under: this program's import slot
+// for LoadLibraryExW is pointed at a function that notes the mode first.
+extern "C" void* __imp_LoadLibraryExW;
+static decltype(&LoadLibraryExW) g_realLoadLibraryEx;
+static DWORD g_modeDuringLoad;
+
+static HMODULE WINAPI NoteErrorMode(LPCWSTR path, HANDLE file, DWORD flags)
+{
+	g_modeDuringLoad = GetThreadErrorMode();
+	return g_realLoadLibraryEx(path, file, flags);
+}
+
+static void SetLoadLibraryExSlot(void* fn)
+{
+	DWORD protect = 0;
+	VirtualProtect(&__imp_LoadLibraryExW, sizeof(void*), PAGE_READWRITE, &protect);
+	__imp_LoadLibraryExW = fn;
+	VirtualProtect(&__imp_LoadLibraryExW, sizeof(void*), protect, &protect);
 }
 
 using VersionFeed::PublicKey;
@@ -394,6 +415,9 @@ namespace
 
 int main()
 {
+	// No test here may put a box on the desktop.
+	SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
+
 	const Signer sk = MakeSigner("k1", 1);
 	const std::vector<PublicKey> keys{ sk.pub };
 
@@ -848,6 +872,37 @@ int main()
 		GetSystemDirectoryW(kernel, MAX_PATH);
 		wcscat_s(kernel, L"\\kernel32.dll");
 		Check(PluginDllVersion::Read(kernel).empty(), "a DLL that is not a plugin reads as no version");
+
+		wchar_t bad[MAX_PATH]{};
+		GetTempPathW(MAX_PATH, bad);
+		wcscat_s(bad, L"sr_not_a_plugin.dll");
+		FILE* file = nullptr;
+		_wfopen_s(&file, bad, L"wb");
+		if (file)
+		{
+			fputs("this is a text file", file);
+			fclose(file);
+		}
+		Check(file != nullptr, "the text file named .dll is written");
+
+		// A mode of the thread's own, so putting it back can be told from clearing it.
+		DWORD original = 0;
+		SetThreadErrorMode(SEM_NOOPENFILEERRORBOX, &original);
+
+		g_realLoadLibraryEx = reinterpret_cast<decltype(&LoadLibraryExW)>(__imp_LoadLibraryExW);
+		SetLoadLibraryExSlot(reinterpret_cast<void*>(&NoteErrorMode));
+		const bool noVersion = PluginDllVersion::Read(bad).empty();
+		SetLoadLibraryExSlot(reinterpret_cast<void*>(g_realLoadLibraryEx));
+
+		Check(noVersion, "a text file named .dll reads as no version");
+		Check(g_modeDuringLoad == (SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX),
+		      "the read turns the error box off for its thread and keeps the other flags");
+		Check(GetThreadErrorMode() == SEM_NOOPENFILEERRORBOX, "the read puts the thread error mode back");
+		Check(!LoadLibraryQuiet(bad) && GetLastError() == ERROR_BAD_EXE_FORMAT,
+		      "a quiet load still says why it failed");
+
+		SetThreadErrorMode(original, nullptr);
+		DeleteFileW(bad);
 	}
 
 	// ---- WhyNot -------------------------------------------------------------

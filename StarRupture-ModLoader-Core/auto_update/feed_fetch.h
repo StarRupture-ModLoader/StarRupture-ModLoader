@@ -22,7 +22,8 @@
 //                 then the cache is read for this launch.
 //   AfterRefusal  a gate refusal that did not fetch this launch: fetch for the
 //                 next one, before Quit's exit.
-//   Stage3        on the auto-update thread, only when Stage 1 could not ask
+//   Stage3        on the feed refresh thread, once the plugins are loaded, only
+//                 when Stage 1 could not ask
 //                 (the injected path): fetch for the next launch.
 //
 // The client build fetches version-map-client.v1.txt (VMAP_FEED_URL) and the
@@ -84,7 +85,7 @@ namespace FeedFetch
 
 	// One GET of cfg.catalogUrl (the signed plugin catalog), stored in the
 	// catalog cache by PluginCatalog::Store. Unchanged: a refused or repeated
-	// file; Failed: nothing usable came back. On the auto-update thread, after
+	// file; Failed: nothing usable came back. On the feed refresh thread, after
 	// Stage3; the accessor serves a stored catalog at once. Never throws.
 	Result RefreshCatalog(const Config& cfg);
 
@@ -98,7 +99,7 @@ namespace FeedFetch
 	// After a gate refusal; does nothing when Stage 1 already asked.
 	void AfterRefusal(const Config& cfg, bool stage1Asked);
 
-	// On the auto-update thread: the check for the next launch, when no request
+	// On the feed refresh thread: the check for the next launch, when no request
 	// went out yet this launch.
 	void Stage3(const Config& cfg);
 }

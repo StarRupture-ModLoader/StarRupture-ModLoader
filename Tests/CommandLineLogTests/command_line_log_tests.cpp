@@ -1,6 +1,7 @@
 // CommandLineLogTests: the command line the loader and the proxy write to their
 // logs (core/command_line_log.h) holds the program's file name and the switch
 // names, and never a value. Every value below is made up.
+#include "console/console_switch.h"
 #include "core/command_line_log.h"
 
 #include <cstdio>
@@ -88,6 +89,27 @@ namespace
 	}
 }
 
+namespace
+{
+	void TestConsoleSwitch()
+	{
+		const auto open = ServerConsole::ShouldOpen;
+
+		Check(!open(L"Game.exe -log", false), "off by default");
+		Check(open(L"Game.exe -log", true), "the ini turns it on");
+		Check(open(L"Game.exe -console", false), "-console");
+		Check(open(L"Game.exe -mlconsole", false), "-mlconsole");
+		Check(open(L"Game.exe -modloaderconsole", false), "-modloaderconsole");
+		Check(open(L"Game.exe -CONSOLE", false), "switches ignore case");
+		Check(!open(L"Game.exe -noconsole", true), "-noconsole over the ini");
+		Check(!open(L"Game.exe -console -NoConsole", false), "-noconsole after -console");
+		Check(!open(L"Game.exe -noconsole -mlconsole", true), "-noconsole before an on switch");
+		Check(!open(L"Game.exe -consoleblah", false), "whole switches only");
+		Check(!open(L"Game.exe -Key=\"a -console b\"", false), "not inside a quoted value");
+		Check(!open(L"C:\\x -console\\Game.exe", false) && !open(L"", false), "the program name is not a switch");
+	}
+}
+
 int main()
 {
 	TestSwitches();
@@ -95,6 +117,7 @@ int main()
 	TestProgram();
 	TestEmpty();
 	TestLimit();
+	TestConsoleSwitch();
 
 	printf("%d checks, %d failed\n", g_checks, g_failed);
 	return g_failed ? 1 : 0;

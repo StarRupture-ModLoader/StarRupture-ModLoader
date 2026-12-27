@@ -446,6 +446,7 @@
     <ClInclude Include="hooks\game\log_verbosity\log_verbosity.h" />
     <ClInclude Include="hooks\game\delegate_hook\delegate_hook.h" />
     <ClInclude Include="hooks\game\gobject_walk\gobject_walk.h" />
+    <ClInclude Include="hooks\game\gobject_walk\object_liveness.h" />
     <ClInclude Include="hooks\game\text_input_focus\text_input_focus.h" />
     <ClInclude Include="hooks\game\object_properties\object_properties.h" />
     <ClInclude Include="hooks\game\engine_init\engine_init.h" />
@@ -474,6 +475,7 @@
     <ClInclude Include="hooks\game\world_begin_play\world_begin_play.h" />
     <ClInclude Include="hooks\game\world_end_play\world_end_play.h" />
     <ClInclude Include="hooks\hooks_common.h" />
+    <ClInclude Include="hooks\trampoline_reach.h" />
     <ClInclude Include="hooks\hook_broker.h" />
     <ClInclude Include="hooks\symbol_resolver.h" />
     <ClInclude Include="hooks\hooks_interface.h" />
@@ -496,6 +498,8 @@
     <ClInclude Include="UI\imgui_backend.h" />
     <ClInclude Include="UI\console_window.h" />
     <ClInclude Include="UI\global_settings.h" />
+    <ClInclude Include="UI\config_presets.h" />
+    <ClInclude Include="UI\hud_bar_layout.h" />
     <ClInclude Include="UI\theme.h" />
     <ClInclude Include="UI\named_entry_utils.h" />
     <ClInclude Include="UI\logging_tab.h" />
@@ -523,6 +527,7 @@
     <ClInclude Include="UI\image_disk.h" />
     <ClInclude Include="UI\plugin_call_tracker.h" />
     <ClInclude Include="hooks\memory\engine_allocator.h" />
+    <ClInclude Include="params\param_blocks.h" />
     <ClInclude Include="logging\log.h" />
     <ClInclude Include="logging\logger.h" />
     <ClInclude Include="logging\plugin_log_levels.h" />
@@ -547,6 +552,7 @@
     <ClInclude Include="console\plugin_console.h" />
     <ClInclude Include="console\console_input.h" />
     <ClInclude Include="console\console_screen.h" />
+    <ClInclude Include="console\console_switch.h" />
     <ClInclude Include="console\engine_output_hook.h" />
     <ClInclude Include="console\server_console.h" />
     <ClInclude Include="plugins\plugin_interface.h" />
@@ -556,6 +562,7 @@
     <ClInclude Include="plugins\plugin_hook_report.h" />
     <ClInclude Include="plugins\plugin_host_info.h" />
     <ClInclude Include="plugins\plugin_manager.h" />
+    <ClInclude Include="plugins\plugin_timing.h" />
     <ClInclude Include="plugins\plugin_manage.h" />
     <ClInclude Include="plugins\reload_policy.h" />
     <ClInclude Include="plugins\host_rules.h" />
@@ -575,16 +582,19 @@
     <ClInclude Include="utils\engine_call_utils.h" />
     <ClInclude Include="core\globals.h" />
     <ClInclude Include="core\command_line_log.h" />
+    <ClInclude Include="core\quiet_load.h" />
     <ClInclude Include="core\startup_utils.h" />
     <ClInclude Include="core\startup_wait.h" />
     <ClInclude Include="core\version_check.h" />
     <ClInclude Include="core\unknown_build.h" />
     <ClInclude Include="core\sdk_globals.h" />
     <ClInclude Include="core\layout_check.h" />
+    <ClInclude Include="core\lookup_check.h" />
     <ClInclude Include="core\compat_report.h" />
     <ClInclude Include="core\layout_tables.h" />
     <ClInclude Include="core\layout_table_127004.generated.h" />
     <ClInclude Include="core\layout_table_130045.generated.h" />
+    <ClInclude Include="core\layout_table_131596.generated.h" />
     <ClInclude Include="core\layout_table_server_127004.generated.h" />
     <ClInclude Include="core\layout_table_server_131596.generated.h" />
     <ClInclude Include="core\engine_sync.h" />
@@ -634,6 +644,7 @@
     <ClCompile Include="core\unknown_build.cpp" />
     <ClCompile Include="core\sdk_globals.cpp" />
     <ClCompile Include="core\layout_check.cpp" />
+    <ClCompile Include="core\lookup_check.cpp" />
     <ClCompile Include="core\compat_report.cpp">
       <ExcludedFromBuild Condition="'$(Configuration)' != 'Client Debug' And '$(Configuration)' != 'Client Release' And '$(Configuration)' != 'Local SDK Client Debug' And '$(Configuration)' != 'Local SDK Client Release'">true</ExcludedFromBuild>
     </ClCompile>
@@ -810,6 +821,8 @@
       <ExcludedFromBuild Condition="'$(Configuration)' != 'Client Debug' And '$(Configuration)' != 'Client Release' And '$(Configuration)' != 'Local SDK Client Debug' And '$(Configuration)' != 'Local SDK Client Release'">true</ExcludedFromBuild>
     </ClCompile>
     <ClCompile Include="hooks\memory\engine_allocator.cpp" />
+    <ClCompile Include="params\param_blocks.cpp" />
+    <ClCompile Include="params\param_blocks_game.cpp" />
     <ClCompile Include="logging\logger.cpp" />
     <ClCompile Include="logging\plugin_log_levels.cpp" />
     <ClCompile Include="logging\game_log_filter.cpp" />

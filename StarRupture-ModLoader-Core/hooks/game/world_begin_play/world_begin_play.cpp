@@ -87,7 +87,7 @@ namespace Hooks::WorldBeginPlay
 		g_lastAnyWorldName = worldName;
 
 		// If the engine-init hooks never fired, Map_MainMenu proves the engine is ready.
-		if (!g_mainMenuFallbackFired && worldName.find("Map_MainMenu") != std::string::npos)
+		if (!g_mainMenuFallbackFired && ReloadPolicy::IsMainMenuWorldName(worldName.c_str()))
 		{
 			g_mainMenuFallbackFired = true;
 			ModLoaderLogger::LogWarn(L"[WorldBeginPlay] Map_MainMenu detected -- triggering engine-ready fallback");
