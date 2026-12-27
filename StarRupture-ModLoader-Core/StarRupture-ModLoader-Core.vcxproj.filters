@@ -654,6 +654,9 @@
     <ClInclude Include="UI\hud_bar_layout.h">
       <Filter>Source Files\UI</Filter>
     </ClInclude>
+    <ClInclude Include="UI\keys_page_model.h">
+      <Filter>Source Files\UI</Filter>
+    </ClInclude>
     <ClInclude Include="UI\theme.h">
       <Filter>Source Files\UI</Filter>
     </ClInclude>
