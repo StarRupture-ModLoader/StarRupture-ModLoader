@@ -1,4 +1,4 @@
-New: Keys tab lists every key and marks clashes between mods
+New: Keys tab lists every key, including ones mods declare, and marks clashes between mods
 Fixed a crash that could happen on some PCs when a mod hooks a game function
 Fixed a cause of crashes when a mod searches for game objects
 Faster start: mod updates are checked four at a time

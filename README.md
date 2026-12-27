@@ -277,9 +277,25 @@ filter by key, mod or description, and tick **Clashes only** to see just the tro
 - **Blocks game** means the game does not see the key while it is pressed.
 - **Rebind** opens the same key picker as the Config tab, and works on keys a mod keeps in a setting. A key a mod
   sets in its own code, a key a mod only describes and the loader's own keys cannot be changed here.
-- A mod can also declare keys the loader cannot see, such as mouse wheel combinations, so they show up
-  and can be checked for clashes. The interface for declaring them is planned; until then the list shows
-  that a mod reacts to the wheel but not which combinations it uses.
+- A mod can declare keys the loader cannot see, such as mouse wheel combinations, so they show up here and
+  are checked for clashes. A key that is only declared has no **Rebind** button. Without a declaration the
+  list shows that a mod reacts to the wheel, but not which combinations it uses.
+
+A plugin declares a key with `hooks->Input->DeclareKeyUse(combo, description)` (interface 85). The loader
+only lists it and never acts on it. Declaring the same combination again replaces its description,
+`ClearDeclaredKeyUse()` removes everything the plugin declared, and the entries go when the plugin unloads.
+A plugin that must also run on an older loader asks for the functions and gets null there:
+
+```cpp
+if (auto declare = PluginOptDeclareKeyUse(self->hooks->Input))          // null before interface 85
+{
+    if (auto clear = PluginOptClearDeclaredKeyUse(self->hooks->Input)) clear();
+    declare("Alt+Wheel", "Zooms the minimap.");   // call again after a setting changes the combo
+}
+```
+
+This needs `PLUGIN_OPTIONAL_INTERFACE 85` and `PLUGIN_EXPORT_HOST_INFO();`. With `PLUGIN_NEEDS_INTERFACE 85`
+call `hooks->Input->DeclareKeyUse` directly. Make the call before the end of `PluginInit`, not as its very last statement.
 
 ### Settings tab
 
