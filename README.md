@@ -139,7 +139,7 @@ or its update box, and in the log:
 
 <img src="images/pause-menu.png" width="360" alt="The pause menu with the MOD LOADER, BETTER CHEATS and BETTER DRONE rows">
 
-The tabs down the left are **Plugins**, **Config**, **Browse**, **Settings**, **Logging**, **Theme** and **About**
+The tabs down the left are **Plugins**, **Config**, **Keys**, **Browse**, **Settings**, **Logging**, **Theme** and **About**
 (the build tag and the plugins currently loaded). The menu row is set in
 [`modloader.ini`](#modloaderini). A splash window shows startup progress. In the main menu a
 bottom-left banner shows the build tag, plugin count and open key, plus a red note when an update
@@ -265,6 +265,21 @@ splash have none. How a plugin declares these is in the SDK's `PluginDevelopment
 - The plugin hears each change as you make it. The `.ini` is written when you let go of a slider
   or confirm a value. A value a plugin writes to its own `.ini` shows at once, and Reload picks up
   settings the new build added.
+
+### Keys tab <sup>[✦](#msantoro12)</sup>
+
+One list of every key the loader knows about: its own and the ones mods register. Each row shows the key,
+the mod it belongs to and what it does. Click **Key** or **Mod** to sort, type in the search box to
+filter by key, mod or description, and tick **Clashes only** to see just the trouble spots.
+
+- A **clash** is two or more keys on the same combination, such as two mods that both use F7. Both rows are
+  marked in orange and name the other mod. F7 and Ctrl+F7 are different combinations and do not clash.
+- **Blocks game** means the game does not see the key while it is pressed.
+- **Rebind** opens the same key picker as the Config tab, and works on keys a mod keeps in a setting. A key a mod
+  sets in its own code, a key a mod only describes and the loader's own keys cannot be changed here.
+- A mod can also declare keys the loader cannot see, such as mouse wheel combinations, so they show up
+  and can be checked for clashes. The interface for declaring them is planned; until then the list shows
+  that a mod reacts to the wheel but not which combinations it uses.
 
 ### Settings tab
 
