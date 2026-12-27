@@ -160,10 +160,22 @@ namespace UI::KeysTab
             const KeyRow& row = s.rows[index];
             ImGui::TableNextRow();
             ImGui::PushID(static_cast<int>(index));
+            const bool canRebind = row.fromSetting && !row.loaderOwned && row.source == Source::Registered;
 
             ImGui::TableNextColumn();
             ImGui::AlignTextToFramePadding();
             ImGui::TextUnformatted(row.combo.c_str());
+            if (!canRebind && ImGui::IsItemHovered())
+            {
+                if (row.loaderOwned)
+                    ImGui::SetTooltip("Set in the loader's own settings.");
+                else if (row.source == Source::Declared)
+                    ImGui::SetTooltip("Declared by the mod; change it in the mod's own settings.");
+                else if (row.noClash)
+                    ImGui::SetTooltip("Reacts to the mouse wheel. Which combinations it uses is not listed unless the mod declares them.");
+                else
+                    ImGui::SetTooltip("The mod sets this key in code; there is no setting to change.");
+            }
             if (row.blocksGame)
             {
                 ImGui::SameLine();
@@ -195,27 +207,8 @@ namespace UI::KeysTab
             }
 
             ImGui::TableNextColumn();
-            const bool canRebind = row.fromSetting && !row.loaderOwned && row.source == Source::Registered;
-            if (canRebind)
-            {
-                if (ImGui::SmallButton("Rebind"))
-                    rebind(row);
-            }
-            else
-            {
-                ImGui::BeginDisabled();
-                ImGui::SmallButton("Rebind");
-                ImGui::EndDisabled();
-                if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                {
-                    if (row.loaderOwned)
-                        ImGui::SetTooltip("The loader's own keys are set in modloader.ini.");
-                    else if (row.source == Source::Declared)
-                        ImGui::SetTooltip("The mod only describes this key. It is not a setting the loader can change.");
-                    else
-                        ImGui::SetTooltip("This key is registered in the mod's code, not in a setting, so it cannot be changed here.");
-                }
-            }
+            if (canRebind && ImGui::SmallButton("Rebind"))
+                rebind(row);
             ImGui::PopID();
         }
         ImGui::EndTable();
