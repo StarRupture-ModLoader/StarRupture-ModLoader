@@ -56,6 +56,8 @@ NEED_MEMBER_CHECK(IPluginNetworkChannel, SendPacketToServerPlugin,      83, 152)
 NEED_MEMBER_CHECK(IPluginNetworkChannel, SendPacketToClientPlugin,      83, 160)
 NEED_MEMBER_CHECK(IPluginHooks,         ReservedConfigAdmin,            84, 216)
 NEED_MEMBER_CHECK(IPluginHooks,         ParamBlocks,                    84, 224)
+NEED_MEMBER_CHECK(IPluginInputEvents,   DeclareKeyUse,                  85, 72)
+NEED_MEMBER_CHECK(IPluginInputEvents,   ClearDeclaredKeyUse,            85, 80)
 
 // The last members that were already there before 72, to show the prefix never moves.
 static_assert(offsetof(IPluginHooks, Pak) == 184, "IPluginHooks::Pak moved");
@@ -64,7 +66,7 @@ static_assert(offsetof(IPluginNetworkChannel, UnregisterServerReadyCallback) == 
 // sizeof of a host table is the end of its last visible member.
 static_assert(sizeof(IPluginHookScanner)    == (NEED >= 73 ? 136 : 128),                                          "IPluginHookScanner size");
 static_assert(sizeof(IPluginEngineEvents)   == (NEED >= 73 ? 160 : 152),                                          "IPluginEngineEvents size");
-static_assert(sizeof(IPluginInputEvents)    == 72,                                                                "IPluginInputEvents size");
+static_assert(sizeof(IPluginInputEvents)    == (NEED >= 85 ? 88 : 72),                                            "IPluginInputEvents size");
 static_assert(sizeof(IModLoaderImGui)       == (NEED >= 78 ? 2056 : NEED >= 74 ? 2048 : 2032),                     "IModLoaderImGui size");
 static_assert(sizeof(IPluginGameMenu)       == (NEED >= 74 ? 64 : 40),                                            "IPluginGameMenu size");
 static_assert(sizeof(IPluginUIEvents)       == (NEED >= 75 ? 144 : 128),                                          "IPluginUIEvents size");

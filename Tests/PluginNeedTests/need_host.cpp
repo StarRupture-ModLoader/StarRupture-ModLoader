@@ -15,5 +15,7 @@ static_assert(PLUGIN_OPT_OFFSET_HOST_DENIED == offsetof(IPluginNetworkChannel, I
 static_assert(PLUGIN_OPT_OFFSET_SEND_TO_SERVER_PLUGIN == offsetof(IPluginNetworkChannel, SendPacketToServerPlugin), "SendPacketToServerPlugin offset");
 static_assert(PLUGIN_OPT_OFFSET_SEND_TO_CLIENT_PLUGIN == offsetof(IPluginNetworkChannel, SendPacketToClientPlugin), "SendPacketToClientPlugin offset");
 static_assert(PLUGIN_OPT_OFFSET_PARAM_BLOCKS == offsetof(IPluginHooks, ParamBlocks), "ParamBlocks offset");
+static_assert(PLUGIN_OPT_OFFSET_DECLARE_KEY_USE == offsetof(IPluginInputEvents, DeclareKeyUse), "DeclareKeyUse offset");
+static_assert(PLUGIN_OPT_OFFSET_CLEAR_DECLARED_KEY_USE == offsetof(IPluginInputEvents, ClearDeclaredKeyUse), "ClearDeclaredKeyUse offset");
 static_assert(PLUGIN_OPTIONAL_INTERFACE == PLUGIN_INTERFACE_VERSION_MAX, "the host build has every accessor");
 #include "opt_checks.h"
