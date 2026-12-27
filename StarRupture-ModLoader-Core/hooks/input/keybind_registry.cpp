@@ -1159,6 +1159,86 @@ namespace Hooks::Input
 	}
 
 	// -----------------------------------------------------------------------
+	// Listing
+	// -----------------------------------------------------------------------
+	std::vector<PluginModuleName> GetPluginModuleNames()
+	{
+		std::vector<PluginModuleName> plugins;
+		const PluginInfo* infos[256] = {};
+		const int total = PluginManager::GetLoadedPluginInfos(infos, 256);
+		const int count = total < 256 ? total : 256;
+		for (int i = 0; i < count; ++i)
+		{
+			if (!infos[i] || !infos[i]->name) continue;
+			HMODULE module = PluginManager::GetPluginModule(infos[i]->name);
+			if (module)
+				plugins.push_back({module, infos[i]->name});
+		}
+		return plugins;
+	}
+
+	std::string OwnerNameOfModule(HMODULE module, const std::vector<PluginModuleName>& plugins)
+	{
+		if (!module)
+			return "unknown";
+		for (const PluginModuleName& p : plugins)
+		{
+			if (p.module == module)
+				return p.name;
+		}
+
+		HMODULE loader = nullptr;
+		GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+		                   GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+		                   reinterpret_cast<LPCSTR>(&GetPluginModuleNames), &loader);
+		return (loader && loader == module) ? std::string() : std::string("unknown");
+	}
+
+	void EnumerateRegistrations(std::vector<RegistrationInfo>& out)
+	{
+		out.clear();
+
+		// Taken before s_mutex, as UpdateKeybindByName does: it locks the plugin
+		// list, and nothing under the registry lock should wait on that.
+		const std::vector<PluginModuleName> plugins = GetPluginModuleNames();
+
+		{
+			std::lock_guard<std::mutex> lock(s_mutex);
+			out.reserve(s_callbacks.size() + s_namedCombos.size() + s_comboCallbacks.size());
+
+			auto add = [&](EModKey key, EModKeyModifiers mods, EModKeyEvent event,
+			               uintptr_t callback, bool viaName)
+			{
+				RegistrationInfo info;
+				char buf[64];
+				info.combo      = FormatComboString(key, mods, buf, sizeof(buf));
+				info.key        = key;
+				info.mods       = mods;
+				info.event      = event;
+				info.viaName    = viaName;
+				info.callbackId = callback;
+				const auto blocked = s_blockingMap.find(info.combo);
+				info.blocking   = blocked != s_blockingMap.end() && !blocked->second.empty();
+				out.push_back(std::move(info));
+			};
+
+			for (const CallbackEntry& e : s_callbacks)
+				add(e.key, EModKeyMod_None, e.event, reinterpret_cast<uintptr_t>(e.callback), false);
+			for (const NamedComboEntry& e : s_namedCombos)
+				add(e.key, e.mods, e.event, reinterpret_cast<uintptr_t>(e.callback), true);
+			for (const ComboCallbackEntry& e : s_comboCallbacks)
+				add(e.key, e.mods, e.event, reinterpret_cast<uintptr_t>(e.callback), false);
+		}
+
+		// The callback is only read as an address: the DLL it lies in is the owner.
+		for (RegistrationInfo& info : out)
+		{
+			info.ownerPlugin = OwnerNameOfModule(
+				PluginGuard::ModuleOf(reinterpret_cast<const void*>(info.callbackId)), plugins);
+		}
+	}
+
+	// -----------------------------------------------------------------------
 	// Keybind capture (the config UI's "press a key" modal)
 	//
 	// While the user is choosing a new key, every key they press is an answer

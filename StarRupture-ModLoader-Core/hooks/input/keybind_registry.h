@@ -1,6 +1,8 @@
 #pragma once
 
 #include "../../plugins/plugin_interface.h"
+#include <cstdint>
+#include <string>
 #include <vector>
 #include <utility>
 
@@ -136,6 +138,47 @@ namespace Hooks::Input
 	// blocked" in one glance, which is the difference between a readout and a
 	// diagnosis.
 	void GetBlockedCombos(char* out, int outSize);
+
+	// --- Listing (read-only) ---
+	// For a page that shows every registered key. Nothing here changes the
+	// registry and no callback is ever called: a callback is only read as an
+	// address, to find the DLL it lives in.
+
+	// A loaded plugin and the DLL it runs from.
+	struct PluginModuleName
+	{
+		HMODULE     module = nullptr;
+		std::string name;
+	};
+
+	// The plugins that have finished initialising. Take it once per listing and
+	// pass it to OwnerNameOfModule for every entry.
+	std::vector<PluginModuleName> GetPluginModuleNames();
+
+	// Who a module belongs to, in the words the listings use: the plugin's name,
+	// "" for the loader's own image, "unknown" for any other module or none.
+	std::string OwnerNameOfModule(HMODULE module, const std::vector<PluginModuleName>& plugins);
+
+	// One registered key. `combo` is the canonical text ("F7", "Ctrl+Shift+F7")
+	// built from key and mods as the registry holds them now, so a live rebind
+	// shows the new key. `blocking` is true when that combination is set to be
+	// kept from the game. `callbackId` is the callback's address, an identity
+	// to tell registrations apart and never to be called.
+	struct RegistrationInfo
+	{
+		std::string      combo;
+		EModKey          key = EModKey::Unknown;
+		EModKeyModifiers mods = EModKeyMod_None;
+		EModKeyEvent     event = EModKeyEvent::Pressed;
+		std::string      ownerPlugin;
+		bool             viaName = false;
+		bool             blocking = false;
+		uintptr_t        callbackId = 0;
+	};
+
+	// Replaces `out` with a copy of the simple, named and advanced-combo
+	// registrations, taken under the registry lock. Any thread.
+	void EnumerateRegistrations(std::vector<RegistrationInfo>& out);
 
 	// Process a WM_KEY*/WM_MOUSE* window message: translate it to an EModKey,
 	// fire all registered keybind callbacks (simple + combo), and return true if

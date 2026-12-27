@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "mouse_wheel_registry.h"
+#include "keybind_registry.h"
 #include "logging/logger.h"
 #include "plugins/plugin_call_gate.h"
 #include "plugins/plugin_guard.h"
@@ -107,6 +108,19 @@ namespace Hooks::MouseWheel
 	{
 		std::lock_guard<std::mutex> lock(s_mutex);
 		return static_cast<int>(s_entries.size());
+	}
+
+	void EnumerateWheelHandlers(std::vector<WheelHandlerInfo>& out)
+	{
+		out.clear();
+
+		// Before s_mutex: it locks the plugin list.
+		const std::vector<Hooks::Input::PluginModuleName> plugins = Hooks::Input::GetPluginModuleNames();
+
+		std::lock_guard<std::mutex> lock(s_mutex);
+		out.reserve(s_entries.size());
+		for (const Entry& e : s_entries)
+			out.push_back({ Hooks::Input::OwnerNameOfModule(e.owner, plugins) });
 	}
 
 	// GetKeyState, not GetAsyncKeyState: it is the state as of the message being
