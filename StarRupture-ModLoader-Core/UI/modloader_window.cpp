@@ -23,6 +23,7 @@
 #include "plugin_scan_window.h"
 #include "hook_failure_window.h"
 #include "hooks/input/keybind_registry.h"
+#include "hooks/input/declared_keys.h"
 #include "hooks/input/mouse_wheel_registry.h"
 #include "console_window.h"
 #include "logging_tab.h"
@@ -2061,6 +2062,9 @@ namespace UI::ModLoaderWindow
             out.registrations.push_back(std::move(reg));
         }
 
+        for (Hooks::Input::DeclaredKeyInfo& d : Hooks::Input::EnumerateDeclaredKeys())
+            out.declared.push_back({std::move(d.ownerPlugin), std::move(d.combo), std::move(d.description)});
+
         static const PluginInfo* infos[64];
         const int total = PluginManager::GetLoadedPluginInfos(infos, 64);
         const int count = total < 64 ? total : 64;
@@ -2109,6 +2113,7 @@ namespace UI::ModLoaderWindow
         mix(static_cast<uint64_t>(combo));
         mix(static_cast<uint64_t>(blocking));
         mix(static_cast<uint64_t>(Hooks::MouseWheel::GetRegistrationCount()));
+        mix(Hooks::Input::DeclaredKeys::Revision());
 
         static const PluginInfo* infos[64];
         const int total = PluginManager::GetLoadedPluginInfos(infos, 64);
