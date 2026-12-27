@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "declared_keys.h"
+#include "keybind_registry.h"
 #include "UI/keys_page_model.h"
 
 #include <algorithm>
@@ -31,9 +32,12 @@ namespace Hooks::Input::DeclaredKeys
 		if (comboLen > kMaxComboLength || descLen > kMaxDescriptionLength)
 			return Reject(owner);
 
-		const std::string normalized = UI::KeysPageModel::NormalizeCombo(combo);
-		if (normalized.empty())
+		// Words the registry would not know never match a registered key, so the
+		// page would show no clash where there is one: refuse them up front.
+		const auto isKeyName = [](const std::string& name) { return NameToModKey(name.c_str()) != EModKey::Unknown; };
+		if (!UI::KeysPageModel::UsesKnownWords(combo, isKeyName))
 			return Reject(owner);
+		const std::string normalized = UI::KeysPageModel::NormalizeCombo(combo);
 
 		size_t owned = 0;
 		for (Entry& e : s_entries)

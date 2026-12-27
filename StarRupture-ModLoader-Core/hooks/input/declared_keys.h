@@ -36,7 +36,7 @@ namespace Hooks::Input::DeclaredKeys
 	{
 		Added,
 		Replaced,        // same owner and combination: the description was replaced
-		Rejected,        // empty, too long, or the plugin is at its limit
+		Rejected,        // empty, too long, not made of key names, or the plugin is at its limit
 		RejectedFirst    // Rejected, and the first for this plugin: the caller logs it
 	};
 

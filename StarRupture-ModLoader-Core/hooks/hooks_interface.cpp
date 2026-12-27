@@ -1182,7 +1182,7 @@ namespace ModLoaderLogger
 	// which a tail call can cause by hiding the plugin, is ignored.
 	static HMODULE CallerPluginModule(const void* caller)
 	{
-		return PluginGuard::SlotIndex(caller) >= 0 ? PluginGuard::ModuleOf(caller) : nullptr;
+		return PluginGuard::TrackedModuleOf(caller);
 	}
 
 	static void HooksDeclareKeyUse(const char* combo, const char* description)
@@ -1198,7 +1198,7 @@ namespace ModLoaderLogger
 			return;
 		}
 		if (Hooks::Input::DeclaredKeys::Declare(module, combo, description) == Hooks::Input::DeclaredKeys::Result::RejectedFirst)
-			LogWarn(L"[HooksInterface] DeclareKeyUse refused for %S: text empty or too long, or more than %zu keys (further refusals are not logged)",
+			LogWarn(L"[HooksInterface] DeclareKeyUse refused for %S: text empty, too long, not made of key names, or more than %zu keys (further refusals are not logged)",
 			        Hooks::GetCallerModuleName(const_cast<void*>(caller)).c_str(), Hooks::Input::DeclaredKeys::kMaxPerPlugin);
 	}
 

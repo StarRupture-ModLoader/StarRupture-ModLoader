@@ -100,6 +100,10 @@ namespace PluginGuard
 	// The module an address lives in, or null when it is in none.
 	HMODULE ModuleOf(const void* address);
 
+	// The module of a tracked plugin that `address` lives in; null for the loader
+	// itself, any other module, or none.
+	HMODULE TrackedModuleOf(const void* address);
+
 	// Denied = the joined server's host turned the plugin off as a whole: the
 	// loader skips its draws and presses; it still ticks. IsOff, Invoke and
 	// Call take no notice, so ticks, key releases and other callbacks run. Only

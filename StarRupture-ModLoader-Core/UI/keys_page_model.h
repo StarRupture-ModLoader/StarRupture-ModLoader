@@ -12,7 +12,8 @@
 // token is the key. Differences:
 //   - The registry ignores a token that is not in its key table; the model has
 //     no key table and keeps it as the key. Registered combinations come from
-//     the registry already spelled out, so this only shows for declared text.
+//     the registry already spelled out, so this only shows for declared text,
+//     which is checked with UsesKnownWords before it is kept.
 //   - The model also knows the wheel and mouse-click words the registry does
 //     not (declared text can mention them): "wheel" and "mousewheel" are
 //     "wheel"; "click" and "leftclick" are "leftmousebutton"; "rightclick" and
@@ -51,7 +52,6 @@ namespace UI::KeysPageModel
         std::string owner;
         std::string description;
         bool        onRelease = false;
-        bool        viaName   = false;
         bool        blocking  = false;
         bool        noClash   = false;
         uint64_t    id        = 0;
@@ -90,7 +90,6 @@ namespace UI::KeysPageModel
         std::string settingKey;
         Source      source       = Source::Registered;
         bool        onRelease    = false;
-        bool        viaName      = false;  // the loader can move it live
         bool        noClash      = false;
         uint64_t    regId        = 0;
     };
@@ -249,6 +248,17 @@ namespace UI::KeysPageModel
         }
     }
 
+    // The key a wheel or mouse-click word stands for, "" for any other word.
+    // `t` is lower case.
+    inline std::string_view PointerWord(std::string_view t)
+    {
+        if (t == "wheel" || t == "mousewheel") return "wheel";
+        if (t == "click" || t == "leftclick")  return "leftmousebutton";
+        if (t == "rightclick")                 return "rightmousebutton";
+        if (t == "middleclick")                return "middlemousebutton";
+        return std::string_view();
+    }
+
     // "ctrl+shift+f5": lower case, modifiers in the order Ctrl, Shift, Alt, the
     // key last. "Shift+Ctrl+F5", "ctrl + shift + F5" and "CTRL+SHIFT+f5" all give
     // the same text. Empty in, or nothing but separators, gives "".
@@ -272,11 +282,10 @@ namespace UI::KeysPageModel
             if (t == "ctrl" || t == "control")      mods |= Detail::kCtrl;
             else if (t == "shift")                  mods |= Detail::kShift;
             else if (t == "alt")                    mods |= Detail::kAlt;
-            else if (t == "mousewheel")             base = "wheel";
-            else if (t == "click" || t == "leftclick") base = "leftmousebutton";
-            else if (t == "rightclick")             base = "rightmousebutton";
-            else if (t == "middleclick")            base = "middlemousebutton";
-            else                                    base = std::move(t);
+            else if (const std::string_view pointer = PointerWord(t); !pointer.empty())
+                base = pointer;
+            else
+                base = std::move(t);
         }
 
         std::string out;
@@ -290,6 +299,35 @@ namespace UI::KeysPageModel
             out += base;
         }
         return out;
+    }
+
+    // True when every word of `combo` is a modifier, a wheel or click word, or a
+    // key name `isKeyName(const std::string&)` accepts, and at least one word is
+    // not a modifier. The model has no key table: the caller passes the
+    // registry's own lookup, so "Esc" or "Space" (the registry says "Escape" and
+    // "SpaceBar") and a lone "Ctrl" are not taken for keys.
+    template <class IsKeyName>
+    inline bool UsesKnownWords(std::string_view combo, IsKeyName isKeyName)
+    {
+        bool hasKey = false;
+        while (!combo.empty())
+        {
+            const size_t plus = combo.find('+');
+            const std::string_view tok = Detail::TrimSpaces(combo.substr(0, plus));
+            combo = plus == std::string_view::npos ? std::string_view() : combo.substr(plus + 1);
+            if (tok.empty())
+                continue;
+
+            std::string lower(tok);
+            for (char& c : lower)
+                c = Detail::Lower(c);
+            if (lower == "ctrl" || lower == "control" || lower == "shift" || lower == "alt")
+                continue;
+            if (PointerWord(lower).empty() && !isKeyName(std::string(tok)))
+                return false;
+            hasKey = true;
+        }
+        return hasKey;
     }
 
     // One row per registered key, then one per declared key that no registered
@@ -344,7 +382,6 @@ namespace UI::KeysPageModel
             row.mod        = Detail::DisplayMod(r.owner, row.loaderOwned);
             row.blocksGame = r.blocking;
             row.onRelease  = r.onRelease;
-            row.viaName    = r.viaName;
             row.noClash    = r.noClash;
             row.description = r.description;
             row.regId      = r.id;

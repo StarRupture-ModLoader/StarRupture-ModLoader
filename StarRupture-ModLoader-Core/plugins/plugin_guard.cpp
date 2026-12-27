@@ -261,6 +261,11 @@ namespace PluginGuard
 		return owner;
 	}
 
+	HMODULE TrackedModuleOf(const void* address)
+	{
+		return SlotIndex(address) >= 0 ? ModuleOf(address) : nullptr;
+	}
+
 	namespace Detail
 	{
 		static constexpr size_t kMaxFrames = 24;
