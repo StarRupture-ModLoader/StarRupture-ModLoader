@@ -186,10 +186,12 @@ namespace UI::KeysTab
             if (s.groups[index] != 0)
             {
                 const std::string with = ClashWith(index);
+                ImGui::PushStyleColor(ImGuiCol_Text, kClashColor);
                 if (with.empty())
-                    ImGui::TextColored(kClashColor, "Clash");
+                    ImGui::TextWrapped("Clash");
                 else
-                    ImGui::TextColored(kClashColor, "Clash with %s", with.c_str());
+                    ImGui::TextWrapped("Clash with %s", with.c_str());
+                ImGui::PopStyleColor();
             }
 
             ImGui::TableNextColumn();
