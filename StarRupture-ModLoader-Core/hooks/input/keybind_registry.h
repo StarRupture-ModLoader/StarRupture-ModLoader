@@ -130,6 +130,11 @@ namespace Hooks::Input
 	void GetRegistrationCounts(int* outSimple, int* outNamedCombos,
 	                           int* outAdvancedCombos, int* outBlocking);
 
+	// Changes whenever a registration or the blocking map does, including a live
+	// rebind, so a page that lists them can tell when to look again. The counts
+	// above stay equal when one key is swapped for another; this does not.
+	uint32_t GetRegistrationRevision();
+
 	// The combos currently set to blocking, comma-separated, into a caller buffer.
 	//
 	// The count alone is not actionable: a blocking entry swallows its key before
@@ -171,7 +176,6 @@ namespace Hooks::Input
 		EModKeyModifiers mods = EModKeyMod_None;
 		EModKeyEvent     event = EModKeyEvent::Pressed;
 		std::string      ownerPlugin;
-		bool             viaName = false;
 		bool             blocking = false;
 		uintptr_t        callbackId = 0;
 	};

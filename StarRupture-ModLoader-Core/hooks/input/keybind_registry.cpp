@@ -226,6 +226,9 @@ namespace Hooks::Input
 	static std::unordered_map<std::string, std::set<std::string>> s_blockingMap;
 	static std::mutex s_mutex;
 	static bool s_initialized = false;
+	// Bumped by every change to the registrations or the blocking map, so a page
+	// that lists them can tell when to look again even when the counts stay equal.
+	static std::atomic<uint32_t> s_revision{0};
 
 	// -----------------------------------------------------------------------
 	// Initialize / Shutdown
@@ -245,6 +248,7 @@ namespace Hooks::Input
 		s_namedCombos.clear();
 		s_comboCallbacks.clear();
 		s_blockingMap.clear();
+		++s_revision;
 		s_initialized = false;
 		ModLoaderLogger::LogInfo(L"[KeybindRegistry] Shutdown - all keybinds cleared");
 	}
@@ -260,7 +264,10 @@ namespace Hooks::Input
 			PluginGuard::ForgetModule(s_namedCombos, module, [](const NamedComboEntry& e) { return e.callback; }) +
 			PluginGuard::ForgetModule(s_comboCallbacks, module, [](const ComboCallbackEntry& e) { return e.callback; });
 		if (dropped)
+		{
+			++s_revision;
 			ModLoaderLogger::LogDebug(L"[KeybindRegistry] Dropped %zu keybind(s) of an unloading plugin", dropped);
+		}
 		DeclaredKeys::ForgetModule(module);   // v85: what it declared goes too
 	}
 
@@ -503,6 +510,7 @@ namespace Hooks::Input
 		}
 
 		s_callbacks.push_back({key, event, callback});
+		++s_revision;
 
 		const char* keyName = ModKeyToName(key);
 		ModLoaderLogger::LogDebug(L"[KeybindRegistry] Registered: key=%S event=%u (total=%zu)",
@@ -521,6 +529,8 @@ namespace Hooks::Input
 		                         {
 			                         return e.key == key && e.event == event && e.callback == callback;
 		                         });
+		if (it != s_callbacks.end())
+			++s_revision;
 		s_callbacks.erase(it, s_callbacks.end());
 	}
 
@@ -562,6 +572,7 @@ namespace Hooks::Input
 		strncpy_s(entry.comboStr, combo, _TRUNCATE);
 		strncpy_s(entry.originalComboStr, combo, _TRUNCATE);
 		s_namedCombos.push_back(entry);
+		++s_revision;
 
 		ModLoaderLogger::LogDebug(L"[KeybindRegistry] Registered named bind: combo=%S event=%u (total=%zu)",
 		                          combo, static_cast<unsigned>(event), s_namedCombos.size());
@@ -601,6 +612,8 @@ namespace Hooks::Input
 		s_namedCombos.erase(it, s_namedCombos.end());
 
 		const size_t removed = before - s_namedCombos.size();
+		if (removed)
+			++s_revision;
 		if (removed == 0)
 		{
 			// Worth a warning rather than silence: the caller believes it has just
@@ -664,8 +677,11 @@ namespace Hooks::Input
 		}
 
 		if (updated > 0)
+		{
+			++s_revision;
 			ModLoaderLogger::LogDebug(L"[KeybindRegistry] Live-rebound %d registration(s) for plugin=%S: %S -> %S",
 			                          updated, pluginName ? pluginName : "?", oldCombo, newCombo);
+		}
 	}
 
 	// -----------------------------------------------------------------------
@@ -792,6 +808,7 @@ namespace Hooks::Input
 				return;
 		}
 		s_comboCallbacks.push_back({key, mods, event, callback});
+		++s_revision;
 
 		char combo[64];
 		FormatComboString(key, mods, combo, sizeof(combo));
@@ -809,6 +826,8 @@ namespace Hooks::Input
 			                         return e.key == key && e.mods == mods &&
 			                                e.event == event && e.callback == callback;
 		                         });
+		if (it != s_comboCallbacks.end())
+			++s_revision;
 		s_comboCallbacks.erase(it, s_comboCallbacks.end());
 	}
 
@@ -830,13 +849,15 @@ namespace Hooks::Input
 		std::lock_guard<std::mutex> lock(s_mutex);
 		if (blocking)
 		{
-			s_blockingMap[canonical].insert(owner);
+			if (s_blockingMap[canonical].insert(owner).second)
+				++s_revision;
 			return;
 		}
 
 		auto it = s_blockingMap.find(canonical);
 		if (it == s_blockingMap.end()) return;
-		it->second.erase(owner);
+		if (it->second.erase(owner))
+			++s_revision;
 		if (it->second.empty())
 			s_blockingMap.erase(it);
 	}
@@ -854,7 +875,10 @@ namespace Hooks::Input
 			for (auto owner = owners.begin(); owner != owners.end();)
 			{
 				if (owner->compare(0, prefix.size(), prefix) == 0)
+				{
 					owner = owners.erase(owner);
+					++s_revision;
+				}
 				else
 					++owner;
 			}
@@ -1019,6 +1043,7 @@ namespace Hooks::Input
 						L"Calling it would have crashed the game.",
 						reinterpret_cast<const void*>(it->callback));
 					it = s_callbacks.erase(it);
+					++s_revision;
 					continue;
 				}
 
@@ -1079,6 +1104,7 @@ namespace Hooks::Input
 						L"(a live rebind will do this). Calling it would have crashed the game.",
 						it->comboStr, reinterpret_cast<const void*>(it->callback));
 					it = s_namedCombos.erase(it);
+					++s_revision;
 					continue;
 				}
 
@@ -1098,6 +1124,7 @@ namespace Hooks::Input
 						L"no longer loaded. Calling it would have crashed the game.",
 						reinterpret_cast<const void*>(it->callback));
 					it = s_comboCallbacks.erase(it);
+					++s_revision;
 					continue;
 				}
 
@@ -1133,6 +1160,11 @@ namespace Hooks::Input
 			// A combo with no owners left is erased, so every entry present blocks.
 			*outBlocking = static_cast<int>(s_blockingMap.size());
 		}
+	}
+
+	uint32_t GetRegistrationRevision()
+	{
+		return s_revision.load();
 	}
 
 	void GetBlockedCombos(char* out, int outSize)
@@ -1209,7 +1241,7 @@ namespace Hooks::Input
 			out.reserve(s_callbacks.size() + s_namedCombos.size() + s_comboCallbacks.size());
 
 			auto add = [&](EModKey key, EModKeyModifiers mods, EModKeyEvent event,
-			               uintptr_t callback, bool viaName)
+			               uintptr_t callback)
 			{
 				RegistrationInfo info;
 				char buf[64];
@@ -1217,7 +1249,6 @@ namespace Hooks::Input
 				info.key        = key;
 				info.mods       = mods;
 				info.event      = event;
-				info.viaName    = viaName;
 				info.callbackId = callback;
 				const auto blocked = s_blockingMap.find(info.combo);
 				info.blocking   = blocked != s_blockingMap.end() && !blocked->second.empty();
@@ -1225,11 +1256,11 @@ namespace Hooks::Input
 			};
 
 			for (const CallbackEntry& e : s_callbacks)
-				add(e.key, EModKeyMod_None, e.event, reinterpret_cast<uintptr_t>(e.callback), false);
+				add(e.key, EModKeyMod_None, e.event, reinterpret_cast<uintptr_t>(e.callback));
 			for (const NamedComboEntry& e : s_namedCombos)
-				add(e.key, e.mods, e.event, reinterpret_cast<uintptr_t>(e.callback), true);
+				add(e.key, e.mods, e.event, reinterpret_cast<uintptr_t>(e.callback));
 			for (const ComboCallbackEntry& e : s_comboCallbacks)
-				add(e.key, e.mods, e.event, reinterpret_cast<uintptr_t>(e.callback), false);
+				add(e.key, e.mods, e.event, reinterpret_cast<uintptr_t>(e.callback));
 		}
 
 		// The callback is only read as an address: the DLL it lies in is the owner.

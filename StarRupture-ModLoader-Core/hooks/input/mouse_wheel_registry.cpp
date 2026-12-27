@@ -7,6 +7,7 @@
 
 #include <windows.h>
 #include <windowsx.h>
+#include <atomic>
 #include <mutex>
 #include <algorithm>
 #include <vector>
@@ -25,6 +26,7 @@ namespace Hooks::MouseWheel
 
 	static std::mutex         s_mutex;
 	static std::vector<Entry> s_entries;
+	static std::atomic<uint32_t> s_revision{0};   // bumped by every change to s_entries
 
 	static HMODULE ModuleOf(const void* address)
 	{
@@ -59,6 +61,7 @@ namespace Hooks::MouseWheel
 			}
 		}
 		s_entries.push_back({ callback, userData, owner });
+		++s_revision;
 		ModLoaderLogger::LogDebug(L"[MouseWheel] Registered callback %p (%zu total)",
 		                          reinterpret_cast<const void*>(callback), s_entries.size());
 	}
@@ -73,6 +76,7 @@ namespace Hooks::MouseWheel
 			if (it->callback == callback && it->userData == userData)
 			{
 				s_entries.erase(it);
+				++s_revision;
 				ModLoaderLogger::LogDebug(L"[MouseWheel] Unregistered callback %p (%zu left)",
 				                          reinterpret_cast<const void*>(callback), s_entries.size());
 				return;
@@ -95,13 +99,22 @@ namespace Hooks::MouseWheel
 			else ++it;
 		}
 		if (dropped)
+		{
+			++s_revision;
 			ModLoaderLogger::LogDebug(L"[MouseWheel] Dropped %zu wheel handler(s) of an unloading plugin", dropped);
+		}
 	}
 
 	void Shutdown()
 	{
 		std::lock_guard<std::mutex> lock(s_mutex);
 		s_entries.clear();
+		++s_revision;
+	}
+
+	uint32_t GetRevision()
+	{
+		return s_revision.load();
 	}
 
 	int GetRegistrationCount()

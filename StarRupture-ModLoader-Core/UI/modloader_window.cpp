@@ -2044,7 +2044,6 @@ namespace UI::ModLoaderWindow
             reg.combo     = r.combo;
             reg.owner     = r.ownerPlugin;
             reg.onRelease = r.event == EModKeyEvent::Released;
-            reg.viaName   = r.viaName;
             reg.blocking  = r.blocking;
             reg.id        = static_cast<uint64_t>(r.callbackId);
             out.registrations.push_back(std::move(reg));
@@ -2100,19 +2099,14 @@ namespace UI::ModLoaderWindow
         }
     }
 
-    // Changes whenever a plugin's settings or the number of registrations do.
+    // Changes whenever a plugin's settings, a registration or a declared key do.
     static uint64_t KeysInputStamp()
     {
         uint64_t h = 1469598103934665603ull;
         auto mix = [&h](uint64_t v) { h = (h ^ v) * 1099511628211ull; };
 
-        int simple = 0, named = 0, combo = 0, blocking = 0;
-        Hooks::Input::GetRegistrationCounts(&simple, &named, &combo, &blocking);
-        mix(static_cast<uint64_t>(simple));
-        mix(static_cast<uint64_t>(named));
-        mix(static_cast<uint64_t>(combo));
-        mix(static_cast<uint64_t>(blocking));
-        mix(static_cast<uint64_t>(Hooks::MouseWheel::GetRegistrationCount()));
+        mix(Hooks::Input::GetRegistrationRevision());
+        mix(Hooks::MouseWheel::GetRevision());
         mix(Hooks::Input::DeclaredKeys::Revision());
 
         static const PluginInfo* infos[64];
@@ -2120,7 +2114,7 @@ namespace UI::ModLoaderWindow
         const int count = total < 64 ? total : 64;
         mix(static_cast<uint64_t>(count));
         for (int i = 0; i < count; ++i)
-            mix(ConfigEdit::ChangeCount(infos[i]->name ? infos[i]->name : ""));
+            mix(ConfigEdit::ChangeCount(infos[i] && infos[i]->name ? infos[i]->name : ""));
         return h;
     }
 
