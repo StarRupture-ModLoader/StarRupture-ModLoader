@@ -139,11 +139,21 @@ int main()
         Check(rows.size() == 2 && rows[1].source == Source::Declared, "a declared key of another mod does not merge");
     }
 
+    std::printf("known words\n");
+    {
+        const auto isKey = [](const std::string& n) { return n == "F7" || n == "R" || n == "Escape" || n == "SpaceBar"; };
+        Check(UsesKnownWords("F7", isKey) && UsesKnownWords("ctrl + F7", isKey) && UsesKnownWords("Shift+Alt+R", isKey), "key names and modifiers are known");
+        Check(UsesKnownWords("Alt+Wheel", isKey) && UsesKnownWords("Ctrl+MouseWheel", isKey) && UsesKnownWords("Ctrl+Click", isKey) && UsesKnownWords("RightClick", isKey), "wheel and click words are known");
+        Check(!UsesKnownWords("Esc", isKey) && !UsesKnownWords("Space", isKey) && !UsesKnownWords("1", isKey), "names the registry does not know are not");
+        Check(!UsesKnownWords("Ctrl+Alt+Whel", isKey) && !UsesKnownWords("Foo+F7", isKey), "one unknown word spoils the combination");
+        Check(!UsesKnownWords("", isKey) && !UsesKnownWords(" + ", isKey) && !UsesKnownWords("Ctrl", isKey) && !UsesKnownWords("Shift+Alt", isKey), "no key at all is not a combination");
+    }
+
     std::printf("clashes\n");
     {
-        const std::vector<KeyRow> rows = { Row("F7", "CameraControls", 1), Row("F7", "RuptureTimer", 2) };
+        const std::vector<KeyRow> rows = { Row("F7", "PluginA", 1), Row("F7", "PluginB", 2) };
         const std::vector<int> g = MarkClashes(rows);
-        Check(g[0] != 0 && g[0] == g[1], "CameraControls ToggleEditor and RuptureTimer ToggleKey on F7 clash");
+        Check(g[0] != 0 && g[0] == g[1], "two mods on F7 clash");
     }
     {
         const std::vector<KeyRow> rows = { Row("F7", "PluginA", 1), Row("Ctrl+F7", "PluginB", 2) };
@@ -191,6 +201,13 @@ int main()
         const std::vector<Declared> decl = { { "PluginB", "Wheel", "b" } };
         const std::vector<int> g = MarkClashes(BuildRows({ Reg("F7", "PluginA", 1) }, {}, decl));
         Check(g[0] == 0 && g[1] == 0, "a wheel row and a plain key do not clash");
+    }
+    {
+        Registration release = Reg("F7", "PluginA", 1);
+        release.onRelease = true;
+        const std::vector<Declared> decl = { { "PluginB", "F7", "b" } };
+        const std::vector<int> g = MarkClashes(BuildRows({ release }, {}, decl));
+        Check(g.size() == 2 && g[0] == 0 && g[1] == 0, "a registered release and another mod's declared key on one combination do not clash");
     }
     {
         const std::vector<Declared> decl = { { "PluginA", "Alt+Wheel", "b" } };
@@ -242,13 +259,13 @@ int main()
 
     std::printf("filter\n");
     {
-        std::vector<KeyRow> rows = { Row("F7", "CameraControls"), Row("Ctrl+F9", "RuptureTimer"), Row("N", "Codex") };
+        std::vector<KeyRow> rows = { Row("F7", "PluginA"), Row("Ctrl+F9", "PluginB"), Row("N", "PluginC") };
         rows[1].description = "Shows the Overlay";
         Check(FilterRows(rows, "").size() == 3, "an empty query matches every row");
         Check(FilterRows(rows, "   ").size() == 3, "a query of spaces matches every row");
         const std::vector<size_t> byKey = FilterRows(rows, "f7");
         Check(byKey.size() == 1 && byKey[0] == 0, "matches the key, ignoring case");
-        const std::vector<size_t> byMod = FilterRows(rows, "RUPTURE");
+        const std::vector<size_t> byMod = FilterRows(rows, "PLUGINB");
         Check(byMod.size() == 1 && byMod[0] == 1, "matches the mod, ignoring case");
         const std::vector<size_t> byText = FilterRows(rows, "overlay");
         Check(byText.size() == 1 && byText[0] == 1, "matches the description, ignoring case");

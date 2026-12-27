@@ -1452,26 +1452,128 @@ static void DeclaredKeysLimits()
     CHECK(Declare(kPluginA, "", "x") == Result::Rejected);
     CHECK(Declare(kPluginA, "R", "") == Result::Rejected);
     CHECK(Declare(kPluginA, " + ", "x") == Result::Rejected);          // no key in it
+    CHECK(Declare(kPluginA, "Ctrl", "x") == Result::Rejected);         // modifiers alone are not a key
+    CHECK(Declare(kPluginA, "Shift+Alt", "x") == Result::Rejected);
     CHECK(Declare(kPluginB, "R", nullptr) == Result::RejectedFirst);   // another plugin has its own warning
     CHECK(Declare(nullptr, "R", "x") == Result::RejectedFirst);
     CHECK(Declare(kPluginA, std::string(kMaxComboLength + 1, 'a').c_str(), "x") == Result::Rejected);
     CHECK(Declare(kPluginA, "R", std::string(kMaxDescriptionLength + 1, 'a').c_str()) == Result::Rejected);
     CHECK(DeclaredCount(kPluginA) == 0);
-    CHECK(Declare(kPluginA, std::string(kMaxComboLength, 'a').c_str(), std::string(kMaxDescriptionLength, 'b').c_str()) == Result::Added);
+    const std::string longestCombo = "R" + std::string(kMaxComboLength - 1, ' ');   // spaces are dropped
+    CHECK(Declare(kPluginA, longestCombo.c_str(), std::string(kMaxDescriptionLength, 'b').c_str()) == Result::Added);
     Clear(kPluginA);
 
+    // 26 plain letters, 26 with Ctrl, 12 with Shift: 64 different combinations.
+    const auto combo = [](size_t i)
+    {
+        const char* prefix = i < 26 ? "" : i < 52 ? "Ctrl+" : "Shift+";
+        return std::string(prefix) + static_cast<char>('A' + i % 26);
+    };
     for (size_t i = 0; i < kMaxPerPlugin; ++i)
-        CHECK(Declare(kPluginA, ("Key" + std::to_string(i)).c_str(), "x") == Result::Added);
-    CHECK(Declare(kPluginA, "OneMore", "x") == Result::Rejected);
-    CHECK(Declare(kPluginA, "Key0", "Replaced at the limit.") == Result::Replaced);   // replacing is not adding
+        CHECK(Declare(kPluginA, combo(i).c_str(), "x") == Result::Added);
+    CHECK(Declare(kPluginA, "Alt+A", "x") == Result::Rejected);
+    CHECK(Declare(kPluginA, "A", "Replaced at the limit.") == Result::Replaced);   // replacing is not adding
     CHECK(DeclaredCount(kPluginA) == kMaxPerPlugin);
-    CHECK(Declare(kPluginB, "OneMore", "x") == Result::Added);         // the limit is per plugin
+    CHECK(Declare(kPluginB, "Alt+A", "x") == Result::Added);           // the limit is per plugin
 
     Hooks::Input::ForgetModule(kPluginA);   // forgets the warning too
     CHECK(Declare(kPluginA, "", "x") == Result::RejectedFirst);
     Hooks::Input::ForgetModule(kPluginA);
     Hooks::Input::ForgetModule(kPluginB);
     CHECK(Snapshot().empty());
+}
+
+// Words the registry does not spell that way are refused, so a declaration
+// always compares equal to the registered key it means.
+static void DeclaredKeysNeedRegistryNames()
+{
+    using namespace Hooks::Input::DeclaredKeys;
+    Clear(kPluginA);
+    CHECK(Declare(kPluginA, "Space", "x") == Result::RejectedFirst);   // the registry says SpaceBar
+    CHECK(Declare(kPluginA, "Esc", "x") == Result::Rejected);          // Escape
+    CHECK(Declare(kPluginA, "1", "x") == Result::Rejected);            // One
+    CHECK(Declare(kPluginA, "Alt+Whel", "x") == Result::Rejected);
+    CHECK(DeclaredCount(kPluginA) == 0);
+    CHECK(Declare(kPluginA, "SpaceBar", "x") == Result::Added);
+    CHECK(Declare(kPluginA, "ctrl + escape", "x") == Result::Added);
+    CHECK(Declare(kPluginA, "Alt+Wheel", "x") == Result::Added);
+    CHECK(Declare(kPluginA, "Shift+RightClick", "x") == Result::Added);
+    CHECK(DeclaredCount(kPluginA) == 4);
+    Clear(kPluginA);
+}
+
+// Who owns a call: a tracked plugin's own address gives its module; the loader's
+// image (here the test program, once nothing is tracked) and any other module give none.
+static void DeclareOwnerIsATrackedPlugin()
+{
+    const HMODULE self = GetModuleHandleW(nullptr);
+    const void* const own = reinterpret_cast<const void*>(&DeclareOwnerIsATrackedPlugin);
+    const void* const other = reinterpret_cast<const void*>(&GetTickCount);   // a system DLL
+
+    CHECK(PluginGuard::TrackedModuleOf(own) == nullptr);            // nothing tracked: like the loader's own code
+    PluginGuard::Track(self, "A");
+    CHECK(PluginGuard::TrackedModuleOf(own) == self);
+    CHECK(PluginGuard::TrackedModuleOf(other) == nullptr);          // a module no plugin owns
+    CHECK(PluginGuard::TrackedModuleOf(nullptr) == nullptr);
+    PluginGuard::Untrack(self);
+    CHECK(PluginGuard::TrackedModuleOf(own) == nullptr);
+}
+
+// The "Blocks game" mark comes from the blocking map by combination, whichever
+// mod's registration it is on; and the declared list names an owner no plugin
+// list knows as "unknown".
+static void ListingReadsBlockingAndOwners()
+{
+    Reset();
+    Hooks::Input::RegisterKeybindByName("Ctrl+K", EModKeyEvent::Pressed, OnGate);
+    Hooks::Input::RegisterKeybindByName("L", EModKeyEvent::Pressed, OnGate);
+    SetComboBlocking("Other|Controls|Key", "Ctrl+K", true);   // another mod asked for it
+
+    std::vector<Hooks::Input::RegistrationInfo> list;
+    Hooks::Input::EnumerateRegistrations(list);
+    const auto find = [&list](const char* combo) -> const Hooks::Input::RegistrationInfo*
+    {
+        for (const auto& r : list)
+            if (r.combo == combo) return &r;
+        return nullptr;
+    };
+    CHECK(find("Ctrl+K") && find("Ctrl+K")->blocking);
+    CHECK(find("L") && !find("L")->blocking);
+
+    SetComboBlocking("Other|Controls|Key", "Ctrl+K", false);
+    Hooks::Input::EnumerateRegistrations(list);
+    CHECK(find("Ctrl+K") && !find("Ctrl+K")->blocking);
+
+    using namespace Hooks::Input::DeclaredKeys;
+    Clear(kPluginA);
+    CHECK(Declare(kPluginA, "F7", "Does a thing.") == Result::Added);   // a module that is no loaded plugin
+    const auto declared = Hooks::Input::EnumerateDeclaredKeys();
+    CHECK(declared.size() == 1 && declared[0].ownerPlugin == "unknown" && declared[0].combo == "F7");
+    Clear(kPluginA);
+    Hooks::Input::ForgetModule(GetModuleHandleW(nullptr));
+    Reset();
+}
+
+// The page refreshes on this number, so any change must move it, even one that
+// leaves every count where it was.
+static void RegistrationRevisionMoves()
+{
+    const uint32_t start = Hooks::Input::GetRegistrationRevision();
+    Hooks::Input::RegisterKeybindByName("F7", EModKeyEvent::Pressed, OnGate);
+    const uint32_t added = Hooks::Input::GetRegistrationRevision();
+    CHECK(added != start);
+    Hooks::Input::UnregisterKeybindByName("F7", EModKeyEvent::Pressed, OnGate);
+    Hooks::Input::RegisterKeybindByName("F8", EModKeyEvent::Pressed, OnGate);   // same count, other key
+    CHECK(Hooks::Input::GetRegistrationRevision() != added);
+    const uint32_t before = Hooks::Input::GetRegistrationRevision();
+    SetComboBlocking("Test|Controls|Key", "F8", true);
+    CHECK(Hooks::Input::GetRegistrationRevision() != before);
+    SetComboBlocking("Test|Controls|Key", "F8", false);
+    const uint32_t quiet = Hooks::Input::GetRegistrationRevision();
+    SetComboBlocking("Test|Controls|Key", "F8", false);                          // nothing to remove
+    CHECK(Hooks::Input::GetRegistrationRevision() == quiet);
+    Hooks::Input::UnregisterKeybindByName("F8", EModKeyEvent::Pressed, OnGate);
+    CHECK(Hooks::Input::GetRegistrationRevision() != quiet);
 }
 
 int main()
@@ -1519,6 +1621,10 @@ int main()
     RunTest("DeclaredKeys: the same combination in other spellings is one entry", DeclaredKeysCollapse);
     RunTest("DeclaredKeys: Clear and unload take only that plugin's entries", DeclaredKeysClearAndUnload);
     RunTest("DeclaredKeys: empty, long and too many are refused, warned once", DeclaredKeysLimits);
+    RunTest("DeclaredKeys: only the registry's key names, wheel and click words", DeclaredKeysNeedRegistryNames);
+    RunTest("DeclaredKeys: the owner is the tracked plugin the call came from", DeclareOwnerIsATrackedPlugin);
+    RunTest("Keys listing: blocking by combination, unknown declared owner", ListingReadsBlockingAndOwners);
+    RunTest("Keys listing: the revision moves on every change", RegistrationRevisionMoves);
     RunTest("UIState: mask filter, once per change", UIStateMaskAndOncePerChange);
     RunTest("UIState: first comparison is against 0", UIStateFirstComparisonIsAgainstZero);
     RunTest("UIState: duplicate registration ignored", UIStateDuplicateIgnored);

@@ -367,6 +367,17 @@ build\tests\key_and_thread_tests.exe
 
 It prints one line per test and exits 0 when every check passes.
 
+## KeysPageModelTests
+
+A console program like PanelUnloadTests, for the pure model behind the Keys tab (`UI/keys_page_model.h`), with no game and no ImGui. It covers how combinations are normalized (spelling, case, modifier order, wheel and click words), which declared words are known, how registered keys, Keybind settings and declared keys are joined into rows, which rows clash (one combination, a press against a press), the sort orders and the search filter.
+
+```
+msbuild Tests\KeysPageModelTests\KeysPageModelTests.vcxproj /p:Configuration="Client Release" /p:Platform=x64
+build\tests\keys_page_model_tests.exe
+```
+
+It prints one line per check and exits 0 when every check passes.
+
 ## HookBrokerTests
 
 A console program like PanelUnloadTests, for the hook broker (`hooks/hook_broker.cpp`), cuts included.
