@@ -3380,7 +3380,7 @@ namespace UI::ModLoaderWindow
         }
 
         ImGuiIO& io = ImGui::GetIO();
-        ImGui::SetNextWindowSize(ImVec2(860, 640), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowSize(ImVec2(860, 680), ImGuiCond_FirstUseEver);
         ImGui::SetNextWindowPos(
             ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f),
             ImGuiCond_FirstUseEver,
