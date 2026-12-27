@@ -886,7 +886,7 @@ namespace PluginHookReport
             RejectOutOfSession(self, "DeclareFeature");
             return false;
         }
-        if (!id || !id[0] || !title || !title[0] || keys.empty())
+        if (!id || !id[0] || !title || !title[0])
             return false;
         for (const Declared& d : session->declared)
             if (d.id == id)

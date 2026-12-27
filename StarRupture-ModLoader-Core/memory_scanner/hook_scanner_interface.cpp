@@ -496,7 +496,7 @@ namespace ModLoaderLogger
 			// A map holds a few dozen keys per feature; anything near this is not a feature.
 			constexpr uint32_t kMaxKeys = 256;
 			if (!local.id || !local.id[0] || !local.title || !local.title[0]
-				|| !local.keys || local.keyCount == 0 || local.keyCount > kMaxKeys
+				|| (local.keyCount && !local.keys) || local.keyCount > kMaxKeys
 				|| (local.configKeyCount && !local.configKeys) || local.configKeyCount > kMaxKeys)
 			{
 				ModLoaderLogger::LogWarn(L"[Map] %S: DeclareFeature(%S) refused: bad description",

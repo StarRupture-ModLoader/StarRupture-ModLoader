@@ -570,7 +570,9 @@ int main()
 		Check(declare(&self, "hud", "Heads-up display", { "Test::Gone" }, { "Hud.Show" }, &hud) && hud,
 			"feature: a key two features list");
 		Check(!declare(&self, "laser", "Again", { "K" }, {}, nullptr), "feature: an id declared twice is refused");
-		Check(!declare(&self, "empty", "No keys", {}, {}, nullptr) && !declare(&self, "", "No id", { "K" }, {}, nullptr)
+		bool keyless = false;
+		Check(declare(&self, "empty", "No keys", {}, {}, &keyless) && keyless, "feature: a feature with no keys is declared and on");
+		Check(!declare(&self, "", "No id", { "K" }, {}, nullptr)
 			&& !declare(&self, "notitle", "", { "K" }, {}, nullptr) && !declare(&self, "emptykey", "Empty key", { "" }, {}, nullptr),
 			"feature: a malformed description declares nothing");
 		{
