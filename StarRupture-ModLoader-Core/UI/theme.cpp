@@ -928,6 +928,7 @@ namespace UI::Theme
         // imgui_backend.cpp's RebuildFontAtlas().
         const char* Plugins  = "\xEE\xA1\xBB"; // extension  U+E87B
         const char* Config   = "\xEE\x90\xA9"; // tune       U+E429
+        const char* Keys     = "\xEE\x8C\x92"; // keyboard   U+E312
         const char* Settings = "\xEE\xA2\xB8"; // settings   U+E8B8
         const char* Logging  = "\xEE\xA3\x92"; // subject    U+E8D2
         const char* Theme    = "\xEE\x90\x8A"; // palette    U+E40A

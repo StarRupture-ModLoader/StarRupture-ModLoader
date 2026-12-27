@@ -250,6 +250,7 @@ namespace UI::Theme
     {
         extern const char* Plugins;
         extern const char* Config;
+        extern const char* Keys;
         extern const char* Settings;
         extern const char* Logging;
         extern const char* Theme;

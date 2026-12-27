@@ -23,8 +23,10 @@
 #include "plugin_scan_window.h"
 #include "hook_failure_window.h"
 #include "hooks/input/keybind_registry.h"
+#include "hooks/input/mouse_wheel_registry.h"
 #include "console_window.h"
 #include "logging_tab.h"
+#include "keys_tab.h"
 #include "tick_profiler_window.h"
 #include "wheel_test.h"
 #include "network_channel/net_timeout.h"
@@ -66,6 +68,7 @@ namespace UI::ModLoaderWindow
     {
         kTabPlugins = 0,
         kTabConfig,
+        kTabKeys,
         kTabBrowse,
         kTabSettings,
         kTabLogging,
@@ -2023,6 +2026,117 @@ namespace UI::ModLoaderWindow
         ImGui::EndChild();
     }
 
+    // --- Keys tab -----------------------------------------------------------
+
+    // What the Keys tab lists: every registered key and wheel handler, plus each
+    // loaded plugin's Keybind settings with their current values. Copies only;
+    // nothing here touches a game object.
+    static void GatherKeysInput(UI::KeysTab::Input& out)
+    {
+        using namespace UI::KeysPageModel;
+
+        std::vector<Hooks::Input::RegistrationInfo> registered;
+        Hooks::Input::EnumerateRegistrations(registered);
+        for (const Hooks::Input::RegistrationInfo& r : registered)
+        {
+            Registration reg;
+            reg.combo     = r.combo;
+            reg.owner     = r.ownerPlugin;
+            reg.onRelease = r.event == EModKeyEvent::Released;
+            reg.viaName   = r.viaName;
+            reg.blocking  = r.blocking;
+            reg.id        = static_cast<uint64_t>(r.callbackId);
+            out.registrations.push_back(std::move(reg));
+        }
+
+        std::vector<Hooks::MouseWheel::WheelHandlerInfo> wheels;
+        Hooks::MouseWheel::EnumerateWheelHandlers(wheels);
+        for (const Hooks::MouseWheel::WheelHandlerInfo& w : wheels)
+        {
+            Registration reg;
+            reg.combo       = "Wheel handler";
+            reg.owner       = w.ownerPlugin;
+            reg.description = "Reacts to the mouse wheel. Which combinations it uses is not listed unless the mod declares them.";
+            reg.noClash     = true;
+            out.registrations.push_back(std::move(reg));
+        }
+
+        static const PluginInfo* infos[64];
+        const int total = PluginManager::GetLoadedPluginInfos(infos, 64);
+        const int count = total < 64 ? total : 64;
+        for (int i = 0; i < count; ++i)
+        {
+            const char* name = infos[i]->name ? infos[i]->name : "";
+            const ConfigSchema* schema = ModLoaderLogger::GetPluginSchema(name);
+            if (!schema)
+                continue;
+            std::vector<ConfigEdit::Entry> values;
+            ConfigEdit::Snapshot(name, values);
+            for (int e = 0; e < schema->entryCount; ++e)
+            {
+                const ConfigEntry& entry = schema->entries[e];
+                if (entry.type != ConfigValueType::Keybind)
+                    continue;
+                SettingRow row;
+                row.mod         = name;
+                row.section     = entry.section;
+                row.key         = entry.key;
+                row.value       = entry.defaultValue ? entry.defaultValue : "";
+                row.description = entry.description ? entry.description : "";
+                for (const ConfigEdit::Entry& v : values)
+                {
+                    if (strcmp(v.section, entry.section) == 0 && strcmp(v.key, entry.key) == 0)
+                    {
+                        row.value = v.value;
+                        break;
+                    }
+                }
+                out.settings.push_back(std::move(row));
+            }
+        }
+    }
+
+    // Changes whenever a plugin's settings or the number of registrations do.
+    static uint64_t KeysInputStamp()
+    {
+        uint64_t h = 1469598103934665603ull;
+        auto mix = [&h](uint64_t v) { h = (h ^ v) * 1099511628211ull; };
+
+        int simple = 0, named = 0, combo = 0, blocking = 0;
+        Hooks::Input::GetRegistrationCounts(&simple, &named, &combo, &blocking);
+        mix(static_cast<uint64_t>(simple));
+        mix(static_cast<uint64_t>(named));
+        mix(static_cast<uint64_t>(combo));
+        mix(static_cast<uint64_t>(blocking));
+        mix(static_cast<uint64_t>(Hooks::MouseWheel::GetRegistrationCount()));
+
+        static const PluginInfo* infos[64];
+        const int total = PluginManager::GetLoadedPluginInfos(infos, 64);
+        const int count = total < 64 ? total : 64;
+        mix(static_cast<uint64_t>(count));
+        for (int i = 0; i < count; ++i)
+            mix(ConfigEdit::ChangeCount(infos[i]->name ? infos[i]->name : ""));
+        return h;
+    }
+
+    // Same hand-off as the Rebind button on the Config tab.
+    static void StartKeyRebind(const UI::KeysPageModel::KeyRow& row)
+    {
+        strncpy_s(s_rebind.section,    row.settingSection.c_str(), _TRUNCATE);
+        strncpy_s(s_rebind.cfgKey,     row.settingKey.c_str(),     _TRUNCATE);
+        strncpy_s(s_rebind.pluginName, row.mod.c_str(),            _TRUNCATE);
+        s_rebind.waitingForRelease = true;
+        s_rebind.active            = true;
+        s_rebind.pendingOpen       = true;
+        s_rebind.heldModifierVk    = 0;
+    }
+
+    static void RenderKeysTab()
+    {
+        UI::KeysTab::Render(KeysInputStamp(), &GatherKeysInput, &StartKeyRebind);
+        RenderRebindModal();
+    }
+
     static void RenderGlobalSettingsTab()
     {
         ImGui::Spacing();
@@ -3296,6 +3410,7 @@ namespace UI::ModLoaderWindow
         {
             UI::Theme::Icons::Plugins,
             UI::Theme::Icons::Config,
+            UI::Theme::Icons::Keys,
             UI::Theme::Icons::Browse,
             UI::Theme::Icons::Settings,
             UI::Theme::Icons::Logging,
@@ -3310,6 +3425,7 @@ namespace UI::ModLoaderWindow
         {
             "Plugins",
             "Config",
+            "Keys",
             "Browse",
             "Settings",
             "Logging",
@@ -3320,6 +3436,7 @@ namespace UI::ModLoaderWindow
         {
             "Plugins (1) -- load, unload and reload installed plugins",
             "Plugin Config (2) -- edit each plugin's own settings and keybinds",
+            "Keys -- every key the mods use, who uses it, and which ones clash",
             "Browse -- plugins that work with the ModLoader, and where to get them",
             "Settings (3) -- HUD overlays, auto-update and diagnostics",
             "Logging (4) -- log levels for the loader, the game and each plugin",
@@ -3356,6 +3473,7 @@ namespace UI::ModLoaderWindow
         {
         case kTabPlugins:  RenderPluginsTab();        break;
         case kTabConfig:   RenderConfigTab(imgui);    break;
+        case kTabKeys:     RenderKeysTab();           break;
         case kTabSettings: RenderGlobalSettingsTab(); break;
         case kTabLogging:  UI::LoggingTab::Render();  break;
         case kTabTheme:    RenderThemeTab();          break;
