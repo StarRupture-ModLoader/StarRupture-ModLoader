@@ -155,62 +155,11 @@ namespace Hooks::GObjectWalk
 		}
 	}
 
-	// A wanted name as an FName, looked up once per call, so each object is
-	// compared by two integers instead of by a string built from its name.
-	// use = false: compare strings, as before.
-	struct WantedName
-	{
-		bool     use = false;
-		int32_t  index = 0;
-		uint32_t number = 0;
-	};
-
-	static bool IsAscii(std::string_view text)
-	{
-		for (const char c : text)
-		{
-			if (static_cast<unsigned char>(c) >= 0x80)
-				return false;
-		}
-		return true;
-	}
-
-	// The engine's find lookup answers for plain ASCII object and class names.
-	// Anything else stays on the string compare: a '/' (the string path cuts a
-	// package's name to what follows it, an FName holds the whole path), "None"
-	// (index 0 is also what a miss returns), other characters, and a build
-	// where the lookup is not available.
+	// The wanted name as an FName (see ResolveWantedName): the engine's find
+	// lookup answers for it, or the string compare stays.
 	static WantedName ResolveWanted(const char* text)
 	{
-		WantedName wanted;
-		const std::string_view view(text);
-		if (view.empty() || view.find('/') != std::string_view::npos || !IsAscii(view))
-			return wanted;
-		if (_stricmp(std::string(SplitTrailingNumber(view).base).c_str(), "None") == 0)
-			return wanted;
-
-		bool available = true;
-		const FoundName found = ResolveWantedName(view, [&available](std::string_view part) -> FoundName
-		{
-			int32_t index = 0;
-			uint32_t number = 0;
-			if (!SdkGlobals::FindName(part, &index, &number))
-				available = false;
-			return { index, number };
-		});
-		if (!available)
-			return wanted;
-
-		wanted.use = true;
-		wanted.index = found.index;
-		wanted.number = found.number;
-		return wanted;
-	}
-
-	// The wanted name is in no object's name: nothing can match.
-	static bool MatchesNothing(const WantedName& wanted)
-	{
-		return wanted.use && IsNoneName(wanted.index, wanted.number);
+		return ResolveWantedName(text, SdkGlobals::FindName);
 	}
 
 	// Case-insensitive either way: the FName index is the name pool's

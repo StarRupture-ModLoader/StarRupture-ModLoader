@@ -1,6 +1,7 @@
 // Which object flags, and which FUObjectItem bit, keep an object from being
 // handed out of GObjects; how a wanted name is split into an FName's index
-// and number, and when two names are the same.
+// and number, which wanted names the name compare answers for, and when two
+// names are the same.
 
 #include "hooks/game/gobject_walk/object_liveness.h"
 #include "hooks/game/gobject_walk/object_name_match.h"
@@ -9,12 +10,14 @@
 
 using Hooks::GObjectWalk::IsDead;
 using Hooks::GObjectWalk::IsUnreachable;
-using Hooks::GObjectWalk::FoundName;
 using Hooks::GObjectWalk::IsNoneName;
+using Hooks::GObjectWalk::KeepsStringCompare;
+using Hooks::GObjectWalk::MatchesNothing;
 using Hooks::GObjectWalk::ResolveWantedName;
 using Hooks::GObjectWalk::SameName;
 using Hooks::GObjectWalk::SplitTrailingNumber;
 using Hooks::GObjectWalk::UnreachableBit;
+using Hooks::GObjectWalk::WantedName;
 using Flags = SDK::EObjectFlags;
 
 static int s_failed = 0;
@@ -38,28 +41,36 @@ static void CheckSplit(const char* text, const char* base, uint32_t number)
 }
 
 // A name pool with two entries, "Foo" (index 5) and "Foo_12" (index 6), behind
-// a find call like the engine's. cuts = the find cuts a trailing number off
-// the text itself, as FName(const wchar_t*, FNAME_Find) does.
-template <bool Cuts>
-static FoundName PoolFind(std::string_view text)
+// a find call like the engine's: it cuts a trailing number off the text itself,
+// as FName(const wchar_t*, FNAME_Find) does, and counts its calls.
+static int s_finds = 0;
+
+static bool PoolFind(std::string_view text, int32_t* index, uint32_t* number)
 {
-	uint32_t number = 0;
-	if (Cuts)
-	{
-		const auto split = SplitTrailingNumber(text);
-		text = split.base;
-		number = split.number;
-	}
-	if (text == "Foo")
-		return { 5, number };
-	if (text == "Foo_12")
-		return { 6, number };
-	return { 0, 0 };
+	++s_finds;
+	const auto split = SplitTrailingNumber(text);
+	*number = split.number;
+	if (split.base == "Foo")
+		*index = 5;
+	else if (split.base == "Foo_12")
+		*index = 6;
+	else
+		*index = 0, *number = 0;
+	return true;
 }
 
-static void CheckResolved(const char* what, FoundName got, int32_t index, uint32_t number)
+static bool NoFind(std::string_view, int32_t*, uint32_t*)
 {
-	Check(got.index == index && got.number == number, what);
+	++s_finds;
+	return false;
+}
+
+// The wanted text must resolve to this (use, index, number) and take this many find calls.
+static void CheckResolved(const char* what, const char* text, bool use, int32_t index, uint32_t number, int finds)
+{
+	s_finds = 0;
+	const WantedName got = ResolveWantedName(text, PoolFind);
+	Check(got.use == use && got.index == index && got.number == number && s_finds == finds, what);
 }
 
 static Flags Both(Flags a, Flags b)
@@ -123,23 +134,44 @@ int main()
 	Check(!IsNoneName(0, 1), "index 0 with a number is not a miss");
 	Check(!IsNoneName(5, 0), "any other index is not a miss");
 
-	// A wanted name through a find that cuts the number itself (the engine's) and
-	// through one that does not: the same answer either way.
-	CheckResolved("cutting find: a bare name", ResolveWantedName("Foo", PoolFind<true>), 5, 0);
-	CheckResolved("plain find: a bare name", ResolveWantedName("Foo", PoolFind<false>), 5, 0);
-	CheckResolved("cutting find: a numbered name", ResolveWantedName("Foo_3", PoolFind<true>), 5, 4);
-	CheckResolved("plain find: a numbered name", ResolveWantedName("Foo_3", PoolFind<false>), 5, 4);
-	CheckResolved("cutting find: a base that ends in a number", ResolveWantedName("Foo_12_3", PoolFind<true>), 6, 4);
-	CheckResolved("plain find: a base that ends in a number", ResolveWantedName("Foo_12_3", PoolFind<false>), 6, 4);
-	CheckResolved("cutting find: the bare base that ends in a number", ResolveWantedName("Foo_12", PoolFind<true>), 5, 13);
-	CheckResolved("plain find: the whole text is the pool entry", ResolveWantedName("Foo_12", PoolFind<false>), 6, 0);
-	CheckResolved("cutting find: not in the pool", ResolveWantedName("Bar_3", PoolFind<true>), 0, 0);
-	CheckResolved("plain find: not in the pool", ResolveWantedName("Bar_3", PoolFind<false>), 0, 0);
-	CheckResolved("plain find: a number on a name not in the pool", ResolveWantedName("Foo_x_3", PoolFind<false>), 0, 0);
-	CheckResolved("an empty text finds nothing", ResolveWantedName("", PoolFind<true>), 0, 0);
-	// A find that answers a cut base with a number is not taken for the base.
-	CheckResolved("a base that comes back numbered is not taken",
-		ResolveWantedName("Foo_12_3", [](std::string_view text) { return text == "Foo_12" ? FoundName{ 6, 2 } : FoundName{ 0, 0 }; }), 0, 0);
+	// A wanted name through the engine's find, which cuts the number itself: one
+	// find call per name, a hit or a miss.
+	CheckResolved("a bare name", "Foo", true, 5, 0, 1);
+	CheckResolved("a numbered name", "Foo_3", true, 5, 4, 1);
+	CheckResolved("a base that ends in a number", "Foo_12_3", true, 6, 4, 1);
+	CheckResolved("the bare base that ends in a number", "Foo_12", true, 5, 13, 1);
+	CheckResolved("not in the pool: found nothing", "Bar", true, 0, 0, 1);
+	CheckResolved("a numbered name not in the pool: one find, no second try on the base", "Bar_3", true, 0, 0, 1);
+	CheckResolved("a number on a base not in the pool", "Foo_x_3", true, 0, 0, 1);
+	CheckResolved("starts with None but is another name", "Nonesuch_3", true, 0, 0, 1);
+	CheckResolved("ends in None but is another name", "Foo_None", true, 0, 0, 1);
+	CheckResolved("None with other text before the number", "None_x", true, 0, 0, 1);
+
+	// Texts that stay on the string compare never call the find.
+	CheckResolved("an empty text", "", false, 0, 0, 0);
+	CheckResolved("a package path", "/Game/Maps/Foo", false, 0, 0, 0);
+	CheckResolved("a slash after a name", "Foo/Bar_3", false, 0, 0, 0);
+	CheckResolved("a script path", "/Script/Engine", false, 0, 0, 0);
+	CheckResolved("non-ASCII text", "Fo\xC3\xB6", false, 0, 0, 0);
+	CheckResolved("a non-ASCII byte alone", "\x80", false, 0, 0, 0);
+	CheckResolved("None", "None", false, 0, 0, 0);
+	CheckResolved("none in lower case", "none", false, 0, 0, 0);
+	CheckResolved("NONE in upper case", "NONE", false, 0, 0, 0);
+	CheckResolved("None with an instance number", "None_5", false, 0, 0, 0);
+	CheckResolved("None_0", "None_0", false, 0, 0, 0);
+	Check(KeepsStringCompare("Foo/Bar") && KeepsStringCompare("") && KeepsStringCompare("None_7"), "the string-compare gate says so");
+	Check(!KeepsStringCompare("Foo") && !KeepsStringCompare("Foo_12_3") && !KeepsStringCompare("Nonesuch"), "an ordinary name passes the gate");
+
+	// No find in this build: the string compare, and no object is ruled out.
+	s_finds = 0;
+	const WantedName unavailable = ResolveWantedName("Foo_3", NoFind);
+	Check(!unavailable.use && s_finds == 1, "no find available: the string compare");
+	Check(!MatchesNothing(unavailable), "no find available: nothing is ruled out");
+
+	// A name the pool has none of matches no object; a found name or the string compare does not.
+	Check(MatchesNothing(ResolveWantedName("Bar_3", PoolFind)), "a name not in the pool matches nothing");
+	Check(!MatchesNothing(ResolveWantedName("Foo_3", PoolFind)), "a name in the pool can match");
+	Check(!MatchesNothing(ResolveWantedName("None", PoolFind)), "the string-compare texts are never ruled out");
 
 	std::printf("%d failed\n", s_failed);
 	return s_failed ? 1 : 0;
