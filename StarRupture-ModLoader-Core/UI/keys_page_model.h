@@ -3,7 +3,8 @@
 // What the loader's Keys page lists, with no ImGui, no Windows and no registry
 // types, so joining, clash grouping, sorting and searching can be unit tested.
 // The page feeds it plain data: the registered keys, the plugins' Keybind
-// settings and the keys plugins declared in words.
+// settings and the keys plugins declared in words, and a copy of the loader's
+// key modes (named on/off states a key can be tied to).
 //
 // Combinations are compared through NormalizeCombo, which mirrors how the
 // registry reads a combination string (hooks/input/keybind_registry.cpp,
@@ -26,7 +27,10 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
+
+#include "../hooks/input/key_modes_rules.h"
 
 namespace UI::KeysPageModel
 {
@@ -34,6 +38,12 @@ namespace UI::KeysPageModel
     // no loaded plugin.
     inline constexpr const char* kLoaderModName  = "ModLoader";
     inline constexpr const char* kUnknownModName = "Unknown";
+
+    // Step 1 of key modes shows what a mod says and holds nothing back. Step 2
+    // makes the loader hold a key back while a takeover mode that uses it is on;
+    // that one change flips this and the page then says "Takes this key" and
+    // "Held back" instead of the neutral "Also used by".
+    inline constexpr bool kModesHoldKeysBack = false;
 
     enum class Source { Registered, Declared };
     enum class SortBy { Key, Mod };
@@ -73,6 +83,31 @@ namespace UI::KeysPageModel
         std::string mod;
         std::string combo;
         std::string description;
+        std::string mode;          // the mode it works in; "" (or a mode nobody declared) is always
+    };
+
+    // One mode of the loader's table: a dotted id ("building.replace"), the label
+    // the player reads, its path for the tooltip ("Building > Replacing a rail
+    // piece"), the plugin that declared it ("" for the loader) and whether it is
+    // on now. Passed in as a copy, so the model never reads the registry.
+    struct ModeInfo
+    {
+        std::string id;
+        std::string label;
+        std::string path;
+        std::string owner;
+        bool        on = false;
+    };
+    using ModeTable = std::vector<ModeInfo>;
+
+    // A mode a row works in, as the row shows it.
+    struct RowMode
+    {
+        std::string id;
+        std::string label;
+        std::string path;
+        std::string owner;
+        bool        on = false;
     };
 
     // --- Output ---
@@ -92,6 +127,7 @@ namespace UI::KeysPageModel
         bool        onRelease    = false;
         bool        noClash      = false;
         uint64_t    regId        = 0;
+        std::vector<RowMode> modes;   // empty = always
     };
 
     namespace Detail
@@ -341,9 +377,14 @@ namespace UI::KeysPageModel
     //  - A declared key attaches its description to the registered rows of the
     //    same mod and combination that have none, else it is a row of its own
     //    (Source::Declared, no setting). Declared twice by one mod is one row.
+    //  - A declared key with a mode (one the table knows; any other counts as
+    //    always) puts the mode on its row. The same mod and combination in
+    //    several modes with one description is one row listing them all; a
+    //    different description is a row of its own.
     inline std::vector<KeyRow> BuildRows(const std::vector<Registration>& registrations,
                                          const std::vector<SettingRow>&   settings,
-                                         const std::vector<Declared>&     declared)
+                                         const std::vector<Declared>&     declared,
+                                         const ModeTable&                 modes = ModeTable())
     {
         std::vector<KeyRow> rows;
         rows.reserve(registrations.size() + declared.size());
@@ -409,6 +450,10 @@ namespace UI::KeysPageModel
             rows.push_back(std::move(row));
         }
 
+        // What each row has taken from declarations so far.
+        struct DeclState { bool any = false; bool always = false; std::string description; };
+        std::vector<DeclState> state(rows.size());
+
         for (const Declared& d : declared)
         {
             std::string norm = NormalizeCombo(d.combo);
@@ -418,14 +463,38 @@ namespace UI::KeysPageModel
             bool loaderOwned = false;
             const std::string mod = Detail::DisplayMod(d.mod, loaderOwned);
 
+            const ModeInfo* mode = nullptr;
+            if (!d.mode.empty())
+                for (const ModeInfo& m : modes)
+                    if (m.id == d.mode) { mode = &m; break; }
+            const RowMode rowMode = mode ? RowMode{ mode->id, mode->label, mode->path.empty() ? mode->label : mode->path, mode->owner, mode->on } : RowMode();
+
             bool joined = false;
-            for (KeyRow& row : rows)
+            for (size_t r = 0; r < rows.size(); ++r)
             {
+                KeyRow& row = rows[r];
                 if (row.normalized != norm || !Detail::EqualNoCase(row.mod, mod))
                     continue;
-                joined = true;
-                if (row.description.empty())
-                    row.description = d.description;
+                DeclState& st = state[r];
+                if (!st.any)
+                {
+                    st.any = true;
+                    st.always = !mode;
+                    st.description = d.description;
+                    if (row.description.empty())
+                        row.description = d.description;
+                    if (mode)
+                        row.modes.push_back(rowMode);
+                    joined = true;
+                }
+                else if (!mode)
+                    joined = true;
+                else if (!st.always && st.description == d.description)
+                {
+                    joined = true;
+                    if (std::none_of(row.modes.begin(), row.modes.end(), [&](const RowMode& m) { return m.id == rowMode.id; }))
+                        row.modes.push_back(rowMode);
+                }
             }
             if (joined)
                 continue;
@@ -437,64 +506,219 @@ namespace UI::KeysPageModel
             row.description = d.description;
             row.loaderOwned = loaderOwned;
             row.source      = Source::Declared;
+            if (mode)
+                row.modes.push_back(rowMode);
             rows.push_back(std::move(row));
+            state.push_back({ true, !mode, d.description });
         }
         return rows;
     }
 
-    // For each row, a clash group number from 1 or 0 for none. Two or more
-    // distinct keys on one normalized combination (and the same press or
-    // release) are a clash, whatever mods they belong to, declared ones
-    // included. A plain key and the same key with modifiers are different
-    // combinations. Rows with the same non-zero regId are one key. Quadratic,
-    // which is fine for the few hundred rows a page holds.
-    inline std::vector<int> MarkClashes(const std::vector<KeyRow>& rows)
+    // "Always" or the labels of the row's modes joined with " / ".
+    inline std::string WhenText(const KeyRow& row)
+    {
+        if (row.modes.empty())
+            return "Always";
+        std::string out;
+        for (const RowMode& m : row.modes)
+            out += (out.empty() ? "" : " / ") + m.label;
+        return out;
+    }
+
+    enum class Rel { None, Clash, AWins, BWins };
+
+    // How two rows on one slot (same combination, both press or both release)
+    // relate through their modes. Every pair of modes is looked at, an always
+    // row counting as the mode "": a clash anywhere is a clash; one side taking
+    // the key everywhere is a win; no pair that can be on together is none.
+    // aLabels / bLabels are the labels of the modes that take the key.
+    struct RowRelation
+    {
+        Rel                      rel = Rel::None;
+        std::vector<std::string> aLabels;
+        std::vector<std::string> bLabels;
+    };
+
+    inline void AddOnce(std::vector<std::string>& v, const std::string& s)
+    {
+        if (std::find(v.begin(), v.end(), s) == v.end())
+            v.push_back(s);
+    }
+
+    inline RowRelation RelateRows(const KeyRow& a, const KeyRow& b)
+    {
+        using Hooks::Input::KeyModes::Overlap;
+        RowRelation out;
+        if (!Detail::SameSlot(a, b))
+            return out;
+        const std::vector<RowMode> always{ RowMode() };
+        const std::vector<RowMode>& ma = a.modes.empty() ? always : a.modes;
+        const std::vector<RowMode>& mb = b.modes.empty() ? always : b.modes;
+        bool clash = false, aWins = false, bWins = false;
+        for (const RowMode& x : ma)
+            for (const RowMode& y : mb)
+                switch (Hooks::Input::KeyModes::Relate(x.id, x.owner, y.id, y.owner))
+                {
+                case Overlap::Never: break;
+                case Overlap::Clash: clash = true; break;
+                case Overlap::AWins: aWins = true; AddOnce(out.aLabels, x.label); break;
+                case Overlap::BWins: bWins = true; AddOnce(out.bLabels, y.label); break;
+                }
+        if (clash || (aWins && bWins)) out.rel = Rel::Clash;
+        else if (aWins)                out.rel = Rel::AWins;
+        else if (bWins)                out.rel = Rel::BWins;
+        return out;
+    }
+
+    // What the dim note says. partners: every other mod that shares the key
+    // without a clash. beaten: mods whose rows this one takes the key from;
+    // beatenBy: mods whose rows hold this one back, while beatenByWhile.
+    struct NoteParts
+    {
+        std::vector<std::string> partners;
+        std::vector<std::string> beaten;
+        std::vector<std::string> beatenBy;
+        std::vector<std::string> beatenByWhile;
+    };
+
+    inline std::string JoinWith(const std::vector<std::string>& v, const char* sep)
+    {
+        std::string out;
+        for (const std::string& s : v)
+            out += (out.empty() ? "" : sep) + s;
+        return out;
+    }
+
+    // The note lines. With holdsBack false (step 1) nothing is held back, so
+    // every partner reads the same: "Also used by A, B".
+    inline std::vector<std::string> NoteLines(const NoteParts& p, bool holdsBack = kModesHoldKeysBack)
+    {
+        std::vector<std::string> lines;
+        if (!holdsBack)
+        {
+            if (!p.partners.empty())
+                lines.push_back("Also used by " + JoinWith(p.partners, ", "));
+            return lines;
+        }
+        if (!p.beaten.empty())
+            lines.push_back("Takes this key from " + JoinWith(p.beaten, ", "));
+        if (!p.beatenBy.empty())
+            lines.push_back("Held back while " + JoinWith(p.beatenByWhile, " / ") + " (" + JoinWith(p.beatenBy, ", ") + ")");
+        return lines;
+    }
+
+    struct RowNote
+    {
+        bool        clash = false;
+        std::string text;
+    };
+
+    struct Analysis
+    {
+        std::vector<int>                  groups;     // per row: clash group from 1, 0 for none
+        std::vector<std::vector<RowNote>> notes;      // per row: clash lines, then note lines
+        int                               clashRows = 0;
+    };
+
+    // Clashes and notes for every row, from RowRelation. Rows with the same
+    // non-zero regId are one key. Quadratic, fine for the few hundred rows a page holds.
+    inline Analysis Analyze(const std::vector<KeyRow>& rows, bool holdsBack = kModesHoldKeysBack)
     {
         const size_t n = rows.size();
-        std::vector<int>    group(n, 0);
-        std::vector<size_t> leader(n);
+        Analysis out;
+        out.groups.assign(n, 0);
+        out.notes.resize(n);
+        std::vector<size_t> parent(n);
+        for (size_t i = 0; i < n; ++i) parent[i] = i;
+        auto find = [&](size_t x) { while (parent[x] != x) x = parent[x] = parent[parent[x]]; return x; };
+        std::vector<char> inClash(n, 0);
+
         for (size_t i = 0; i < n; ++i)
         {
-            leader[i] = i;
-            for (size_t j = 0; j < i; ++j)
+            NoteParts parts;
+            for (size_t j = 0; j < n; ++j)
             {
-                if (Detail::SameSlot(rows[j], rows[i]))
-                {
-                    leader[i] = leader[j];
-                    break;
-                }
-            }
-        }
-
-        int nextGroup = 0;
-        for (size_t lead = 0; lead < n; ++lead)
-        {
-            if (leader[lead] != lead || rows[lead].normalized.empty())
-                continue;
-
-            size_t distinct = 0;
-            for (size_t m = lead; m < n; ++m)
-            {
-                if (leader[m] != lead)
+                if (i == j || (rows[i].regId != 0 && rows[i].regId == rows[j].regId))
                     continue;
-                bool seen = false;
-                if (rows[m].regId != 0)
+                const RowRelation r = RelateRows(rows[i], rows[j]);
+                if (r.rel == Rel::None)
+                    continue;
+                if (r.rel == Rel::Clash)
                 {
-                    for (size_t k = lead; k < m; ++k)
-                        if (leader[k] == lead && rows[k].regId == rows[m].regId) { seen = true; break; }
+                    inClash[i] = 1;
+                    parent[find(i)] = find(j);
+                    const std::string desc = rows[j].description.empty() ? std::string("no description") : rows[j].description;
+                    const std::string text = "Clash with " + rows[j].mod + ": " + desc + " (" + WhenText(rows[j]) + ")";
+                    if (std::none_of(out.notes[i].begin(), out.notes[i].end(), [&](const RowNote& x) { return x.text == text; }))
+                        out.notes[i].push_back({ true, text });
+                    continue;
                 }
-                if (!seen)
-                    ++distinct;
+                if (rows[j].mod == rows[i].mod)
+                    continue;
+                AddOnce(parts.partners, rows[j].mod);
+                if (r.rel == Rel::AWins) AddOnce(parts.beaten, rows[j].mod);
+                else
+                {
+                    AddOnce(parts.beatenBy, rows[j].mod);
+                    for (const std::string& l : r.bLabels) AddOnce(parts.beatenByWhile, l);
+                }
             }
-            if (distinct < 2)
-                continue;
-
-            ++nextGroup;
-            for (size_t m = lead; m < n; ++m)
-                if (leader[m] == lead)
-                    group[m] = nextGroup;
+            for (const std::string& line : NoteLines(parts, holdsBack))
+                out.notes[i].push_back({ false, line });
         }
-        return group;
+
+        int next = 0;
+        std::vector<int> number(n, 0);
+        for (size_t i = 0; i < n; ++i)
+        {
+            if (!inClash[i]) continue;
+            int& g = number[find(i)];
+            if (g == 0) g = ++next;
+            out.groups[i] = g;
+            ++out.clashRows;
+        }
+        return out;
+    }
+
+    // For each row, a clash group number from 1 or 0 for none: two rows on one
+    // combination whose modes can be on together with neither taking the key.
+    inline std::vector<int> MarkClashes(const std::vector<KeyRow>& rows)
+    {
+        return Analyze(rows).groups;
+    }
+
+    // The mod names that have a handler on the mouse wheel and declared no use
+    // of it (a combination ending in Wheel), in the order given, each once. The
+    // loader's own handlers ("") and ones no plugin owns ("unknown") are left out.
+    inline std::vector<std::string> WheelSilentMods(const std::vector<std::string>& wheelOwners,
+                                                    const std::vector<Declared>&    declared)
+    {
+        std::vector<std::string> out;
+        for (const std::string& owner : wheelOwners)
+        {
+            if (owner.empty() || owner == "unknown")
+                continue;
+            bool says = false;
+            for (const Declared& d : declared)
+            {
+                unsigned mods = 0;
+                std::string_view base;
+                const std::string norm = NormalizeCombo(d.combo);
+                Detail::SplitNormalized(norm, mods, base);
+                if (base == "wheel" && Detail::EqualNoCase(d.mod, owner)) { says = true; break; }
+            }
+            if (!says)
+                AddOnce(out, owner);
+        }
+        return out;
+    }
+
+    // The footer line, "" when every wheel mod says how it uses the wheel.
+    inline std::string WheelFooter(const std::vector<std::string>& silentMods)
+    {
+        if (silentMods.empty())
+            return std::string();
+        return "Some mods don't say how they use the mouse wheel: " + JoinWith(silentMods, ", ") + ".";
     }
 
     // Stable. By key: F-keys by number (F1, F2, ... F10), then single letters,
@@ -524,7 +748,7 @@ namespace UI::KeysPageModel
         rows = std::move(sorted);
     }
 
-    // The positions of the rows whose combo, mod or description contain the
+    // The positions of the rows whose combo, mod, description or mode label contain the
     // query, ignoring case. An empty query (or only spaces) matches every row.
     inline std::vector<size_t> FilterRows(const std::vector<KeyRow>& rows, std::string_view query)
     {
@@ -535,7 +759,8 @@ namespace UI::KeysPageModel
             const KeyRow& r = rows[i];
             if (Detail::ContainsNoCase(r.combo, query) ||
                 Detail::ContainsNoCase(r.mod, query) ||
-                Detail::ContainsNoCase(r.description, query))
+                Detail::ContainsNoCase(r.description, query) ||
+                std::any_of(r.modes.begin(), r.modes.end(), [&](const RowMode& m) { return Detail::ContainsNoCase(m.label, query); }))
                 hits.push_back(i);
         }
         return hits;

@@ -23,6 +23,7 @@
 #include "plugin_scan_window.h"
 #include "hook_failure_window.h"
 #include "hooks/input/keybind_registry.h"
+#include "hooks/input/key_modes.h"
 #include "hooks/input/declared_keys.h"
 #include "hooks/input/mouse_wheel_registry.h"
 #include "console_window.h"
@@ -2059,10 +2060,14 @@ namespace UI::ModLoaderWindow
             reg.description = "Reacts to the mouse wheel. Which combinations it uses is not listed unless the mod declares them.";
             reg.noClash     = true;
             out.registrations.push_back(std::move(reg));
+            out.wheelOwners.push_back(w.ownerPlugin);
         }
 
         for (Hooks::Input::DeclaredKeyInfo& d : Hooks::Input::EnumerateDeclaredKeys())
-            out.declared.push_back({std::move(d.ownerPlugin), std::move(d.combo), std::move(d.description)});
+            out.declared.push_back({std::move(d.ownerPlugin), std::move(d.combo), std::move(d.description), std::move(d.mode)});
+
+        for (Hooks::Input::ModeEntry& m : Hooks::Input::EnumerateModes())
+            out.modes.push_back({std::move(m.name), std::move(m.label), std::move(m.labelChain), std::move(m.ownerPlugin), m.on});
 
         static const PluginInfo* infos[64];
         const int total = PluginManager::GetLoadedPluginInfos(infos, 64);
@@ -2108,6 +2113,7 @@ namespace UI::ModLoaderWindow
         mix(Hooks::Input::GetRegistrationRevision());
         mix(Hooks::MouseWheel::GetRevision());
         mix(Hooks::Input::DeclaredKeys::Revision());
+        mix(Hooks::Input::KeyModes::Revision());
 
         static const PluginInfo* infos[64];
         const int total = PluginManager::GetLoadedPluginInfos(infos, 64);

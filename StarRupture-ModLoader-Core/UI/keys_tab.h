@@ -16,6 +16,7 @@
 #include "keys_page_model.h"
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace UI::KeysTab
@@ -25,6 +26,8 @@ namespace UI::KeysTab
         std::vector<KeysPageModel::Registration> registrations;
         std::vector<KeysPageModel::SettingRow>   settings;
         std::vector<KeysPageModel::Declared>     declared;
+        KeysPageModel::ModeTable                 modes;        // a copy of the loader's key modes
+        std::vector<std::string>                 wheelOwners;  // the mod that owns each wheel handler
     };
 
     // Fills `out` with what is registered now. Called only when `stamp` (below)
