@@ -71,6 +71,13 @@ namespace UI::GlobalSettings
     bool GetKeyboardNavigation();
     void SetKeyboardNavigation(bool v);
 
+    // [UI] HoldKeysBack -- the loader holds a key back from a mod while a key mode
+    // says the key is not that mod's now (see hooks/input/key_hold_rules.h). Default
+    // on. Off restores delivery as before key modes. Any thread; written only when
+    // the player changes it.
+    bool GetHoldKeysBack();
+    void SetHoldKeysBack(bool v);
+
     // [Plugins] RestartCrashed -- after the crash guard switches a plugin off,
     // reload it a few seconds later, if its load and unload settings allow it
     // (plugins/crash_restart.h). Default on. Read on the game thread.

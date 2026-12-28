@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // ---------------------------------------------------------------------------
@@ -52,6 +53,7 @@ namespace Hooks::Input::KeyHold
 		std::vector<int>      fullOn;           // indexes into modes: full takeovers that are on
 		std::vector<Pair>     shared;
 		std::vector<uint64_t> tracked;          // plugins that have finished initialising
+		std::vector<std::string> names;         // their names, parallel to tracked
 		std::vector<uint64_t> denied;           // plugins the joined server turned off
 	};
 
@@ -90,6 +92,23 @@ namespace Hooks::Input::KeyHold
 			return a < 0 || PlainState(v, a)
 				|| KeyModes::IsAncestor(v.modes[static_cast<size_t>(a)].name, v.modes[static_cast<size_t>(m)].name);
 		}
+	}
+
+	inline char LowerAscii(char c) { return (c >= 'A' && c <= 'Z') ? static_cast<char>(c + 32) : c; }
+
+	// The tracked plugin with this name (any case), or 0.
+	inline uint64_t IdOfName(const View& v, std::string_view name)
+	{
+		for (size_t i = 0; i < v.names.size() && i < v.tracked.size(); ++i)
+		{
+			const std::string& n = v.names[i];
+			if (n.size() != name.size()) continue;
+			bool same = true;
+			for (size_t c = 0; same && c < n.size(); ++c)
+				same = LowerAscii(n[c]) == LowerAscii(name[c]);
+			if (same) return v.tracked[i];
+		}
+		return 0;
 	}
 
 	// The verdict for plugin `p` getting the key combination `combo` (an id from the registry).

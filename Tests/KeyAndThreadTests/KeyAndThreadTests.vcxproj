@@ -104,6 +104,7 @@
     <ClCompile Include="$(CoreDir)hooks\input\keybind_registry.cpp" />
     <ClCompile Include="$(CoreDir)hooks\input\declared_keys.cpp" />
     <ClCompile Include="$(CoreDir)hooks\input\key_modes.cpp" />
+    <ClCompile Include="$(CoreDir)hooks\input\key_hold.cpp" />
     <ClCompile Include="$(CoreDir)plugins\plugin_guard.cpp" />
     <ClCompile Include="$(CoreDir)plugins\plugin_call_gate.cpp" />
     <ClCompile Include="$(CoreDir)core\ui_state.cpp" />

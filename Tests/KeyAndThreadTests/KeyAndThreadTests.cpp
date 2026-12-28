@@ -11,6 +11,7 @@
 #include "hooks/input/declared_keys.h"
 #include "hooks/input/key_modes.h"
 #include "hooks/input/key_hold_rules.h"
+#include "hooks/input/key_hold.h"
 #include "plugins/plugin_guard.h"
 #include "utils/game_thread_dispatch.h"
 #include "plugins/plugin_timing.h"
@@ -1826,6 +1827,79 @@ static void KeyHoldRules()
 }
 
 // The declarations behind the hold-back: full takeover, shared keys, the reserved name, the live-input test.
+// Combination ids, and the published view: when it is rebuilt and when it is left alone.
+static void KeyHoldView()
+{
+    using namespace Hooks::Input;
+    CHECK(ComboId("F7") != 0 && ComboId("F7") == ComboId(EModKey::F7, EModKeyMod_None));
+    CHECK(ComboId("ctrl + f7") == ComboId(EModKey::F7, EModKeyMod_Ctrl));
+    CHECK(ComboId("Shift+Ctrl+G") == ComboId("ctrl+shift+g"));
+    CHECK(ComboId("F7") != ComboId("Ctrl+F7") && ComboId("F7") != ComboId("F8"));
+    CHECK(ComboId("Alt+Wheel") == WheelComboId(EModKeyMod_Alt));
+    CHECK(WheelComboId(EModKeyMod_None) != ComboId("F7"));
+    CHECK(ComboId("Nonsense") == 0 && ComboId("") == 0 && ComboId(nullptr) == 0);
+
+    TestDoubles::holdKeysBack = true;
+    KeyModes::Declare(kPluginA, "cam.editor", "Editor");
+    DeclaredKeys::Declare(kPluginA, "G", "Move", "cam.editor");
+    KeyHold::Refresh();
+    const auto first = KeyHold::Current();
+    CHECK(first && first->enabled && first->uses.size() == 1 && first->uses[0].mode >= 0);
+    CHECK(first && first->uses[0].comboId == ComboId("G") && first->uses[0].owner == KeyHold::IdOf(kPluginA));
+    KeyHold::Refresh();
+    CHECK(KeyHold::Current() == first);                                  // nothing moved: the same object
+
+    DeclaredKeys::Declare(kPluginA, "H", "Other", "cam.editor");         // a table moved
+    KeyHold::Refresh();
+    const auto second = KeyHold::Current();
+    CHECK(second != first && second && second->uses.size() == 2);
+
+    TestDoubles::holdKeysBack = false;                                   // the setting is a trigger too
+    KeyHold::Refresh();
+    CHECK(KeyHold::Current() != second && !KeyHold::Current()->enabled);
+    CHECK(!KeyHold::JudgeFor(KeyHold::Current().get(), kPluginA, ComboId("G")).held);
+    TestDoubles::holdKeysBack = true;
+    KeyHold::Refresh();
+
+    const auto beforeGuard = KeyHold::Current();
+    const uint32_t revision = PluginGuard::Revision();
+    HMODULE self = GetModuleHandleW(nullptr);
+    PluginGuard::Track(self, "A");
+    CHECK(PluginGuard::Revision() != revision);
+    KeyHold::Refresh();
+    CHECK(KeyHold::Current() != beforeGuard);                            // a plugin tracked: rebuilt
+    const auto beforeDeny = KeyHold::Current();
+    PluginGuard::SetDenied({ "A" });
+    KeyHold::Refresh();
+    CHECK(KeyHold::Current() != beforeDeny);                             // a denied change: rebuilt
+    PluginGuard::SetDenied({});
+    PluginGuard::Untrack(self);
+
+    const auto beforeGen = KeyHold::Current();
+    ++TestDoubles::pluginGeneration;                                     // a plugin loaded or reloaded
+    KeyHold::Refresh();
+    CHECK(KeyHold::Current() != beforeGen);
+
+    // A held-back line is logged once per (owner, combo, mode, reason), and forgotten with the plugin.
+    KeyHold::View v;
+    v.modes.push_back({ "cam.editor", 0, false, true, false });
+    v.tracked = { KeyHold::IdOf(kPluginA) };
+    v.names   = { "A" };
+    const Hooks::Input::KeyHold::Verdict held{ true, Hooks::Input::KeyHold::Reason::OwnModeOff, 0 };
+    const size_t logged = KeyHold::LoggedCount();
+    for (int i = 0; i < 10; ++i)
+        KeyHold::NoteHeld(v, kPluginA, ComboId("G"), "G", held);
+    CHECK(KeyHold::LoggedCount() == logged + 1);
+    KeyHold::NoteHeld(v, kPluginA, ComboId("H"), "H", held);
+    CHECK(KeyHold::LoggedCount() == logged + 2);
+    KeyHold::ForgetModule(kPluginA);
+    CHECK(KeyHold::LoggedCount() == logged);
+
+    KeyModes::ForgetModule(kPluginA);
+    DeclaredKeys::ForgetModule(kPluginA);
+    KeyHold::Refresh();
+}
+
 static void KeyHoldDeclarations()
 {
     using namespace Hooks::Input;
@@ -2119,6 +2193,7 @@ int main()
     RunTest("KeyModes: which uses of one combo can overlap and who wins", KeyModeRules);
     RunTest("KeyHold: the hold-back decision table", KeyHoldRules);
     RunTest("KeyHold: full takeover, shared keys, reserved name, live input", KeyHoldDeclarations);
+    RunTest("KeyHold: combination ids, the view is rebuilt only on a change", KeyHoldView);
     RunTest("KeyModes: a callback registered while its mode is on hears it once", KeyModeLateSubscriber);
     RunTest("KeyModes: a callback unregistered by an earlier one is not called", KeyModeUnregisterInsideCallback);
     RunTest("KeyModes: a callback may set, declare, unregister and tick", KeyModeReentrantCallback);

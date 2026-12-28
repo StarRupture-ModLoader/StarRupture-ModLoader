@@ -73,6 +73,13 @@ namespace Hooks::Input
 	// test IsKeyHeld makes. False with the overlay off and before its first frame. Any thread.
 	bool IsKeyInputLive();
 
+	// A number for a key combination, equal for equal combinations however they were
+	// written (the registry's key and modifiers, or the text a plugin declared, read as
+	// the Keys page reads it). 0 = not a combination. The wheel has a key part of its own.
+	uint32_t ComboId(EModKey key, EModKeyModifiers mods);
+	uint32_t WheelComboId(EModKeyModifiers mods);
+	uint32_t ComboId(const char* combo);
+
 	// Formats a combo string into outBuf (e.g. "Ctrl+F5"). Returns outBuf.
 	// mods == EModKeyMod_None produces just the key name.
 	const char* FormatComboString(EModKey key, EModKeyModifiers mods, char* outBuf, size_t outLen);

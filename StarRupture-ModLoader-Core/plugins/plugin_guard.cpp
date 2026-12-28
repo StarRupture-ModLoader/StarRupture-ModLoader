@@ -38,6 +38,7 @@ namespace PluginGuard
 	static Slot                  s_slots[kMaxModules];
 	static std::atomic<int>      s_offCount{ 0 };   // slots with off set: IsOff's fast path
 	static std::atomic<int>      s_deniedCount{ 0 }; // slots with denied set: IsDenied's fast path
+	static std::atomic<uint32_t> s_revision{ 0 };    // bumped when a plugin is tracked, untracked or its denied state moves
 	static std::atomic<Reporter> s_reporter{ nullptr };
 	static std::mutex            s_mutex;           // Track, Untrack, switching a plugin off, s_deniedNames
 	static std::vector<std::string> s_deniedNames;
@@ -145,6 +146,7 @@ namespace PluginGuard
 			s_deniedCount.fetch_add(1);
 		PluginTiming::Reset(static_cast<int>(free - s_slots));
 		free->base.store(base, std::memory_order_release);
+		++s_revision;
 	}
 
 	void Untrack(HMODULE module)
@@ -162,6 +164,7 @@ namespace PluginGuard
 				s_offCount.fetch_sub(1);
 			if (s.denied.exchange(false))
 				s_deniedCount.fetch_sub(1);
+			++s_revision;
 			return;
 		}
 	}
@@ -208,7 +211,13 @@ namespace PluginGuard
 			if (denied)
 				newlyDenied.push_back(reinterpret_cast<HMODULE>(base));
 		}
+		++s_revision;
 		return newlyDenied;
+	}
+
+	uint32_t Revision()
+	{
+		return s_revision.load(std::memory_order_relaxed);
 	}
 
 	bool IsDenied(const void* address)

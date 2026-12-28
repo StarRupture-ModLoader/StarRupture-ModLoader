@@ -189,6 +189,12 @@
     <ClInclude Include="hooks\input\declared_keys.h">
       <Filter>Source Files\hooks\input</Filter>
     </ClInclude>
+    <ClInclude Include="hooks\input\key_hold.h">
+      <Filter>Source Files\hooks\input</Filter>
+    </ClInclude>
+    <ClInclude Include="hooks\input\key_hold_rules.h">
+      <Filter>Source Files\hooks\input</Filter>
+    </ClInclude>
     <ClInclude Include="hooks\input\key_modes.h">
       <Filter>Source Files\hooks\input</Filter>
     </ClInclude>
@@ -786,6 +792,9 @@
       <Filter>Source Files\hooks\input</Filter>
     </ClCompile>
     <ClCompile Include="hooks\input\declared_keys.cpp">
+      <Filter>Source Files\hooks\input</Filter>
+    </ClCompile>
+    <ClCompile Include="hooks\input\key_hold.cpp">
       <Filter>Source Files\hooks\input</Filter>
     </ClCompile>
     <ClCompile Include="hooks\input\key_modes.cpp">

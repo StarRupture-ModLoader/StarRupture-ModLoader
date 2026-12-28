@@ -2,6 +2,8 @@
 #include "keybind_registry.h"
 #include "declared_keys.h"
 #include "key_modes.h"
+#include "key_hold.h"
+#include "UI/keys_page_model.h"
 #include "hooks/game/text_input_focus/text_input_focus.h"
 #include "UI/imgui_backend.h"
 #include "logging/logger.h"
@@ -175,6 +177,7 @@ namespace Hooks::Input
 		EModKey key;
 		EModKeyEvent event;
 		PluginKeybindCallback callback;
+		HMODULE owner = nullptr;   // the tracked plugin the callback lives in; null for any other
 	};
 
 	// Named-combo entries: registered via RegisterKeybindByName("Ctrl+F5", ...).
@@ -201,6 +204,8 @@ namespace Hooks::Input
 		// only name the plugin ever knew, for every plugin, without an interface
 		// change or any of them being aware this problem existed.
 		char originalComboStr[64];
+
+		HMODULE owner = nullptr;   // the tracked plugin the callback lives in; null for any other. A rebind keeps it.
 	};
 
 	// Advanced-combo entries: registered via RegisterKeybindCombo (enum + explicit mods).
@@ -211,6 +216,7 @@ namespace Hooks::Input
 		EModKeyModifiers mods;
 		EModKeyEvent     event;
 		PluginKeybindComboCallback callback;
+		HMODULE owner = nullptr;   // the tracked plugin the callback lives in; null for any other
 	};
 
 	static std::vector<CallbackEntry>      s_callbacks;
@@ -271,6 +277,7 @@ namespace Hooks::Input
 		}
 		DeclaredKeys::ForgetModule(module);   // v85: what it declared goes too
 		KeyModes::ForgetModule(module);       // v85: its modes go off, its mode callbacks go
+		KeyHold::ForgetModule(module);        // v85: its held-back log lines go
 	}
 
 	// -----------------------------------------------------------------------
@@ -487,6 +494,51 @@ namespace Hooks::Input
 	}
 
 	// -----------------------------------------------------------------------
+	// Combination ids
+	// -----------------------------------------------------------------------
+	static constexpr uint32_t kWheelKeyId = 0xFFFF;   // the wheel is not an EModKey: a reserved key part
+
+	static uint32_t MakeComboId(uint32_t keyPart, EModKeyModifiers mods)
+	{
+		return keyPart | ((static_cast<uint32_t>(mods) & 7u) << 16);
+	}
+
+	uint32_t ComboId(EModKey key, EModKeyModifiers mods)
+	{
+		return key == EModKey::Unknown ? 0 : MakeComboId(static_cast<uint32_t>(key) + 1, mods);
+	}
+
+	uint32_t WheelComboId(EModKeyModifiers mods)
+	{
+		return MakeComboId(kWheelKeyId, mods);
+	}
+
+	uint32_t ComboId(const char* combo)
+	{
+		if (!combo || !*combo)
+			return 0;
+
+		// The text the Keys page compares by: lower case, modifiers in a fixed order, key last.
+		std::string rest = UI::KeysPageModel::NormalizeCombo(combo);
+		EModKeyModifiers mods = EModKeyMod_None;
+		for (;;)
+		{
+			const size_t plus = rest.find('+');
+			if (plus == std::string::npos)
+				break;
+			const std::string word = rest.substr(0, plus);
+			if      (word == "ctrl")  mods = static_cast<EModKeyModifiers>(mods | EModKeyMod_Ctrl);
+			else if (word == "shift") mods = static_cast<EModKeyModifiers>(mods | EModKeyMod_Shift);
+			else if (word == "alt")   mods = static_cast<EModKeyModifiers>(mods | EModKeyMod_Alt);
+			else return 0;
+			rest.erase(0, plus + 1);
+		}
+		if (rest == "wheel")
+			return WheelComboId(mods);
+		return ComboId(NameToModKey(rest.c_str()), mods);
+	}
+
+	// -----------------------------------------------------------------------
 	// Registration
 	// -----------------------------------------------------------------------
 	void RegisterKeybind(EModKey key, EModKeyEvent event, PluginKeybindCallback callback)
@@ -502,6 +554,9 @@ namespace Hooks::Input
 			return;
 		}
 
+		// The owner is found before s_mutex: TrackedModuleOf asks the loader lock.
+		const HMODULE owner = PluginGuard::TrackedModuleOf(reinterpret_cast<const void*>(callback));
+
 		std::lock_guard<std::mutex> lock(s_mutex);
 
 		// Prevent duplicate registration of the same callback for the same key+event
@@ -511,7 +566,7 @@ namespace Hooks::Input
 				return;
 		}
 
-		s_callbacks.push_back({key, event, callback});
+		s_callbacks.push_back({key, event, callback, owner});
 		++s_revision;
 
 		const char* keyName = ModKeyToName(key);
@@ -559,6 +614,7 @@ namespace Hooks::Input
 
 		// All by-name registrations go into s_namedCombos so UpdateKeybindByName
 		// can always locate and patch them when the user rebinds via the config UI.
+		const HMODULE owner = PluginGuard::TrackedModuleOf(reinterpret_cast<const void*>(callback));   // before s_mutex
 		std::lock_guard<std::mutex> lock(s_mutex);
 		for (auto& e : s_namedCombos)
 		{
@@ -571,6 +627,7 @@ namespace Hooks::Input
 		entry.mods     = mods;
 		entry.event    = event;
 		entry.callback = callback;
+		entry.owner    = owner;
 		strncpy_s(entry.comboStr, combo, _TRUNCATE);
 		strncpy_s(entry.originalComboStr, combo, _TRUNCATE);
 		s_namedCombos.push_back(entry);
@@ -808,13 +865,14 @@ namespace Hooks::Input
 			return;
 		}
 
+		const HMODULE owner = PluginGuard::TrackedModuleOf(reinterpret_cast<const void*>(callback));   // before s_mutex
 		std::lock_guard<std::mutex> lock(s_mutex);
 		for (auto& e : s_comboCallbacks)
 		{
 			if (e.key == key && e.mods == mods && e.event == event && e.callback == callback)
 				return;
 		}
-		s_comboCallbacks.push_back({key, mods, event, callback});
+		s_comboCallbacks.push_back({key, mods, event, callback, owner});
 		++s_revision;
 
 		char combo[64];

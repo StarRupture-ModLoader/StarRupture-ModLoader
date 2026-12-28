@@ -15,6 +15,7 @@
 #include "../hooks/input/input_processor.h"
 #include "../hooks/input/input_hook.h"
 #include "../hooks/input/key_modes.h"
+#include "../hooks/input/key_hold.h"
 #include "../hooks/input/keybind_registry.h"
 #include "../hooks/input/mouse_wheel_registry.h"
 #include "../plugins/reload_policy.h"
@@ -347,6 +348,7 @@ void InitClientUI()
         // plugins that asked to hear of them.
         Hooks::Input::KeyModes::FeedLoaderState(uiState, menuRead, ShouldCaptureInputNow());
         Hooks::Input::KeyModes::Tick();
+        Hooks::Input::KeyHold::Refresh();   // the view the key dispatcher judges by, when anything it reads changed
 
         // Whether a game menu widget is under the cursor, for the widgets that
         // take the mouse only where none is. Read only while one is on screen;

@@ -118,6 +118,10 @@ namespace PluginGuard
 	// *switched is true when any tracked plugin went either way. Any thread.
 	std::vector<HMODULE> SetDenied(const std::vector<std::string>& names, bool* switched = nullptr);
 
+	// Changes whenever a plugin is tracked or untracked or the denied names change, so a
+	// cache built from them can tell when to look again. Any thread.
+	uint32_t Revision();
+
 	// What the player reads where a denied plugin is turned away.
 	inline constexpr const char* kDeniedReason =
 		"Turned off by this server's rules. Ask the server's admin.";
