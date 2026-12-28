@@ -126,7 +126,7 @@ or its update box, and in the log:
 
 ## The Mod Loader Window (client)
 
-- **F2** (rebindable: `OpenKey` under `[UI]` in `modloader.ini`) opens it. So does **MOD LOADER** in the game's main and pause menus, below OPTIONS.
+- **F2** (rebindable on the Keys tab and in Settings; saved as `OpenKey` under `[UI]` in `modloader.ini`) opens it. So does **MOD LOADER** in the game's main and pause menus, below OPTIONS.
 - **Esc** closes it. <sup>[✦](#msantoro12)</sup>
 - **1** to **5** open Plugins, Config, Settings, Logging and Theme while the window has the focus. They
   do nothing while a text box, a slider drag or a keybind capture is taking keys. <sup>[✦](#msantoro12)</sup>
@@ -279,6 +279,11 @@ Click **Mod** to group the page by mod, **Key** to go back (click it again to tu
 Where a key can be changed from here, its line has **Rebind**. Before it saves, the page tells you what the new
 key would clash with and lets you use it anyway, choose another key or cancel. Where a key cannot be changed
 here, the line says **Fixed**, and hovering it says why.
+
+The loader's own two keys can be rebound the same way: the one that opens this window (F2 unless you change it)
+and the one that opens the console (Tilde). Use **Rebind** on their lines here, or the two lines under
+**Keyboard** on the Settings tab. The new key works at once and is saved in `modloader.ini` (`OpenKey` under
+`[UI]` and under `[Console]`). If you pick a key a mod already uses, the page says so first, like it does for a mod's key.
 
 - A **clash** is two or more keys on the same combination, such as two mods that both use F7. Both rows are
   marked in orange and name the other mod. F7 and Ctrl+F7 are different combinations and do not clash. Two keys on one
@@ -1239,7 +1244,7 @@ these for you.
 | | `GameLogCategories` | `LogTemp Error,LogSkinnedMeshComp Error` | Servers only. `<category> <verbosity>` pairs, comma separated. Empty leaves the game log alone |
 | `[UI]` | `Enabled` | `1` | `0` turns the overlay off |
 | | `OffAfterDeviceLoss` | none | The loader sets it to `1` after the GPU device is lost: the overlay stays off for the next launch only, and the loader removes the key then. Don't set it yourself. Older loader versions set `Enabled=0` instead, which stays off until you set `Enabled=1` |
-| | `OpenKey` | `F2` | |
+| | `OpenKey` | `F2` | Opens this window. Set by **Rebind** on the Keys tab or in Settings, which writes it. Any key name, with Ctrl, Shift or Alt in front if you like. Anything else is ignored and F2 is used |
 | | `GameMenuEntry` | `1` | `0` removes the **MOD LOADER** menu row |
 | | `FontScale` | `1.00` | 0.75 to 5.00. Set by **Text Size** |
 | | `FontFamily` | `Arial` | `Default` if Arial is not installed. Set by **Font Family** |
@@ -1249,7 +1254,7 @@ these for you.
 | | `Disabled` | empty | Client only. Comma-separated plugin DLL names the loader does not load. Written by **Disable** and **Enable** on the [Browse tab](#browse-tab-) |
 | `[Images]` | `Preload` | `0` | `1` reads the picture sets that mods list in the background. Set by **Preload images from the game** |
 | `[Input]` | `SuppressKeybindsWhileTyping` | `1` | Keybinds ignore keys typed into a game text box |
-| `[Console]` | `OpenKey` | `Tilde` | |
+| `[Console]` | `OpenKey` | `Tilde` | Opens the console. Set by **Rebind** on the Keys tab or in Settings, like `[UI]` `OpenKey` |
 | | `ShowConsole` | `0` | `1` opens the [console window](#the-server-console-dedicated-server) at start, on a client or a server, like `-console`. Not written to a fresh file |
 | `[HUD]` | `ShowFPS`, `ShowWorldName`, `ShowPlayerPosition`, `ShowDebugValues` | `0` | The Settings toggles |
 | | `ShowLoaderBar` | `1` | `0` hides the loader bar. Set by **Show Loader Bar** |
