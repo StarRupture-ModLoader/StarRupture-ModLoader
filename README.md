@@ -270,10 +270,16 @@ splash have none. How a plugin declares these is in the SDK's `PluginDevelopment
 
 One list of every key the loader knows about: its own and the ones mods register. Each row shows the key,
 the mod it belongs to and what it does. Click **Key** or **Mod** to sort, type in the search box to
-filter by key, mod or description, and tick **Clashes only** to see just the trouble spots.
+filter by key, mod or description, and tick **With notes** to see just the rows that have a clash or a note.
 
 - A **clash** is two or more keys on the same combination, such as two mods that both use F7. Both rows are
-  marked in orange and name the other mod. F7 and Ctrl+F7 are different combinations and do not clash.
+  marked in orange and name the other mod. F7 and Ctrl+F7 are different combinations and do not clash. Two keys on one
+  combination only clash when they can be on at the same time.
+- **When** says in which state of the mod the key works ("Camera editor"), or "Always". A dot before it means that
+  state is on now. Hover it for the path of a state that sits under another ("Building > Replacing a rail piece").
+- A **note** is dim text, not a clash: "Also used by ..." names other mods that use the same key, such as a key that
+  only works in an editor next to one that always works. The loader holds nothing back yet; the note is information.
+- A line under the list names mods that react to the mouse wheel without saying how.
 - **Blocks game** means the game does not see the key while it is pressed.
 - **Rebind** opens the same key picker as the Config tab, and works on keys a mod keeps in a setting. A key a mod
   sets in its own code, a key a mod only describes and the loader's own keys cannot be changed here.

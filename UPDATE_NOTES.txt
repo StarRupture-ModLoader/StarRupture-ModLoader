@@ -1,4 +1,4 @@
-- New Keys tab in the loader window lists every key the loader knows about, with its mod and what it does, and marks keys that clash. A mod can declare keys the loader cannot see, such as mouse wheel combinations. Rebind uses the same picker as the Config tab.
+- New Keys tab in the loader window lists every key the loader knows about, with its mod and what it does, and marks keys that clash. A When column shows the state of the mod a key works in, "With notes" shows the rows with a clash or a note, and a line under the list names mods that use the mouse wheel without saying how. A mod can declare keys the loader cannot see, such as mouse wheel combinations. Rebind uses the same picker as the Config tab.
 - The loader is built for game build 131596 and has its own layout table for it, so ModLoader.log no longer warns at start about a changed layout there. It still runs on 130045 and the other builds it ran on.
 - Fixed a crash that could happen on some PCs when a mod hooks a game function. A hook that cannot work is now left off and the log names it.
 - Fixed a cause of crashes when a mod searched for game objects just after one was destroyed.
