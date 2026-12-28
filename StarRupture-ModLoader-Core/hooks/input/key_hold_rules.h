@@ -159,7 +159,8 @@ namespace Hooks::Input::KeyHold
 		if (full.held)
 			return full;
 
-		// Ordinary takeovers that name this combination: held only when they beat every use of it that is live.
+		// Ordinary takeovers that name this combination: held only from a mod that declared the same
+		// combination itself, and only when they beat every use of it that is live.
 		for (const Use& u : v.uses)
 		{
 			if (u.comboId != combo || u.owner == p || u.mode < 0) continue;
@@ -175,7 +176,7 @@ namespace Hooks::Input::KeyHold
 				sawLive = true;
 				beatsAll &= Beats(v, u.mode, mine.mode);
 			}
-			if (!sawLive) beatsAll = true;   // no declaration of its own: it counts as "always"
+			if (!sawLive) continue;          // it never declared this key: an ordinary mode holds nothing from it
 			if (beatsAll) return { true, Reason::Takeover, u.mode };
 		}
 		return {};
