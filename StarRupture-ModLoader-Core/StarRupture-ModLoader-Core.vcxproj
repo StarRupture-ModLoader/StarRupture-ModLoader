@@ -481,6 +481,7 @@
     <ClInclude Include="hooks\hooks_interface.h" />
     <ClInclude Include="hooks\http\http_server_hook.h" />
     <ClInclude Include="hooks\input\keybind_registry.h" />
+    <ClInclude Include="hooks\input\loader_keys.h" />
     <ClInclude Include="hooks\input\mouse_wheel_registry.h" />
     <ClInclude Include="hooks\input\declared_keys.h" />
     <ClInclude Include="hooks\input\key_modes.h" />
@@ -729,6 +730,9 @@
     <ClCompile Include="hooks\symbol_resolver.cpp" />
     <ClCompile Include="hooks\hooks_interface.cpp" />
     <ClCompile Include="hooks\input\keybind_registry.cpp">
+      <ExcludedFromBuild Condition="'$(Configuration)' != 'Client Debug' And '$(Configuration)' != 'Client Release' And '$(Configuration)' != 'Local SDK Client Debug' And '$(Configuration)' != 'Local SDK Client Release'">true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="hooks\input\loader_keys.cpp">
       <ExcludedFromBuild Condition="'$(Configuration)' != 'Client Debug' And '$(Configuration)' != 'Client Release' And '$(Configuration)' != 'Local SDK Client Debug' And '$(Configuration)' != 'Local SDK Client Release'">true</ExcludedFromBuild>
     </ClCompile>
     <ClCompile Include="hooks\input\mouse_wheel_registry.cpp">

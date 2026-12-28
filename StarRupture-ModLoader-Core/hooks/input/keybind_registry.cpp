@@ -498,6 +498,11 @@ namespace Hooks::Input
 		return baseKey;
 	}
 
+	EModKey ParseComboKey(const char* combo, EModKeyModifiers& outMods)
+	{
+		return ParseComboString(combo, outMods);
+	}
+
 	const char* FormatComboString(EModKey key, EModKeyModifiers mods, char* outBuf, size_t outLen)
 	{
 		const char* keyName = ModKeyToName(key);

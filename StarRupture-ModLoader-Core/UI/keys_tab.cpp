@@ -206,7 +206,7 @@ namespace UI::KeysTab
         return true;
     }
 
-    void Render(uint64_t stamp, GatherFn gather, RebindFn rebind, CommitFn commit)
+    void Refresh(uint64_t stamp, GatherFn gather)
     {
         if (!s.built || s.stamp != stamp)
             s.dirty = true;
@@ -223,6 +223,11 @@ namespace UI::KeysTab
             s.built = true;
             s.stamp = stamp;
         }
+    }
+
+    void Render(uint64_t stamp, GatherFn gather, RebindFn rebind, CommitFn commit)
+    {
+        Refresh(stamp, gather);
         if (s.regroup)
             Regroup();
         if (s_previewRebind.wanted)

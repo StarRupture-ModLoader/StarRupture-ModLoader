@@ -21,6 +21,7 @@ namespace TestDoubles
     std::atomic<long> gameTextChecks{ 0 };
     std::atomic<unsigned> pluginGeneration{ 0 };
     std::atomic<bool> holdKeysBack{ true };
+    std::atomic<int> warnCount{ 0 };
 
     void SetKeyDown(int vk, bool down)
     {
@@ -84,7 +85,7 @@ namespace ModLoaderLogger
 {
     void LogDebug(const wchar_t*, ...) {}
     void LogInfo(const wchar_t*, ...)  {}
-    void LogWarn(const wchar_t*, ...)  {}
+    void LogWarn(const wchar_t*, ...)  { ++TestDoubles::warnCount; }
     void LogError(const wchar_t*, ...) {}
 }
 

@@ -49,6 +49,10 @@ namespace UI::KeysTab
     // grouping changes, never every frame.
     void Render(uint64_t stamp, GatherFn gather, RebindFn rebind, CommitFn commit);
 
+    // Brings the rows up to date, as Render does before it draws, so a rebind
+    // started elsewhere (the Settings tab) is checked against current rows.
+    void Refresh(uint64_t stamp, GatherFn gather);
+
     // The rebind picker has a key for the Keys-tab row of this setting. True when
     // it clashes with nothing and the caller may save it. False when it would
     // clash: the tab then shows what with and asks (Use it anyway / Choose another

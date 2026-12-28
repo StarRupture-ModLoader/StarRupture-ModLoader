@@ -183,6 +183,9 @@
     <ClInclude Include="hooks\input\keybind_registry.h">
       <Filter>Source Files\hooks\input</Filter>
     </ClInclude>
+    <ClInclude Include="hooks\input\loader_keys.h">
+      <Filter>Source Files\hooks\input</Filter>
+    </ClInclude>
     <ClInclude Include="hooks\input\mouse_wheel_registry.h">
       <Filter>Source Files\hooks\input</Filter>
     </ClInclude>
@@ -786,6 +789,9 @@
       <Filter>Source Files\hooks</Filter>
     </ClCompile>
     <ClCompile Include="hooks\input\keybind_registry.cpp">
+      <Filter>Source Files\hooks\input</Filter>
+    </ClCompile>
+    <ClCompile Include="hooks\input\loader_keys.cpp">
       <Filter>Source Files\hooks\input</Filter>
     </ClCompile>
     <ClCompile Include="hooks\input\mouse_wheel_registry.cpp">
