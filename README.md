@@ -268,9 +268,17 @@ splash have none. How a plugin declares these is in the SDK's `PluginDevelopment
 
 ### Keys tab <sup>[✦](#msantoro12)</sup>
 
-One list of every key the loader knows about: its own and the ones mods register. Each row shows the key,
-the mod it belongs to and what it does. Click **Key** or **Mod** to sort, type in the search box to
-filter by key, mod or description, and tick **With notes** to see just the rows that have a clash or a note.
+One list of every key the loader knows about: its own and the ones mods register. There is one row per
+key. When a key does more than one thing, the row says "N actions" (or an orange "Clash") under the key and has
+a line for each action with its mod, what it does, when it works and any clash note. A dot in the When column
+is filled when the action works right now and empty when it does not. Type in the search box to filter by key,
+mod, description or when, and turn on **Clashes only** (it shows how many keys clash) to see just those.
+Click **Mod** to group the page by mod, **Key** to go back (click it again to turn the order around), or
+**Clash** to put the clashing keys first.
+
+Where a key can be changed from here, its line has **Rebind**. Before it saves, the page tells you what the new
+key would clash with and lets you use it anyway, choose another key or cancel. Where a key cannot be changed
+here, the line says **Fixed**, and hovering it says why.
 
 - A **clash** is two or more keys on the same combination, such as two mods that both use F7. Both rows are
   marked in orange and name the other mod. F7 and Ctrl+F7 are different combinations and do not clash. Two keys on one
