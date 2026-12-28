@@ -445,8 +445,10 @@ static void Test_DispatchersTakeTheGateFirst()
         { "hooks/http/http_server_hook.cpp", "static bool TryDispatchRawRoute(",
           "g_rawRoutes", "InvokeRawRouteCallbackSEH(route.callback" },
         { "hooks/http/http_server_hook.cpp", detour, "filters = g_filters", "InvokeFilterSEH(cb, &req)" },
-        { "hooks/input/keybind_registry.cpp", "void Dispatch(EModKey key,", "s_callbacks", "PluginGuard::Invoke(cb, " },
-        { "hooks/input/keybind_registry.cpp", "void DispatchCombo(EModKey key,", "s_namedCombos", "PluginGuard::Invoke(cb, " },
+        // The public Dispatch and DispatchCombo only call these; the held-back
+        // keys of the Keys page made the Impl functions the dispatchers.
+        { "hooks/input/keybind_registry.cpp", "static void DispatchImpl(EModKey key,", "s_callbacks", "PluginGuard::Invoke(cb, " },
+        { "hooks/input/keybind_registry.cpp", "static void DispatchComboImpl(EModKey key,", "s_namedCombos", "PluginGuard::Invoke(cb, " },
         { "hooks/input/mouse_wheel_registry.cpp", "bool Dispatch(UINT msg,", "s_entries", "InvokeInto(&consumed, e.callback" },
         { "network_channel/network_channel.cpp", "static void PumpClientReady()",
           "regs = g_clientReadyRegs", "PluginGuard::Invoke(p.cb" },
@@ -525,10 +527,13 @@ static void Test_DispatchersTakeTheGateFirst()
 }
 
 // Every ForgetModule(HMODULE) and ForgetPlugin(const char*) a loader header
-// declares is called from ForgetRegistrations or ForgetPluginCallbacks: a
-// registry added later without being wired in would keep a freed plugin's
-// callbacks. A list with no purge at all is not caught here; those are
-// tested on the real list (the game-thread queue in KeyAndThreadTests).
+// declares is called from ForgetRegistrations, ForgetPluginCallbacks or the
+// keybind registry's own ForgetModule (which ForgetPluginCallbacks reaches as
+// Input::ForgetModule, and which forgets the declared keys, the key modes and
+// the held-back log lines with it): a registry added later without being wired
+// in would keep a freed plugin's callbacks. A list with no purge at all is not
+// caught here; those are tested on the real list (the game-thread queue in
+// KeyAndThreadTests).
 static void Test_EveryForgetModuleIsCalledOnUnload()
 {
     wchar_t exe[MAX_PATH];
@@ -538,7 +543,8 @@ static void Test_EveryForgetModuleIsCalledOnUnload()
 
     const std::string calls =
         FunctionBody(ReadSource(core / L"plugins" / L"plugin_manager.cpp"), "static void ForgetRegistrations(LoadedPlugin& p)") +
-        FunctionBody(ReadSource(core / L"hooks" / L"hooks_interface.cpp"), "void ForgetPluginCallbacks(HMODULE module)");
+        FunctionBody(ReadSource(core / L"hooks" / L"hooks_interface.cpp"), "void ForgetPluginCallbacks(HMODULE module)") +
+        FunctionBody(ReadSource(core / L"hooks" / L"input" / L"keybind_registry.cpp"), "void ForgetModule(HMODULE module)");
     CHECK(!calls.empty());
 
     int declared = 0;
