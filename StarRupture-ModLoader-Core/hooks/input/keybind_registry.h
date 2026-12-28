@@ -43,7 +43,9 @@ namespace Hooks::Input
 	// newCombo in-place. Other plugins on the same combo are left alone. When
 	// two different callbacks of the plugin match, nothing moves and a warning
 	// is logged: a registration does not say which setting it came from.
-	void UpdateKeybindByName(const char* pluginName, const char* oldCombo, const char* newCombo);
+	// Returns true when at least one registration moved; false for no match,
+	// an ambiguous match or a parse/plugin failure.
+	bool UpdateKeybindByName(const char* pluginName, const char* oldCombo, const char* newCombo);
 
 	// --- Advanced combo registration (v28) ---
 	// Register by enum + modifier mask; callback receives the mods at fire time.

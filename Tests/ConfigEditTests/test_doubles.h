@@ -24,6 +24,7 @@ namespace TestDoubles
 
     extern std::vector<BlockingCall> blockingCalls;
     extern std::vector<RebindCall>   rebindCalls;
+    extern bool                      rebindResult; // what UpdateKeybindByName reports; true after a reset
 
     void ResetRecordedCalls();
 

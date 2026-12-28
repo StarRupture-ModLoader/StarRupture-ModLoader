@@ -553,10 +553,12 @@ static void UpdateByNameOneMatchMoves()
     Reset();
     Hooks::Input::RegisterKeybindByName("T", EModKeyEvent::Pressed, OnPluginA1);
     const int warned = TestDoubles::warnings.load();
-    Hooks::Input::UpdateKeybindByName("PluginA", "T", "G");
+    CHECK(Hooks::Input::UpdateKeybindByName("PluginA", "T", "G"));
     CHECK(Tap('T') == 0);
     CHECK(Tap('G') == 1);
     CHECK(TestDoubles::warnings.load() == warned);
+    // Nothing left on G's old combo: a second call finds no match.
+    CHECK(!Hooks::Input::UpdateKeybindByName("PluginA", "T", "H"));
     Hooks::Input::ForgetModule(GetModuleHandleW(nullptr));
 }
 
@@ -567,7 +569,7 @@ static void UpdateByNameOneCallbackPressAndRelease()
     Hooks::Input::RegisterKeybindByName("T", EModKeyEvent::Pressed, OnPluginA1);
     Hooks::Input::RegisterKeybindByName("T", EModKeyEvent::Released, OnPluginA1);
     const int warned = TestDoubles::warnings.load();
-    Hooks::Input::UpdateKeybindByName("PluginA", "T", "G");
+    CHECK(Hooks::Input::UpdateKeybindByName("PluginA", "T", "G"));
     CHECK(TestDoubles::warnings.load() == warned);
     CHECK(Tap('T') == 0);
     CHECK(Tap('G') == 2);
@@ -580,7 +582,7 @@ static void UpdateByNameTwoMatchesMoveNone()
     Hooks::Input::RegisterKeybindByName("T", EModKeyEvent::Pressed, OnPluginA1);
     Hooks::Input::RegisterKeybindByName("T", EModKeyEvent::Pressed, OnPluginA2);
     const int warned = TestDoubles::warnings.load();
-    Hooks::Input::UpdateKeybindByName("PluginA", "T", "G");
+    CHECK(!Hooks::Input::UpdateKeybindByName("PluginA", "T", "G"));
     CHECK(TestDoubles::warnings.load() == warned + 1);
     CHECK(Tap('G') == 0);
     CHECK(Tap('T') == 2);
@@ -593,13 +595,13 @@ static void UpdateByNameLeavesOtherPlugins()
     Hooks::Input::RegisterKeybindByName("T", EModKeyEvent::Pressed, OnPluginA1);
     Hooks::Input::RegisterKeybindByName("T", EModKeyEvent::Pressed, PluginBCallback());
     const int warned = TestDoubles::warnings.load();
-    Hooks::Input::UpdateKeybindByName("PluginA", "T", "G");
+    CHECK(Hooks::Input::UpdateKeybindByName("PluginA", "T", "G"));
     // PluginB's registration is not a match, so PluginA still moves alone.
     CHECK(TestDoubles::warnings.load() == warned);
     CHECK(Tap('T') == 0);
     CHECK(Tap('G') == 1);
     // PluginB's stays on T: moving PluginB now finds exactly its own one.
-    Hooks::Input::UpdateKeybindByName("PluginB", "T", "H");
+    CHECK(Hooks::Input::UpdateKeybindByName("PluginB", "T", "H"));
     CHECK(TestDoubles::warnings.load() == warned);
     Hooks::Input::ForgetModule(GetModuleHandleW(nullptr));
     Hooks::Input::ForgetModule(GetModuleHandleW(L"kernel32.dll"));

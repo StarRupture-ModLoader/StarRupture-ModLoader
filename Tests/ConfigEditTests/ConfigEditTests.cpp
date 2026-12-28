@@ -312,6 +312,24 @@ static void Test_KeybindRebindOnCommit()
 
 // A plugin's own IPluginConfig::Write* shows up through Get and Snapshot, bumps
 // the change counter, and does not fire OnConfigChanged.
+// When the registry moves nothing (two of the plugin's keys share the old
+// combo, or no registration matches), the blocking claim stays on the old combo:
+// moving it would block the new combo with no handler on it.
+static void Test_KeybindNotMovedKeepsBlocking()
+{
+    FreshPluginA();
+    TestDoubles::ResetRecordedCalls();
+    TestDoubles::rebindResult = false;
+
+    ConfigEdit::SetLive(kPluginA, "Input", "Boost", "Ctrl+F6");
+    ConfigEdit::Commit(kPluginA, "Input", "Boost");
+
+    CHECK_STR(DiskValue(kPluginA, "Input", "Boost"), "Ctrl+F6");
+    CHECK(TestDoubles::rebindCalls.size() == 1);
+    CHECK(TestDoubles::blockingCalls.empty());
+    TestDoubles::ResetRecordedCalls();
+}
+
 static void Test_PluginWriteVisibleThroughGet()
 {
     FreshPluginA();
@@ -583,6 +601,7 @@ int main()
     RunTest("LiveCommitAndNoopWrite",       Test_LiveCommitAndNoopWrite);
     RunTest("HandlerMayCallBack",           Test_HandlerMayCallBack);
     RunTest("KeybindRebindOnCommit",        Test_KeybindRebindOnCommit);
+    RunTest("KeybindNotMovedKeepsBlocking", Test_KeybindNotMovedKeepsBlocking);
     RunTest("PluginWriteVisibleThroughGet", Test_PluginWriteVisibleThroughGet);
     RunTest("ClampedValueIsPersisted",      Test_ClampedValueIsPersisted);
     RunTest("BlockStateIgnoresCase",        Test_BlockStateIgnoresCase);

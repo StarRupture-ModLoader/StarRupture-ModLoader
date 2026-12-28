@@ -342,7 +342,7 @@ namespace ConfigEdit
         WritePrivateProfileStringW(wsec, wkey, wval, iniPath);
 
         // A Keybind whose value changed: live-rebind any active keybind
-        // registrations for this plugin and transfer blocking state.
+        // registrations for this plugin and, when they moved, transfer blocking state.
         const ConfigEntry* entry = FindSchemaEntry(ModLoaderLogger::GetPluginSchema(pluginName), section, key);
         if (entry && entry->type == ConfigValueType::Keybind)
         {
@@ -350,19 +350,24 @@ namespace ConfigEdit
             if (wasOnDisk)
                 snprintf(oldValue, sizeof(oldValue), "%ls", onDisk);
 
-            // Transfer blocking state from the old combo to the new one.
-            // Read from INI (the ground truth) rather than the runtime map so this
-            // works correctly even if the map entry was never explicitly set.
-            wchar_t wblkKey[128];
-            swprintf_s(wblkKey, L"%SBlocking", key);
-            const bool wasBlocking = (GetPrivateProfileIntW(wsec, wblkKey, 0, iniPath) != 0);
+            // Rebind first: the blocking claim follows the registration. When
+            // nothing moved (no match, or two keys of the plugin share the old
+            // combo) the registration still sits on the old combo, so its claim
+            // stays there too; moving it would block the new combo with no
+            // handler on it until a reload.
+            if (Hooks::Input::UpdateKeybindByName(pluginName, oldValue, value))
+            {
+                // Read from INI (the ground truth) rather than the runtime map so this
+                // works correctly even if the map entry was never explicitly set.
+                wchar_t wblkKey[128];
+                swprintf_s(wblkKey, L"%SBlocking", key);
+                const bool wasBlocking = (GetPrivateProfileIntW(wsec, wblkKey, 0, iniPath) != 0);
 
-            // Withdraw only THIS entry's claim on the old combo -- another
-            // plugin still bound to it keeps its own blocking.
-            SetEntryBlocking(pluginName, section, key, oldValue, false);
-            SetEntryBlocking(pluginName, section, key, value, wasBlocking);
-
-            Hooks::Input::UpdateKeybindByName(pluginName, oldValue, value);
+                // Withdraw only THIS entry's claim on the old combo -- another
+                // plugin still bound to it keeps its own blocking.
+                SetEntryBlocking(pluginName, section, key, oldValue, false);
+                SetEntryBlocking(pluginName, section, key, value, wasBlocking);
+            }
         }
     }
 
