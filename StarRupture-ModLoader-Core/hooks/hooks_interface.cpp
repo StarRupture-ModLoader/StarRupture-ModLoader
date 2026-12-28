@@ -1251,6 +1251,31 @@ namespace ModLoaderLogger
 		Hooks::Input::KeyModes::UnregisterChanged(callback, userData);
 	}
 
+	// v85 hold-back slots. A declaration that is refused is logged once per plugin by the callee.
+	static void HooksDeclareFullTakeover(const char* mode)
+	{
+		if (const HMODULE module = CallerPluginModule(_ReturnAddress()))
+		{
+			if (Hooks::Input::KeyModes::DeclareFull(module, mode) == Hooks::Input::KeyModes::Result::RefusedFirst)
+				ModeRefused("DeclareFullTakeover", mode);
+		}
+	}
+
+	static void HooksDeclareSharedKey(const char* combo, const char* otherMod)
+	{
+		if (const HMODULE module = CallerPluginModule(_ReturnAddress()))
+		{
+			if (Hooks::Input::DeclaredKeys::DeclareShared(module, combo, otherMod) == Hooks::Input::DeclaredKeys::Result::RejectedFirst)
+				LogWarn(L"[HooksInterface] DeclareSharedKey refused: text empty, too long, not made of key names, or too many (further refusals are not logged)");
+		}
+	}
+
+	// IsKeyHeld with the caller known, so a later stage can hold a key back from it. An unknown caller reads as before.
+	static bool HooksIsKeyHeld(const char* keyName)
+	{
+		return Hooks::Input::IsKeyHeld(keyName);
+	}
+
 	// Input sub-interface struct (v15, extended v28/v29)
 	static IPluginInputEvents g_inputEvents = {
 		HooksRegisterKeybind,
@@ -1261,14 +1286,17 @@ namespace ModLoaderLogger
 		HooksUnregisterKeybindCombo,  // v28
 		Hooks::MouseWheel::Register,  // v70
 		Hooks::MouseWheel::Unregister, // v70
-		Hooks::Input::IsKeyHeld,       // v72
+		HooksIsKeyHeld,                // v72
 		HooksDeclareKeyUse,            // v85
 		HooksClearDeclaredKeyUse,      // v85
 		HooksDeclareMode,              // v85
 		HooksSetMode,                  // v85
 		HooksIsModeActive,             // v85
 		HooksRegisterOnModeChanged,    // v85
-		HooksUnregisterOnModeChanged   // v85
+		HooksUnregisterOnModeChanged,  // v85
+		HooksDeclareFullTakeover,      // v85, offset 128
+		HooksDeclareSharedKey,         // v85, offset 136
+		Hooks::Input::IsKeyInputLive   // v85, offset 144
 	};
 
 	// --- UI sub-interface wrappers (v15, client only) ---

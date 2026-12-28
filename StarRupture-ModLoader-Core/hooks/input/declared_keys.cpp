@@ -14,6 +14,7 @@ namespace Hooks::Input::DeclaredKeys
 {
 	static std::mutex            s_mutex;
 	static std::vector<Entry>    s_entries;
+	static std::vector<Shared>   s_shared;
 	static std::set<HMODULE>     s_warned;   // plugins already told that a declaration was refused
 	static std::atomic<uint32_t> s_revision{0};
 
@@ -70,13 +71,48 @@ namespace Hooks::Input::DeclaredKeys
 		return Result::Added;
 	}
 
+	Result DeclareShared(HMODULE owner, const char* combo, const char* otherMod)
+	{
+		std::lock_guard<std::mutex> lock(s_mutex);
+		if (!owner || !combo || !otherMod || !*combo || !*otherMod)
+			return Reject(owner);
+		if (strnlen(combo, kMaxComboLength + 1) > kMaxComboLength || strnlen(otherMod, 65) > 64)
+			return Reject(owner);
+		const auto isKeyName = [](const std::string& name) { return NameToModKey(name.c_str()) != EModKey::Unknown; };
+		if (!UI::KeysPageModel::UsesKnownWords(combo, isKeyName))
+			return Reject(owner);
+		const std::string normalized = UI::KeysPageModel::NormalizeCombo(combo);
+
+		size_t owned = 0;
+		for (const Shared& s : s_shared)
+		{
+			if (s.owner != owner) continue;
+			++owned;
+			if (s.combo == normalized && _stricmp(s.otherMod.c_str(), otherMod) == 0)
+				return Result::Replaced;
+		}
+		if (owned >= kMaxPerPlugin)
+			return Reject(owner);
+		s_shared.push_back({owner, normalized, otherMod});
+		++s_revision;
+		return Result::Added;
+	}
+
+	std::vector<Shared> SnapshotShared()
+	{
+		std::lock_guard<std::mutex> lock(s_mutex);
+		return s_shared;
+	}
+
 	void Clear(HMODULE owner)
 	{
 		std::lock_guard<std::mutex> lock(s_mutex);
-		const size_t before = s_entries.size();
+		const size_t before = s_entries.size() + s_shared.size();
+		s_shared.erase(std::remove_if(s_shared.begin(), s_shared.end(),
+			[owner](const Shared& s) { return s.owner == owner; }), s_shared.end());
 		s_entries.erase(std::remove_if(s_entries.begin(), s_entries.end(),
 			[owner](const Entry& e) { return e.owner == owner; }), s_entries.end());
-		if (s_entries.size() != before)
+		if (s_entries.size() + s_shared.size() != before)
 			++s_revision;
 	}
 

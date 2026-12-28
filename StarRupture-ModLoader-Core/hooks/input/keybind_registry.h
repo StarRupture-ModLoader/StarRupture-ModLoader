@@ -69,6 +69,10 @@ namespace Hooks::Input
 	// exactly those modifiers, as its callbacks do. Any thread.
 	bool IsKeyHeld(const char* keyName);
 
+	// True while key input can be read: the overlay host knows the game window, the same
+	// test IsKeyHeld makes. False with the overlay off and before its first frame. Any thread.
+	bool IsKeyInputLive();
+
 	// Formats a combo string into outBuf (e.g. "Ctrl+F5"). Returns outBuf.
 	// mods == EModKeyMod_None produces just the key name.
 	const char* FormatComboString(EModKey key, EModKeyModifiers mods, char* outBuf, size_t outLen);

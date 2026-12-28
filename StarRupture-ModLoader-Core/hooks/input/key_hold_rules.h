@@ -1,0 +1,151 @@
+#pragma once
+
+#include "key_modes_rules.h"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+// ---------------------------------------------------------------------------
+// Key hold-back rules (v85)
+//
+// Whether the loader delivers a key to the plugin that registered it, or holds
+// it back because of a key mode. Pure: no state, no windows.h, so the dispatcher,
+// the blocking check and the tests read one rule. Owners are 64-bit ids (the
+// module handle as a number); 0 is the loader. A View is built once per change
+// and only read by Judge, which takes no lock and allocates nothing.
+//
+// Only a KNOWN-off declared mode of the key's own, or a mode that takes keys
+// (a full takeover, or an ordinary takeover that has the same combination),
+// ever holds a key. Everything unknown, undeclared or untracked is delivered.
+// ---------------------------------------------------------------------------
+
+namespace Hooks::Input::KeyHold
+{
+	struct Mode
+	{
+		std::string name;
+		uint64_t    owner = 0;      // 0: the loader
+		bool        on    = false;
+		bool        known = false;  // its state has been reported at least once
+		bool        full  = false;  // a full takeover (own or an ancestor's)
+	};
+
+	struct Use
+	{
+		uint64_t owner   = 0;
+		uint32_t comboId = 0;
+		int      mode    = -1;      // index into View::modes; -1 = always, or a mode nobody declared
+	};
+
+	struct Pair
+	{
+		uint64_t a = 0, b = 0;
+		uint32_t comboId = 0;
+	};
+
+	struct View
+	{
+		bool                  enabled = true;   // the "Hold keys back" setting
+		std::vector<Mode>     modes;
+		std::vector<Use>      uses;
+		std::vector<int>      fullOn;           // indexes into modes: full takeovers that are on
+		std::vector<Pair>     shared;
+		std::vector<uint64_t> tracked;          // plugins that have finished initialising
+		std::vector<uint64_t> denied;           // plugins the joined server turned off
+	};
+
+	enum class Reason { None, OwnModeOff, Takeover };
+
+	struct Verdict
+	{
+		bool   held   = false;
+		Reason reason = Reason::None;
+		int    mode   = -1;   // index into View::modes: the mode that holds the key
+	};
+
+	namespace Detail
+	{
+		template <class V> inline bool Has(const V& list, uint64_t id)
+		{
+			for (const uint64_t x : list) if (x == id) return true;
+			return false;
+		}
+
+		inline bool Shared(const View& v, uint64_t p, uint64_t q, uint32_t combo)
+		{
+			for (const Pair& s : v.shared)
+				if (s.comboId == combo && ((s.a == p && s.b == q) || (s.a == q && s.b == p))) return true;
+			return false;
+		}
+
+		inline bool PlainState(const View& v, int mode)
+		{
+			return mode >= 0 && KeyModes::IsPlainState(v.modes[static_cast<size_t>(mode)].name);
+		}
+
+		// M beats a: a is "always" (-1), a plain state, or an ancestor of M.
+		inline bool Beats(const View& v, int m, int a)
+		{
+			return a < 0 || PlainState(v, a)
+				|| KeyModes::IsAncestor(v.modes[static_cast<size_t>(a)].name, v.modes[static_cast<size_t>(m)].name);
+		}
+	}
+
+	// The verdict for plugin `p` getting the key combination `combo` (an id from the registry).
+	inline Verdict Judge(const View& v, uint64_t p, uint32_t combo)
+	{
+		using namespace Detail;
+		if (!v.enabled || p == 0 || !Has(v.tracked, p))
+			return {};
+
+		bool ownFull = false;
+		for (const int f : v.fullOn)
+			ownFull |= v.modes[static_cast<size_t>(f)].owner == p;
+
+		// The key's own declared uses: held only when every one of them is a known-off mode.
+		bool any = false, allKnownOff = true;
+		int firstMode = -1;
+		for (const Use& u : v.uses)
+		{
+			if (u.owner != p || u.comboId != combo) continue;
+			any = true;
+			const bool knownOff = u.mode >= 0 && v.modes[static_cast<size_t>(u.mode)].known && !v.modes[static_cast<size_t>(u.mode)].on;
+			if (knownOff && firstMode < 0) firstMode = u.mode;
+			allKnownOff &= knownOff;
+		}
+		if (any && allKnownOff)
+			return { true, Reason::OwnModeOff, firstMode };
+
+		if (ownFull)
+			return {};   // a full takeover's owner keeps its keys; they follow only their own declarations
+
+		for (const int f : v.fullOn)
+		{
+			const uint64_t q = v.modes[static_cast<size_t>(f)].owner;
+			if (q != p && !Has(v.denied, q) && !Shared(v, p, q, combo))
+				return { true, Reason::Takeover, f };
+		}
+
+		// Ordinary takeovers that name this combination: held only when they beat every use of it that is live.
+		for (const Use& u : v.uses)
+		{
+			if (u.comboId != combo || u.owner == p || u.mode < 0) continue;
+			const Mode& m = v.modes[static_cast<size_t>(u.mode)];
+			if (!m.on || KeyModes::IsPlainState(m.name) || Has(v.denied, u.owner) || Shared(v, p, u.owner, combo)) continue;
+
+			bool beatsAll = true, sawLive = false;
+			for (const Use& mine : v.uses)
+			{
+				if (mine.owner != p || mine.comboId != combo) continue;
+				const bool off = mine.mode >= 0 && v.modes[static_cast<size_t>(mine.mode)].known && !v.modes[static_cast<size_t>(mine.mode)].on;
+				if (off) continue;
+				sawLive = true;
+				beatsAll &= Beats(v, u.mode, mine.mode);
+			}
+			if (!sawLive) beatsAll = true;   // no declaration of its own: it counts as "always"
+			if (beatsAll) return { true, Reason::Takeover, u.mode };
+		}
+		return {};
+	}
+}

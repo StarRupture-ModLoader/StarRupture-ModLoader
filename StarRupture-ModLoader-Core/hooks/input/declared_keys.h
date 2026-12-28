@@ -46,7 +46,24 @@ namespace Hooks::Input::DeclaredKeys
 	// One entry is a combination in a mode: the same combination in two modes is two entries.
 	Result Declare(HMODULE owner, const char* combo, const char* description, const char* mode = nullptr);
 
-	// Drops every entry `owner` made.
+	// A combination this plugin shares on purpose with another plugin (matched by that
+	// plugin's name, any case, when read): neither holds the other's key back. combo is
+	// stored normalized.
+	struct Shared
+	{
+		HMODULE     owner = nullptr;
+		std::string combo;
+		std::string otherMod;
+	};
+
+	// Same checks as Declare (known words), at most kMaxPerPlugin per plugin; the same
+	// combo and plugin name again is one entry (Replaced). Any thread.
+	Result DeclareShared(HMODULE owner, const char* combo, const char* otherMod);
+
+	// A copy of the shared keys, taken under the lock. Any thread.
+	std::vector<Shared> SnapshotShared();
+
+	// Drops every entry (and shared key) `owner` made.
 	void Clear(HMODULE owner);
 
 	// A plugin being unloaded: its entries go, and so does the note that it was warned.

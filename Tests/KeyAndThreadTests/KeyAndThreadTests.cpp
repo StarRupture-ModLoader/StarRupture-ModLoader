@@ -10,6 +10,7 @@
 #include "hooks/input/keybind_registry.h"
 #include "hooks/input/declared_keys.h"
 #include "hooks/input/key_modes.h"
+#include "hooks/input/key_hold_rules.h"
 #include "plugins/plugin_guard.h"
 #include "utils/game_thread_dispatch.h"
 #include "plugins/plugin_timing.h"
@@ -1761,6 +1762,105 @@ static void KeyModeRules()
     CHECK(Relate("menu.map", "", "menu.inventory", "") == Overlap::Clash);
 }
 
+// Hold-back decision table: a View is built by hand, as the loader's refresh builds it.
+static void KeyHoldRules()
+{
+    using namespace Hooks::Input::KeyHold;
+    constexpr uint64_t kDrone = 1, kCam = 2, kOther = 3, kEmpty = 4;   // PluginA..D
+    constexpr uint32_t kE = 10, kG = 11, kF7 = 12, kF8 = 13;
+    View v;
+    v.tracked = { kDrone, kCam, kOther, kEmpty };
+    v.modes = { {"drone", kDrone, false, true, false},             // 0
+                {"camera.editor", kCam, true, true, true},          // 1 full, on
+                {"world", 0, true, true, false},                    // 2
+                {"camera.playback", kCam, false, true, true} };     // 3 full, off
+    v.fullOn = { 1 };
+    v.uses = { {kDrone, kE, 0}, {kDrone, kG, 0}, {kCam, kE, 1}, {kCam, kG, 1}, {kCam, kF7, 2}, {kCam, kF8, 3} };
+    // 4: drone out + camera editor: the drone's own keys are held, the camera's are delivered
+    CHECK(Judge(v, kDrone, kE).held && Judge(v, kDrone, kG).held);
+    CHECK(Judge(v, kDrone, kE).reason == Reason::OwnModeOff);
+    CHECK(!Judge(v, kCam, kE).held && !Judge(v, kCam, kG).held);
+    // 6: the owner's world key delivers; its playback key is held while only the editor is on
+    CHECK(!Judge(v, kCam, kF7).held);
+    CHECK(Judge(v, kCam, kF8).held && Judge(v, kCam, kF8).reason == Reason::OwnModeOff);
+    // 5: a full takeover holds a mod that declares nothing, on a combo nobody declared
+    CHECK(Judge(v, kEmpty, 99).held && Judge(v, kEmpty, 99).reason == Reason::Takeover);
+    // 7: untracked and loader owners always deliver
+    CHECK(!Judge(v, 0, kE).held && !Judge(v, 77, kE).held);
+    // 12: shared, declared once, exempts both ways and from the full takeover; own mode off still holds
+    v.shared = { {kEmpty, kCam, 99}, {kDrone, kCam, kG} };
+    CHECK(!Judge(v, kEmpty, 99).held && !Judge(v, kCam, 99).held);
+    CHECK(Judge(v, kDrone, kG).held);
+    CHECK(Judge(v, kEmpty, 98).held);
+    v.shared.clear();
+    // 8: two full modes on: neither owner is held by the other
+    v.modes[3].on = true; v.fullOn.push_back(3);
+    CHECK(!Judge(v, kCam, 99).held);
+    v.modes.push_back({"scan.mode", kOther, true, true, true}); v.fullOn.push_back(4);
+    CHECK(!Judge(v, kOther, 99).held && !Judge(v, kCam, 99).held);
+    // 9: a denied takeover owner takes nothing
+    v.denied = { kCam, kOther };
+    CHECK(!Judge(v, kEmpty, 99).held);
+    v.denied.clear(); v.fullOn = { 1 }; v.modes.pop_back(); v.modes[3].on = false;
+    // 13: setting off, everything delivers
+    v.enabled = false;
+    CHECK(!Judge(v, kDrone, kE).held && !Judge(v, kEmpty, 99).held);
+    v.enabled = true;
+    // 2/3: declared but never set (not known) delivers; a second mode that is on delivers
+    v.modes[0].known = false;
+    CHECK(!Judge(v, kDrone, kE).held);
+    v.modes[0].known = true;
+    v.modes.push_back({"drone.panel", kDrone, true, true, false});   // 4
+    v.uses.push_back({kDrone, kE, 4});
+    CHECK(!Judge(v, kDrone, kE).held);
+    // 10/11: an ordinary takeover holds always keys and plain-state keys of that combo, not another combo
+    View w; w.tracked = { kDrone, kOther };
+    w.modes = { {"building.rail", kOther, true, true, false}, {"building", 0, true, true, false}, {"world", 0, true, true, false} };
+    w.uses = { {kOther, kE, 0}, {kDrone, kE, -1}, {kDrone, kG, 2}, {kDrone, kF7, 1} };
+    CHECK(Judge(w, kDrone, kE).held && !Judge(w, kDrone, kF8).held);
+    w.uses.push_back({kDrone, kG, -1});   // an always use of the combo as well
+    CHECK(Judge(w, kOther, kG).held == false);
+    w.modes[0].on = false;
+    CHECK(!Judge(w, kDrone, kE).held);
+}
+
+// The declarations behind the hold-back: full takeover, shared keys, the reserved name, the live-input test.
+static void KeyHoldDeclarations()
+{
+    using namespace Hooks::Input;
+    CHECK(sizeof(IPluginInputEvents) == 152 && offsetof(IPluginInputEvents, DeclareFullTakeover) == 128
+          && offsetof(IPluginInputEvents, DeclareSharedKey) == 136 && offsetof(IPluginInputEvents, IsKeyInputLive) == 144);
+    CHECK(KeyModes::IsActive("loader.holds-keys", nullptr));                  // answers on this loader
+    CHECK(KeyModes::Declare(kPluginA, "loader.holds-keys", "x") != KeyModes::Result::Ok);   // and nobody declares it
+    CHECK(KeyModes::Declare(kPluginA, "cam.editor", "Editor") == KeyModes::Result::Ok);
+    CHECK(KeyModes::DeclareFull(kPluginB, "cam.editor") != KeyModes::Result::Ok);   // not its owner
+    CHECK(KeyModes::DeclareFull(kPluginA, "nothing") != KeyModes::Result::Ok);
+    CHECK(KeyModes::DeclareFull(kPluginA, "building") != KeyModes::Result::Ok);
+    CHECK(KeyModes::DeclareFull(kPluginA, "cam.editor") == KeyModes::Result::Ok);
+    bool full = false, known = true;
+    for (const auto& m : KeyModes::Snapshot()) if (m.name == "cam.editor") { full = m.full; known = m.known; }
+    CHECK(full && !known);                                                     // full, and not known until set
+    CHECK(KeyModes::Set(kPluginA, "cam.editor", false) == KeyModes::Result::Ok);
+    for (const auto& m : KeyModes::Snapshot()) if (m.name == "cam.editor") known = m.known;
+    CHECK(known);
+    KeyModes::ForgetModule(kPluginA);
+    full = true; known = true;
+    for (const auto& m : KeyModes::Snapshot()) if (m.name == "cam.editor") { full = m.full; known = m.known; }
+    CHECK(!full && !known);                                                    // an unload clears both
+    using namespace DeclaredKeys;
+    CHECK(DeclareShared(kPluginA, "F10", "PluginB") == Result::Added);
+    CHECK(DeclareShared(kPluginA, "f10", "pluginb") == Result::Replaced);      // same combo, same plugin, any case
+    CHECK(DeclareShared(kPluginA, "NoSuchKeyName", "PluginB") != Result::Added);
+    CHECK(SnapshotShared().size() == 1);
+    Clear(kPluginA);
+    CHECK(SnapshotShared().empty());                                           // a rebind's Clear drops it too
+    TestDoubles::gameWindow = nullptr;
+    CHECK(!IsKeyInputLive());
+    TestDoubles::gameWindow = reinterpret_cast<HWND>(0x2000);
+    CHECK(IsKeyInputLive());
+    TestDoubles::gameWindow = nullptr;
+}
+
 // Callbacks that act on the table from inside a delivery.
 struct ModeCtx { bool called = false; bool freed = false; };
 static void OnModeKillsB(const char*, bool, void* ctx)
@@ -2016,6 +2116,8 @@ int main()
     RunTest("KeyModes: the loader's own modes from the UI bits", KeyModeLoaderState);
     RunTest("KeyModes: a declared use carries its mode", KeyModeDeclaredUse);
     RunTest("KeyModes: which uses of one combo can overlap and who wins", KeyModeRules);
+    RunTest("KeyHold: the hold-back decision table", KeyHoldRules);
+    RunTest("KeyHold: full takeover, shared keys, reserved name, live input", KeyHoldDeclarations);
     RunTest("KeyModes: a callback registered while its mode is on hears it once", KeyModeLateSubscriber);
     RunTest("KeyModes: a callback unregistered by an earlier one is not called", KeyModeUnregisterInsideCallback);
     RunTest("KeyModes: a callback may set, declare, unregister and tick", KeyModeReentrantCallback);

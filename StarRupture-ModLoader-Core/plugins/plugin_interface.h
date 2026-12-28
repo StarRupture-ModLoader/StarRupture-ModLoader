@@ -1041,6 +1041,10 @@
 //      declared need: ask through PluginOptDeclareKeyUse, PluginOptClearDeclaredKeyUse
 //      and the PluginOpt accessors for the mode calls, or use the PluginDeclareKeyUse
 //      style wrappers, which do nothing on an older loader.
+//      DeclareFullTakeover and DeclareSharedKey follow at offsets 128 and 136 (the
+//      struct is 144 bytes; IsKeyInputLive follows at 144, 152 bytes): the loader keeps one mod's keys from another mod while
+//      a mode is on. A loader that has them answers true to IsModeActive("loader.holds-keys");
+//      the accessors and wrappers check that, so a loader with the 128-byte table is safe.
 // --- v85 ---
 //
 #define PLUGIN_INTERFACE_VERSION_MIN 70
@@ -2225,6 +2229,19 @@ struct IPluginInputEvents
 	// is the identity. Asking for a name under menu makes the loader read the menu layer.
 	void (*RegisterOnModeChanged)(const char* name, PluginModeChangedCallback callback, void* userData);   // since v85
 	void (*UnregisterOnModeChanged)(PluginModeChangedCallback callback, void* userData);       // since v85
+
+	// v85, appended at 128 and 136 -- plugins reach these through PluginDeclareFullTakeover and
+	// PluginDeclareSharedKey (or the PluginOpt accessors), which check that this loader has them.
+	// Call after DeclareMode, by the mode's owner. While the mode is on, no other plugin's key
+	// is delivered (the loader's own keys always work). Lasts until the plugin unloads.
+	void (*DeclareFullTakeover)(const char* mode);                                             // since v85
+	// This plugin and the plugin named otherMod (its PluginInfo::name, any case) use combo
+	// together on purpose: neither holds the other's key back. One side is enough.
+	void (*DeclareSharedKey)(const char* combo, const char* otherMod);                         // since v85
+	// True while key input can be read: the overlay host has found the game window, which is when
+	// IsKeyHeld can answer and key callbacks are dispatched. False with the overlay off and before its
+	// first frame. A mod that polls keys itself keeps polling when it is false. Any thread; allocates nothing.
+	bool (*IsKeyInputLive)();                                                                  // since v85 (offset 144)
 #endif
 };
 
@@ -2238,7 +2255,10 @@ static_assert(offsetof(IPluginInputEvents, SetMode)              == 96, "v85 mod
 static_assert(offsetof(IPluginInputEvents, IsModeActive)         == 104, "v85 modes");
 static_assert(offsetof(IPluginInputEvents, RegisterOnModeChanged)   == 112, "v85 modes");
 static_assert(offsetof(IPluginInputEvents, UnregisterOnModeChanged) == 120, "v85 modes");
-static_assert(sizeof(IPluginInputEvents)                         == 128, "v85 layout");
+static_assert(offsetof(IPluginInputEvents, DeclareFullTakeover)  == 128, "v85 key hold-back");
+static_assert(offsetof(IPluginInputEvents, DeclareSharedKey)     == 136, "v85 key hold-back");
+static_assert(offsetof(IPluginInputEvents, IsKeyInputLive)       == 144, "v85 key input state");
+static_assert(sizeof(IPluginInputEvents)                         == 152, "v85 layout");
 #else
 static_assert(sizeof(IPluginInputEvents)                         == 72, "v72 layout");
 #endif

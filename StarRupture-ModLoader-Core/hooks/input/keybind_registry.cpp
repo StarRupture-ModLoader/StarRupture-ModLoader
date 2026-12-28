@@ -751,6 +751,11 @@ namespace Hooks::Input
 	// is. A key whose key-down the typing gate withheld is not held either.
 	// Nothing is locked or allocated, so any thread may call it.
 	// -----------------------------------------------------------------------
+	bool IsKeyInputLive()
+	{
+		return UI::ImGuiBackend::GetGameWindow() != nullptr;
+	}
+
 	bool IsKeyHeld(const char* keyName)
 	{
 		EModKeyModifiers wanted = EModKeyMod_None;

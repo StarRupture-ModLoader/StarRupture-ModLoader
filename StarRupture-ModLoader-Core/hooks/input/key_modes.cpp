@@ -26,6 +26,9 @@ namespace Hooks::Input::KeyModes
 			bool             on = false;            // effective: switch, votes or a child
 			bool             delivered = false;     // what callbacks were last told
 			bool             dead = false;          // its plugin left; kept until the "off" is delivered
+			bool             known = false;         // its state has been reported at least once (see ModeInfo::known)
+			bool             full = false;          // declared a full takeover by its owner
+			std::set<HMODULE> reporters;            // shared roots: every plugin that has reported it
 		};
 
 		struct Subscriber
@@ -132,7 +135,7 @@ namespace Hooks::Input::KeyModes
 				for (auto& kv : s_nodes)
 					if (!kv.second.dead && kv.first != n && ParentOf(kv.first) == parent && kv.second.owner == self->owner)
 						siblings.push_back(kv.first);
-				for (const std::string& s : siblings) ClearTree(s);
+				for (const std::string& s : siblings) { ClearTree(s); s_nodes[s].known = true; }
 			}
 		}
 
@@ -144,9 +147,11 @@ namespace Hooks::Input::KeyModes
 		{
 			for (auto& kv : s_nodes)
 			{
-				if (kv.second.owner == module) kv.second.explicitOn = false;
+				if (kv.second.owner == module) { kv.second.explicitOn = false; kv.second.known = false; kv.second.full = false; }
 				kv.second.votes.erase(module);
+				if (kv.second.reporters.erase(module) && kv.second.reporters.empty()) kv.second.known = false;
 			}
+			++s_revision;
 		}
 	}
 
@@ -195,10 +200,13 @@ namespace Hooks::Input::KeyModes
 		if (RootKindOf(node->name) == RootKind::Shared && node->name.find('.') == std::string::npos)
 		{
 			if (on) node->votes.insert(owner); else node->votes.erase(owner);
+				node->reporters.insert(owner);
+				node->known = true;
 		}
 		else if (node->owner == owner && owner)
 		{
 			node->explicitOn = on;
+				node->known = true;
 			if (on) SwitchedOn(node->name);
 		}
 		else
@@ -207,9 +215,23 @@ namespace Hooks::Input::KeyModes
 		return r;
 	}
 
+	Result DeclareFull(HMODULE owner, const char* name)
+	{
+		std::lock_guard<std::mutex> lock(s_mutex);
+		Seed();
+		Result r = Result::Ok;
+		Node* node = (owner && name) ? Find(name) : nullptr;
+		const bool bareShared = node && RootKindOf(node->name) == RootKind::Shared && node->name.find('.') == std::string::npos;
+		if (!node || node->owner != owner || RootKindOf(node->name) == RootKind::Loader || bareShared)
+			return Warn(s_warned, owner, r), r;
+		if (!node->full) { node->full = true; ++s_revision; }
+		return r;
+	}
+
 	bool IsActive(const char* name, HMODULE asker)
 	{
 		if (!name || !*name) return false;
+		if (std::string_view(name) == kHoldsKeysName) return true;   // answers on every loader with the hold-back slots
 		std::lock_guard<std::mutex> lock(s_mutex);
 		Seed();
 		if (asker && IsMenuName(name) && s_menuAskers.insert(asker).second) RefreshMenuWanted();
@@ -265,6 +287,12 @@ namespace Hooks::Input::KeyModes
 		set("menu.station", menu && (bits & PLUGIN_UI_STATION_MENU) != 0);
 		set("build-menu", menu && (bits & PLUGIN_UI_BUILD_MENU) != 0);
 		set("overlay", overlayOpen);
+		// world, pause and overlay are known from the first feed; the menu ones only while the layer is read.
+		bool known = false;
+		for (const char* n : { "world", "pause", "overlay" }) { Node& nd = s_nodes.find(std::string_view(n))->second; known |= !nd.known; nd.known = true; }
+		for (const char* n : { "menu", "menu.map", "menu.inventory", "menu.station", "build-menu" })
+		{ Node& nd = s_nodes.find(std::string_view(n))->second; known |= (nd.known != menuBitsRead); nd.known = menuBitsRead; }
+		if (known) ++s_revision;
 		Recompute();
 	}
 
@@ -360,6 +388,13 @@ namespace Hooks::Input::KeyModes
 			m.owner  = kv.second.owner;
 			m.kind   = RootKindOf(kv.first);
 			m.on     = kv.second.on;
+				m.known  = kv.second.known;
+				m.full   = kv.second.full;
+				for (std::string p = kv.first; !m.full && !p.empty(); p = ParentOf(p))
+				{
+					const auto it = s_nodes.find(p);
+					m.full = it != s_nodes.end() && !it->second.dead && it->second.full;
+				}
 			std::string chain = m.label;
 			for (std::string p = m.parent; !p.empty(); p = ParentOf(p))
 			{

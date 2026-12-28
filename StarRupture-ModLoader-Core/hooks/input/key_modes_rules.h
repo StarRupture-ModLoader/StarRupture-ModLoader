@@ -77,7 +77,7 @@ namespace Hooks::Input::KeyModes
 	inline RootKind RootKindOf(std::string_view name)
 	{
 		const std::string root = RootOf(name);
-		if (root == "world" || root == "pause" || root == "menu" || root == "build-menu" || root == "overlay")
+		if (root == "world" || root == "pause" || root == "menu" || root == "build-menu" || root == "overlay" || root == "loader")
 			return RootKind::Loader;
 		if (root == "building" || root == "drone")
 			return RootKind::Shared;

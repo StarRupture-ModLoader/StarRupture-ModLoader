@@ -52,6 +52,8 @@ namespace Hooks::Input::KeyModes
 		HMODULE     owner = nullptr;
 		RootKind    kind  = RootKind::Mod;
 		bool        on    = false;   // now, parents counted
+		bool        known = false;   // the loader has been told this mode's state at least once
+		bool        full  = false;   // a full takeover (own or an ancestor's): no other mod's key while on
 	};
 
 	// A name under menu, build-menu (read from the same layer), or "*": asking about
@@ -63,6 +65,16 @@ namespace Hooks::Input::KeyModes
 
 	// Declares a mode, or changes the label of one this owner declared. Any thread.
 	Result Declare(HMODULE owner, const char* name, const char* label);
+
+	// Marks a mode this owner declared as a full takeover: while it is on, no other
+	// mod's key is delivered. Descendants are full too. Lasts until the plugin unloads.
+	// Refused (RefusedFirst once per plugin) for an unknown name, a mode another plugin
+	// owns, a loader name and the bare shared roots. Any thread.
+	Result DeclareFull(HMODULE owner, const char* name);
+
+	// The reserved name every loader with the hold-back slots answers true to, so a
+	// plugin can tell such a loader from one whose table ends at 128 bytes.
+	constexpr const char* kHoldsKeysName = "loader.holds-keys";
 
 	// Switches a mode on or off. Only the owner may, except building and drone,
 	// where each plugin reports its own vote and the mode is on while any vote is
