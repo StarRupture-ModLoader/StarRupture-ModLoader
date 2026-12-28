@@ -2201,6 +2201,7 @@ static void HoldBlockingPollWheel()
         const auto off = BlockView(a, b, false, false);
         const uint32_t ctrlR = PluginWheelMod_RightCtrl;
         CHECK(KeyHold::JudgeWheel(*off, KeyHold::IdOf(a), WheelComboId(EModKeyMod_Ctrl), false).held);
+        CHECK(!KeyHold::JudgeWheel(*BlockView(a, b, true, false), KeyHold::IdOf(b), WheelComboId(EModKeyMod_Ctrl), false).held);   // B never declared it: an ordinary mode holds nothing
         CHECK(KeyHold::FoldWheelMods(ctrlR) == EModKeyMod_Ctrl && KeyHold::FoldWheelMods(PluginWheelMod_LeftCtrl) == EModKeyMod_Ctrl);
         CHECK(KeyHold::FoldWheelMods(PluginWheelMod_Alt | PluginWheelMod_LeftWin) == EModKeyMod_Alt);
         KeyHold::Publish(off);
@@ -2233,7 +2234,7 @@ static void HoldBlockingPollWheel()
 
 // A mode that is not a full takeover holds a key only from a mod that declared that same key.
 // PluginA's mode "drone" is on and declares Escape, Q, LeftShift and LeftControl; PluginB declares
-// nothing; PluginC declares Escape and Q in modes that are live; PluginD owns a full takeover.
+// nothing; PluginC declares Escape in a live mode of its own and Q for always; PluginD owns a full takeover.
 static Hooks::Input::KeyHold::View HoldUndeclaredView(bool fullOn)
 {
     using namespace Hooks::Input;
@@ -2328,7 +2329,7 @@ static void HoldUndeclaredDelivered()
     SetKeyDown(VK_LCONTROL, false);
     CHECK(!IsKeyHeldFor("LeftShift", b));                                // physical state still decides first
 
-    // A full takeover still holds all three paths from it.
+    // A full takeover still holds the press and the held-key read from it.
     ResetGate();
     publish(true, true);
     Press(VK_ESCAPE);

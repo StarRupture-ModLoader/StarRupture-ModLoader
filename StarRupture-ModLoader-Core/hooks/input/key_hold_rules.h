@@ -17,8 +17,10 @@
 // and only read by Judge, which takes no lock and allocates nothing.
 //
 // Only a KNOWN-off declared mode of the key's own, or a mode that takes keys
-// (a full takeover, or an ordinary takeover that has the same combination),
-// ever holds a key. Everything unknown, undeclared or untracked is delivered.
+// (a full takeover, or an ordinary takeover that has the same combination and only
+// from a mod that declared that same combination itself),
+// ever holds a key. Everything unknown, untracked or undeclared is delivered, except
+// that a full takeover also holds keys its victims never declared.
 // ---------------------------------------------------------------------------
 
 namespace Hooks::Input::KeyHold
