@@ -22,5 +22,8 @@ static_assert(PLUGIN_OPT_OFFSET_SET_MODE == offsetof(IPluginInputEvents, SetMode
 static_assert(PLUGIN_OPT_OFFSET_IS_MODE_ACTIVE == offsetof(IPluginInputEvents, IsModeActive), "IsModeActive offset");
 static_assert(PLUGIN_OPT_OFFSET_REGISTER_MODE_CHANGED == offsetof(IPluginInputEvents, RegisterOnModeChanged), "RegisterOnModeChanged offset");
 static_assert(PLUGIN_OPT_OFFSET_UNREGISTER_MODE_CHANGED == offsetof(IPluginInputEvents, UnregisterOnModeChanged), "UnregisterOnModeChanged offset");
+static_assert(PLUGIN_OPT_OFFSET_DECLARE_FULL_TAKEOVER == offsetof(IPluginInputEvents, DeclareFullTakeover), "DeclareFullTakeover offset");
+static_assert(PLUGIN_OPT_OFFSET_DECLARE_SHARED_KEY == offsetof(IPluginInputEvents, DeclareSharedKey), "DeclareSharedKey offset");
+static_assert(PLUGIN_OPT_OFFSET_IS_KEY_INPUT_LIVE == offsetof(IPluginInputEvents, IsKeyInputLive), "IsKeyInputLive offset");
 static_assert(PLUGIN_OPTIONAL_INTERFACE == PLUGIN_INTERFACE_VERSION_MAX, "the host build has every accessor");
 #include "opt_checks.h"
