@@ -534,6 +534,12 @@ int main()
                 const auto e = kbuild({ declare("PluginA", "E", "Fly up", "editor"), declare("PluginC", "E", "Interact", "drone") });
                 Check(Analyze(e, false).clashRows == 2, "hold-back off: a full mark means nothing, two takeover modes clash");
                 Check(RelateRows(rows[0], rows[1], {}, false).rel == Rel::AWins && RelateRows(rows[0], rows[1]).rel == Rel::AWins, "the relation of a takeover row to an always row is a win either way");
+                // Wins on both sides: a clash as in dev.2 with the setting off, a plain "both win" with it on.
+                ModeTable bt = kmodes;
+                bt.push_back({ "building.drag", "Drag", "Building > Drag", "PluginD", false, true, false });
+                const auto bw = BuildRows({}, {}, { declare("PluginD", "H", "Drag", "building.drag"), declare("PluginD", "H", "Drag", "world"), declare("PluginB", "H", "Grab", "building") }, bt);
+                Check(bw.size() == 2 && RelateRows(bw[0], bw[1], {}, true).rel == Rel::Both, "with hold-back on, wins on both sides are Both");
+                Check(RelateRows(bw[0], bw[1], {}, false).rel == Rel::Clash && Analyze(bw, false).clashRows == 2, "with hold-back off, wins on both sides are a clash as in dev.2");
             }
             // The tooltip line for a key the loader holds back now.
             {
@@ -544,7 +550,7 @@ int main()
                 {
                     for (const KeyRow& r : rows)
                         if (r.mod == mod && r.normalized == NormalizeCombo(combo))
-                            return HeldBackNowText(r, on);
+                            return HeldBackNowText(r, rows, on);
                     return std::string("?");
                 };
                 Check(text("PluginC", "M", true) == "Held back now: Drone out is off.", "a known off mode: Held back now: <mode> is off.");
@@ -553,10 +559,24 @@ int main()
                 Check(text("PluginB", "Y", true).empty(), "an always key says nothing");
                 t[1].on = false;
                 const auto rows2 = BuildRows({}, {}, { declare("PluginA", "Q", "Fly", "editor"), declare("PluginA", "Q", "Fly", "playback") }, t);
-                Check(HeldBackNowText(rows2[0], true) == "Held back now: Camera editor and Camera playback are off.", "two known off modes are named together");
+                Check(HeldBackNowText(rows2[0], rows2, true) == "Held back now: Camera editor and Camera playback are off.", "two known off modes are named together");
                 t[6].known = false;
                 const auto rows3 = BuildRows({}, {}, { declare("PluginC", "Z", "Do", "panel") }, t);
-                Check(HeldBackNowText(rows3[0], true).empty(), "a mode the loader has not been told about is not held back");
+                Check(HeldBackNowText(rows3[0], rows3, true).empty(), "a mode the loader has not been told about is not held back");
+                // One mod and combination in several rows (their descriptions differ): the loader looks at all of them.
+                ModeTable u = kmodes;
+                u[1].on = true;    // Camera editor on
+                u[2].on = false;
+                const auto split = BuildRows({}, {}, { declare("PluginA", "Esc", "Close editor", "editor"), declare("PluginA", "Esc", "Stop playback", "playback") }, u);
+                Check(split.size() == 2 && !split[0].modes.empty() && !split[1].modes.empty(), "the test setup: two rows of one combination");
+                Check(HeldBackNowText(split[0], split, true).empty() && HeldBackNowText(split[1], split, true).empty(), "one row's mode on: the sibling row is delivered too");
+                u[1].on = false;
+                const auto splitOff = BuildRows({}, {}, { declare("PluginA", "Esc", "Close editor", "editor"), declare("PluginA", "Esc", "Stop playback", "playback") }, u);
+                Check(HeldBackNowText(splitOff[1], splitOff, true) == "Held back now: Camera playback is off.", "both rows off: each row names its own mode");
+                const auto withAlways = BuildRows({}, {}, { declare("PluginA", "Esc", "Close editor", "editor"), declare("PluginA", "Esc", "Leave the menu") }, u);
+                Check(withAlways.size() == 2 && HeldBackNowText(withAlways[0], withAlways, true).empty() && HeldBackNowText(withAlways[1], withAlways, true).empty(), "an always row of the same combination: delivered");
+                const auto otherMod = BuildRows({}, {}, { declare("PluginA", "Esc", "Close editor", "editor"), declare("PluginB", "Esc", "Leave the menu") }, u);
+                Check(HeldBackNowText(otherMod[0], otherMod, true) == "Held back now: Camera editor is off.", "another mod's always row does not count");
             }
             // The footer for full takeovers.
             {

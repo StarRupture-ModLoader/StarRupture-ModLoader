@@ -197,7 +197,7 @@ namespace UI::KeysTab
                 ImGui::TextDisabled("Always");
             else
             {
-                const std::string heldNow = KeysPageModel::HeldBackNowText(row, s.holdsBack);
+                const std::string heldNow = KeysPageModel::HeldBackNowText(row, s.rows, s.holdsBack);
                 for (size_t m = 0; m < row.modes.size(); ++m)
                 {
                     if (m > 0)

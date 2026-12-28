@@ -595,7 +595,8 @@ namespace UI::KeysPageModel
     //     else Relate as for any two modes.
     //  5. Any clashing pair is a clash. Wins on both sides, no clash: Both.
     // With holdsBack false the loader holds nothing back: 3 and the full marks
-    // are skipped and a win reads as "Also used by".
+    // are skipped, a win on one side reads as "Also used by" and wins on both
+    // sides are a clash, as before hold-back existed.
     inline RowRelation RelateRows(const KeyRow& a, const KeyRow& b,
                                   const std::vector<SharedKey>& shared = std::vector<SharedKey>(),
                                   bool holdsBack = true)
@@ -647,7 +648,7 @@ namespace UI::KeysPageModel
                 }
             }
         if (clash)               out.rel = Rel::Clash;
-        else if (aWins && bWins) out.rel = Rel::Both;
+        else if (aWins && bWins) out.rel = holdsBack ? Rel::Both : Rel::Clash;
         else if (aWins)          out.rel = Rel::AWins;
         else if (bWins)          out.rel = Rel::BWins;
         return out;
@@ -784,14 +785,26 @@ namespace UI::KeysPageModel
         return Analyze(rows, holdsBack, shared).groups;
     }
 
-    // The When cell's tooltip line for a row the loader holds back right now:
-    // every mode it works in is known to be off. "" when the key is not held back
-    // (an always row, a mode that is on or whose state the loader has not been
-    // told, the loader's own keys, or hold-back switched off).
-    inline std::string HeldBackNowText(const KeyRow& row, bool holdsBack)
+    // The When cell's tooltip line for a row the loader holds back right now.
+    // The loader judges a mod's whole use of a combination, so every row of the
+    // same mod and combination counts (a release row too): all of their modes
+    // must be known off. "" when the key is not held back (an always row among
+    // them, a mode that is on or whose state the loader has not been told, the
+    // loader's own keys, or hold-back switched off). `rows` is the whole page.
+    inline std::string HeldBackNowText(const KeyRow& row, const std::vector<KeyRow>& rows, bool holdsBack)
     {
         if (!holdsBack || row.modes.empty() || NeverHeldBack(row))
             return std::string();
+        for (const KeyRow& other : rows)
+        {
+            if (row.normalized.empty() || other.normalized != row.normalized || !Detail::EqualNoCase(other.mod, row.mod))
+                continue;
+            if (other.modes.empty())
+                return std::string();
+            for (const RowMode& m : other.modes)
+                if (!m.known || m.on)
+                    return std::string();
+        }
         std::vector<std::string> labels;
         for (const RowMode& m : row.modes)
         {
