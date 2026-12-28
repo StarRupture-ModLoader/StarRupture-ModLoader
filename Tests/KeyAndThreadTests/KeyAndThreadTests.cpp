@@ -1936,6 +1936,138 @@ static void KeyHoldDeclarations()
     TestDoubles::gameWindow = nullptr;
 }
 
+// Press ledger and release pairing under the hold-back (A owns K and F7, B owns Ctrl+F7).
+// A's K sits behind its own mode "editor"; B's Ctrl+F7 behind "camb".
+static void PublishHold(HMODULE a, HMODULE b, bool editorOn, bool cambOn)
+{
+    using namespace Hooks::Input;
+    auto v = std::make_shared<KeyHold::View>();
+    v->tracked = { KeyHold::IdOf(a), KeyHold::IdOf(b) };
+    v->names   = { "A", "B" };
+    v->modes   = { {"editor", KeyHold::IdOf(a), editorOn, true, false}, {"camb", KeyHold::IdOf(b), cambOn, true, false} };
+    v->uses    = { {KeyHold::IdOf(a), ComboId("K"), 0}, {KeyHold::IdOf(a), ComboId(EModKey::LeftMouseButton, EModKeyMod_None), 0},
+                   {KeyHold::IdOf(b), ComboId("Ctrl+F7"), 1} };
+    std::sort(v->uses.begin(), v->uses.end(), [](const KeyHold::Use& x, const KeyHold::Use& y) { return x.comboId < y.comboId; });
+    KeyHold::Publish(v);
+}
+
+static void HoldPairing()
+{
+    using namespace Hooks::Input;
+    Reset();
+    ResetGate();
+    const bool settingBefore = TestDoubles::holdKeysBack.load();
+    TestDoubles::holdKeysBack = true;
+    const HMODULE self = GetModuleHandleW(nullptr);
+    const HMODULE b = GetModuleHandleW(L"kernel32.dll");
+    PluginGuard::Track(self, "A");
+    PluginGuard::Track(b, "B");
+    Hooks::Input::RegisterKeybind(EModKey::K, EModKeyEvent::Pressed, OnGate);
+    Hooks::Input::RegisterKeybind(EModKey::K, EModKeyEvent::Released, OnGate);
+    Hooks::Input::RegisterKeybind(EModKey::LeftMouseButton, EModKeyEvent::Pressed, OnGate);
+    Hooks::Input::RegisterKeybind(EModKey::LeftMouseButton, EModKeyEvent::Released, OnGate);
+    const auto inB = reinterpret_cast<PluginKeybindComboCallback>(GetProcAddress(b, "GetCurrentProcessId"));
+    Hooks::Input::RegisterKeybindCombo(EModKey::F7, EModKeyMod_Ctrl, EModKeyEvent::Pressed, inB);
+    Hooks::Input::RegisterKeybindCombo(EModKey::F7, EModKeyMod_Ctrl, EModKeyEvent::Released, inB);
+    Hooks::Input::RegisterKeybind(EModKey::F7, EModKeyEvent::Pressed, OnGate);
+    Hooks::Input::RegisterKeybind(EModKey::F7, EModKeyEvent::Released, OnGate);
+
+    // The mode goes off while the key is held: press and release both delivered.
+    PublishHold(self, b, true, true);
+    Press('K');
+    PublishHold(self, b, false, true);
+    Release('K');
+    CHECK(g_gatePressed.load() == 1 && g_gateReleased.load() == 1);
+
+    // A press that was held back gets no release, even after the mode comes on.
+    ResetGate();
+    Press('K');
+    CHECK(g_gatePressed.load() == 0);
+    PublishHold(self, b, true, true);
+    Release('K');
+    CHECK(g_gateReleased.load() == 0);
+    Press('K');                                   // the next press is judged anew
+    Release('K');
+    CHECK(g_gatePressed.load() == 1 && g_gateReleased.load() == 1);
+
+    // Focus lost while held: one release, and the real key-up adds nothing.
+    ResetGate();
+    Press('K');
+    ProcessWindowMessage(WM_KILLFOCUS, 0, 0);
+    CHECK(g_gatePressed.load() == 1 && g_gateReleased.load() == 1);
+    ProcessWindowMessage(WM_KILLFOCUS, 0, 0);     // nothing is down any more
+    Release('K');
+    CHECK(g_gateReleased.load() == 1);
+    Press('K');                                   // the next key-down starts over
+    Release('K');
+    CHECK(g_gatePressed.load() == 2 && g_gateReleased.load() == 2);
+
+    // Focus lost after a held press: no release at all.
+    ResetGate();
+    PublishHold(self, b, false, true);
+    Press('K');
+    ProcessWindowMessage(WM_KILLFOCUS, 0, 0);
+    Release('K');
+    CHECK(g_gatePressed.load() == 0 && g_gateReleased.load() == 0);
+
+    // The setting goes off between a held press and its release: still no release.
+    PublishHold(self, b, false, true);
+    Press('K');
+    TestDoubles::holdKeysBack = false;
+    Release('K');
+    CHECK(g_gateReleased.load() == 0);
+
+    // Setting off is dev.2: the press is delivered, a focus loss sends nothing, the key-up does.
+    Press('K');
+    ProcessWindowMessage(WM_KILLFOCUS, 0, 0);
+    CHECK(g_gatePressed.load() == 1 && g_gateReleased.load() == 0);
+    Release('K');
+    CHECK(g_gateReleased.load() == 1);
+    TestDoubles::holdKeysBack = true;
+
+    // The second click of a double click is not sent; its verdict governs the release after it.
+    ResetGate();
+    PublishHold(self, b, true, true);
+    ProcessWindowMessage(WM_LBUTTONDOWN, MK_LBUTTON, 0);
+    ProcessWindowMessage(WM_LBUTTONUP, 0, 0);
+    CHECK(g_gatePressed.load() == 1 && g_gateReleased.load() == 1);
+    PublishHold(self, b, false, true);
+    ProcessWindowMessage(WM_LBUTTONDBLCLK, MK_LBUTTON, 0);
+    ProcessWindowMessage(WM_LBUTTONUP, 0, 0);
+    CHECK(g_gatePressed.load() == 1 && g_gateReleased.load() == 1);
+
+    // Ctrl+F7 held back from B must not silence A's plain F7, on the press or the release.
+    ResetGate();
+    PublishHold(self, b, true, false);            // camb off: B's Ctrl+F7 is held back
+    SetKeyDown(VK_LCONTROL, true);
+    Press(VK_F7);
+    Release(VK_F7);
+    CHECK(g_gatePressed.load() == 1 && g_gateReleased.load() == 1);
+    // With camb on, B's exact bind claims the key again and A's plain F7 stands down.
+    ResetGate();                                  // (it also lets go of every key)
+    SetKeyDown(VK_LCONTROL, true);
+    PublishHold(self, b, true, true);
+    Press(VK_F7);
+    Release(VK_F7);
+    CHECK(g_gatePressed.load() == 0 && g_gateReleased.load() == 0);
+    // The ledger decides the release: B's bind held at the press keeps A's release too.
+    ResetGate();
+    SetKeyDown(VK_LCONTROL, true);
+    PublishHold(self, b, true, false);
+    Press(VK_F7);
+    PublishHold(self, b, true, true);
+    Release(VK_F7);
+    CHECK(g_gatePressed.load() == 1 && g_gateReleased.load() == 1);
+    SetKeyDown(VK_LCONTROL, false);
+
+    KeyHold::Publish(nullptr);
+    Hooks::Input::ForgetModule(self);
+    Hooks::Input::ForgetModule(b);
+    PluginGuard::Untrack(b);
+    PluginGuard::Untrack(self);
+    TestDoubles::holdKeysBack = settingBefore;
+}
+
 // Callbacks that act on the table from inside a delivery.
 struct ModeCtx { bool called = false; bool freed = false; };
 static void OnModeKillsB(const char*, bool, void* ctx)
@@ -2194,6 +2326,7 @@ int main()
     RunTest("KeyHold: the hold-back decision table", KeyHoldRules);
     RunTest("KeyHold: full takeover, shared keys, reserved name, live input", KeyHoldDeclarations);
     RunTest("KeyHold: combination ids, the view is rebuilt only on a change", KeyHoldView);
+    RunTest("KeyHold: the ledger pairs releases with presses, focus loss releases once", HoldPairing);
     RunTest("KeyModes: a callback registered while its mode is on hears it once", KeyModeLateSubscriber);
     RunTest("KeyModes: a callback unregistered by an earlier one is not called", KeyModeUnregisterInsideCallback);
     RunTest("KeyModes: a callback may set, declare, unregister and tick", KeyModeReentrantCallback);

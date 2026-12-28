@@ -3,6 +3,7 @@
 #include "declared_keys.h"
 #include "key_modes.h"
 #include "key_hold.h"
+#include "UI/global_settings.h"
 #include "UI/keys_page_model.h"
 #include "hooks/game/text_input_focus/text_input_focus.h"
 #include "UI/imgui_backend.h"
@@ -237,6 +238,28 @@ namespace Hooks::Input
 	// that lists them can tell when to look again even when the counts stay equal.
 	static std::atomic<uint32_t> s_revision{0};
 
+	// Press ledger (v85): a press the loader held back from a mod because of a key
+	// mode, so its release is held back too. One entry per (owner, key, the
+	// registration's own modifiers); written at the press, read at the release.
+	// Protected by s_mutex.
+	struct HeldPress
+	{
+		HMODULE          owner;
+		EModKey          key;
+		EModKeyModifiers regMods;
+	};
+	static std::vector<HeldPress> s_ledger;
+
+	static bool IsHeldBack(const std::vector<HeldPress>& held, HMODULE owner, EModKey key, EModKeyModifiers regMods)
+	{
+		if (!owner)
+			return false;
+		for (const HeldPress& h : held)
+			if (h.owner == owner && h.key == key && h.regMods == regMods)
+				return true;
+		return false;
+	}
+
 	// -----------------------------------------------------------------------
 	// Initialize / Shutdown
 	// -----------------------------------------------------------------------
@@ -255,6 +278,7 @@ namespace Hooks::Input
 		s_namedCombos.clear();
 		s_comboCallbacks.clear();
 		s_blockingMap.clear();
+		s_ledger.clear();
 		++s_revision;
 		s_initialized = false;
 		ModLoaderLogger::LogInfo(L"[KeybindRegistry] Shutdown - all keybinds cleared");
@@ -266,6 +290,9 @@ namespace Hooks::Input
 	void ForgetModule(HMODULE module)
 	{
 		std::lock_guard<std::mutex> lock(s_mutex);
+		s_ledger.erase(std::remove_if(s_ledger.begin(), s_ledger.end(),
+				[module](const HeldPress& h) { return h.owner == module; }),
+				s_ledger.end());
 		const size_t dropped =
 			PluginGuard::ForgetModule(s_callbacks, module, [](const CallbackEntry& e) { return e.callback; }) +
 			PluginGuard::ForgetModule(s_namedCombos, module, [](const NamedComboEntry& e) { return e.callback; }) +
@@ -1048,14 +1075,18 @@ namespace Hooks::Input
 	//
 	// Caller must hold s_mutex.
 	// -----------------------------------------------------------------------
-	static bool HasExactModifierMatchLocked(EModKey key, EModKeyModifiers mods, EModKeyEvent event)
+	static bool HasExactModifierMatchLocked(EModKey key, EModKeyModifiers mods, EModKeyEvent event,
+		const std::vector<HeldPress>& held)
 	{
 		if (mods == EModKeyMod_None) return false;
 
+		// A bind the loader holds back claims nothing either: a held-back Ctrl+F7
+		// must not silence another mod's plain F7, on the press or on the release.
 		const auto claims = [&](const auto& e)
 		{
 			return e.key == key && e.event == event && e.mods == mods &&
-			       !PluginGuard::IsDenied(reinterpret_cast<const void*>(e.callback));
+			       !PluginGuard::IsDenied(reinterpret_cast<const void*>(e.callback)) &&
+			       !IsHeldBack(held, e.owner, key, e.mods);
 		};
 		for (const auto& e : s_namedCombos)
 			if (claims(e)) return true;
@@ -1081,7 +1112,10 @@ namespace Hooks::Input
 		return std::any_of(list.begin(), list.end(), [cb](const Entry& e) { return e.callback == cb; });
 	}
 
-	void Dispatch(EModKey key, EModKeyModifiers mods, EModKeyEvent event)
+	// `held`: the registrations the loader holds back for this key, from the press
+	// (the ledger at a release). They hear neither the press nor its release.
+	static void DispatchImpl(EModKey key, EModKeyModifiers mods, EModKeyEvent event,
+		const std::vector<HeldPress>& held)
 	{
 		const PluginCallGate::Scope gate;   // before the callbacks are read
 
@@ -1093,12 +1127,13 @@ namespace Hooks::Input
 			// Simple registrations carry no modifiers of their own, so they are
 			// agnostic -- but they still stand down for a bind that claimed the
 			// exact modifiers being held.
-			if (HasExactModifierMatchLocked(key, mods, event))
+			if (HasExactModifierMatchLocked(key, mods, event, held))
 				return;
 
 			for (auto it = s_callbacks.begin(); it != s_callbacks.end(); )
 			{
 				if (it->key != key || it->event != event) { ++it; continue; }
+				if (IsHeldBack(held, it->owner, key, EModKeyMod_None)) { ++it; continue; }
 
 				if (!CallbackStillMapped(reinterpret_cast<const void*>(it->callback)))
 				{
@@ -1133,7 +1168,8 @@ namespace Hooks::Input
 	// -----------------------------------------------------------------------
 	// DispatchCombo — fires combo callbacks whose (key, mods, event) match
 	// -----------------------------------------------------------------------
-	void DispatchCombo(EModKey key, EModKeyModifiers mods, EModKeyEvent event)
+	static void DispatchComboImpl(EModKey key, EModKeyModifiers mods, EModKeyEvent event,
+		const std::vector<HeldPress>& held)
 	{
 		const PluginCallGate::Scope gate;   // before the callbacks are read
 
@@ -1145,7 +1181,7 @@ namespace Hooks::Input
 
 			// A bind asking for exactly the held modifiers shadows the agnostic
 			// ones on the same key -- see HasExactModifierMatchLocked.
-			const bool shadowed = HasExactModifierMatchLocked(key, mods, event);
+			const bool shadowed = HasExactModifierMatchLocked(key, mods, event, held);
 
 			// Same stale-pointer guard as Dispatch, and this is the list that
 			// actually crashed: a rebind patches these entries in place, so a
@@ -1153,6 +1189,7 @@ namespace Hooks::Input
 			for (auto it = s_namedCombos.begin(); it != s_namedCombos.end(); )
 			{
 				if (it->key != key || it->event != event) { ++it; continue; }
+				if (IsHeldBack(held, it->owner, key, it->mods)) { ++it; continue; }
 
 				// Named entries with mods require an exact match. Entries with no
 				// mods fire regardless of current modifier state -- unless a more
@@ -1181,6 +1218,7 @@ namespace Hooks::Input
 			for (auto it = s_comboCallbacks.begin(); it != s_comboCallbacks.end(); )
 			{
 				if (it->key != key || it->mods != mods || it->event != event) { ++it; continue; }
+				if (IsHeldBack(held, it->owner, key, it->mods)) { ++it; continue; }
 
 				if (!CallbackStillMapped(reinterpret_cast<const void*>(it->callback)))
 				{
@@ -1209,6 +1247,16 @@ namespace Hooks::Input
 			if (cb && StillRegistered(s_comboCallbacks, cb))
 				try { PluginGuard::Invoke(cb, "keybind callback", key, mods, event); } catch (...) {}
 		}
+	}
+
+	void Dispatch(EModKey key, EModKeyModifiers mods, EModKeyEvent event)
+	{
+		DispatchImpl(key, mods, event, {});
+	}
+
+	void DispatchCombo(EModKey key, EModKeyModifiers mods, EModKeyEvent event)
+	{
+		DispatchComboImpl(key, mods, event, {});
 	}
 
 	void GetRegistrationCounts(int* outSimple, int* outNamedCombos,
@@ -1421,10 +1469,119 @@ namespace Hooks::Input
 		return true;
 	}
 
+	// Hold-back (v85). The verdict is made once, at the press, and the release only
+	// follows it: the registrations held back are put in the ledger and a release
+	// never asks the mode again. Only the game thread (the window procedure) calls
+	// these; the ledger itself is under s_mutex.
+	//
+	// s_downKeys: a press that reached Dispatch, until its key-up.
+	// s_syntheticUp: the release was already sent when the window lost focus, so the
+	// real key-up, if it ever arrives, is not dispatched again.
+	static std::atomic<uint64_t> s_downKeys[4]     = {};
+	static std::atomic<uint64_t> s_syntheticUp[4]  = {};
+
+	static void DropLedgerOf(EModKey key)
+	{
+		std::lock_guard<std::mutex> lock(s_mutex);
+		s_ledger.erase(std::remove_if(s_ledger.begin(), s_ledger.end(),
+				[key](const HeldPress& h) { return h.key == key; }),
+				s_ledger.end());
+	}
+
+	static std::vector<HeldPress> TakeLedgerOf(EModKey key)
+	{
+		std::vector<HeldPress> taken;
+		std::lock_guard<std::mutex> lock(s_mutex);
+		for (auto it = s_ledger.begin(); it != s_ledger.end(); )
+		{
+			if (it->key == key) { taken.push_back(*it); it = s_ledger.erase(it); }
+			else                ++it;
+		}
+		return taken;
+	}
+
+	static void StoreLedger(const std::vector<HeldPress>& held)
+	{
+		if (held.empty())
+			return;
+		std::lock_guard<std::mutex> lock(s_mutex);
+		s_ledger.insert(s_ledger.end(), held.begin(), held.end());
+	}
+
+	// Judges every distinct (owner, modifiers) registered on `key` for any event,
+	// and returns the ones held back. The registry's lock is not held while judging
+	// or logging.
+	static std::vector<HeldPress> HoldVerdicts(EModKey key)
+	{
+		if (!UI::GlobalSettings::GetHoldKeysBack())
+			return {};
+		const std::shared_ptr<const KeyHold::View> view = KeyHold::Current();
+		if (!view)
+			return {};
+
+		struct Candidate { HMODULE owner; EModKeyModifiers mods; };
+		std::vector<Candidate> found;
+		{
+			std::lock_guard<std::mutex> lock(s_mutex);
+			const auto add = [&found](HMODULE owner, EModKeyModifiers mods)
+			{
+				if (!owner)
+					return;
+				for (const Candidate& c : found)
+					if (c.owner == owner && c.mods == mods)
+						return;
+				found.push_back({ owner, mods });
+			};
+			for (const auto& e : s_callbacks)      if (e.key == key) add(e.owner, EModKeyMod_None);
+			for (const auto& e : s_namedCombos)    if (e.key == key) add(e.owner, e.mods);
+			for (const auto& e : s_comboCallbacks) if (e.key == key) add(e.owner, e.mods);
+		}
+
+		std::vector<HeldPress> held;
+		for (const Candidate& c : found)
+		{
+			const uint32_t id = ComboId(key, c.mods);
+			const KeyHold::Verdict verdict = KeyHold::JudgeFor(view.get(), c.owner, id);
+			if (!verdict.held)
+				continue;
+			held.push_back({ c.owner, key, c.mods });
+			char text[64];
+			FormatComboString(key, c.mods, text, sizeof(text));
+			KeyHold::NoteHeld(*view, c.owner, id, text, verdict);
+		}
+		return held;
+	}
+
+	// The window lost focus: its key-ups will not come. Each press that reached
+	// Dispatch gets its release once, minus the registrations held back at the press.
+	static void ReleaseHeldKeysOnFocusLoss()
+	{
+		if (!UI::GlobalSettings::GetHoldKeysBack())
+			return;
+
+		for (int vk = 1; vk < 256; ++vk)
+		{
+			if (!KeyBit(s_downKeys, vk))
+				continue;
+			SetKeyBit(s_downKeys, vk, false);
+
+			const EModKey key = VKToModKey(vk);
+			if (key == EModKey::Unknown)
+				continue;
+
+			SetKeyBit(s_syntheticUp, vk, true);
+			const std::vector<HeldPress> held = TakeLedgerOf(key);
+			const EModKeyModifiers mods = SampleCurrentModifiers();
+			DispatchImpl(key, mods, EModKeyEvent::Released, held);
+			DispatchComboImpl(key, mods, EModKeyEvent::Released, held);
+		}
+	}
+
 	bool ProcessWindowMessage(UINT msg, WPARAM wParam, LPARAM lParam)
 	{
 		EModKey      mk    = EModKey::Unknown;
 		EModKeyEvent event = EModKeyEvent::Pressed;
+		bool         doubleClick = false;   // the second click of a double click
 
 		switch (msg)
 		{
@@ -1453,6 +1610,16 @@ namespace Hooks::Input
 			mk    = (GET_XBUTTON_WPARAM(wParam) == XBUTTON1) ? EModKey::ThumbMouseButton : EModKey::ThumbMouseButton2;
 			event = EModKeyEvent::Released;
 			break;
+		case WM_LBUTTONDBLCLK: mk = EModKey::LeftMouseButton;   doubleClick = true; break;
+		case WM_RBUTTONDBLCLK: mk = EModKey::RightMouseButton;  doubleClick = true; break;
+		case WM_MBUTTONDBLCLK: mk = EModKey::MiddleMouseButton; doubleClick = true; break;
+		case WM_XBUTTONDBLCLK:
+			mk          = (GET_XBUTTON_WPARAM(wParam) == XBUTTON1) ? EModKey::ThumbMouseButton : EModKey::ThumbMouseButton2;
+			doubleClick = true;
+			break;
+		case WM_KILLFOCUS:
+			ReleaseHeldKeysOnFocusLoss();
+			return false;
 		default:
 			return false;
 		}
@@ -1460,6 +1627,37 @@ namespace Hooks::Input
 		if (mk == EModKey::Unknown) return false;
 
 		const int vk = ModKeyToVK(mk);
+		const bool holdOn = UI::GlobalSettings::GetHoldKeysBack();
+
+		// The second click of a double click is not sent, as before. Its verdict
+		// still replaces the ledger, so the release that follows obeys the mode now.
+		if (doubleClick)
+		{
+			if (holdOn)
+			{
+				DropLedgerOf(mk);
+				StoreLedger(HoldVerdicts(mk));
+			}
+			return false;
+		}
+
+		// A key-down starts over: an earlier key-up may have been lost. A key-up
+		// takes what its press left, whatever the setting says now, so a press held
+		// back stays without its release.
+		std::vector<HeldPress> held;
+		bool syntheticUp = false;
+		if (event == EModKeyEvent::Pressed)
+		{
+			DropLedgerOf(mk);
+			SetKeyBit(s_syntheticUp, vk, false);
+		}
+		else
+		{
+			held        = TakeLedgerOf(mk);
+			syntheticUp = KeyBit(s_syntheticUp, vk);
+			SetKeyBit(s_syntheticUp, vk, false);
+			SetKeyBit(s_downKeys, vk, false);
+		}
 
 		// A key-up ends what the typing gate kept for the key-down, a key-up
 		// the capture check below swallows included.
@@ -1494,8 +1692,20 @@ namespace Hooks::Input
 		}
 
 		EModKeyModifiers mods = SampleCurrentModifiers();
-		Dispatch(mk, mods, event);
-		DispatchCombo(mk, mods, event);
+
+		if (event == EModKeyEvent::Pressed && holdOn)
+		{
+			held = HoldVerdicts(mk);
+			StoreLedger(held);
+			SetKeyBit(s_downKeys, vk, true);
+		}
+
+		// The release a focus loss already sent is not sent again.
+		if (!syntheticUp)
+		{
+			DispatchImpl(mk, mods, event, held);
+			DispatchComboImpl(mk, mods, event, held);
+		}
 
 		// A bare modifier press/release still has to reach any registration bound
 		// to it as a plain key (Dispatch/DispatchCombo above match on `key`, so
