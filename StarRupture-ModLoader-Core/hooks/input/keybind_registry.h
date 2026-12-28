@@ -226,7 +226,20 @@ namespace Hooks::Input
 		std::string ownerPlugin;
 		KeyModes::RootKind kind = KeyModes::RootKind::Mod;
 		bool        on = false;
+		bool        known = false;   // the loader has been told its state at least once
+		bool        full = false;    // a full takeover (own or an ancestor's)
 	};
+
+	// A key a plugin says it shares on purpose with another plugin (DeclareSharedKey).
+	struct SharedKeyInfo
+	{
+		std::string ownerPlugin;
+		std::string combo;         // normalized
+		std::string otherMod;
+	};
+
+	// A copy of every shared key. Any thread.
+	std::vector<SharedKeyInfo> EnumerateSharedKeys();
 
 	// A copy of every declared mode with its state now. Any thread.
 	std::vector<ModeEntry> EnumerateModes();

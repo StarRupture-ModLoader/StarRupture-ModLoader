@@ -28,6 +28,8 @@ namespace UI::KeysTab
         std::vector<KeysPageModel::Declared>     declared;
         KeysPageModel::ModeTable                 modes;        // a copy of the loader's key modes
         std::vector<std::string>                 wheelOwners;  // the mod that owns each wheel handler
+        std::vector<KeysPageModel::SharedKey>    shared;       // keys two mods share on purpose
+        bool                                     holdsBack = true;   // the "Hold keys back" setting
     };
 
     // Fills `out` with what is registered now. Called only when `stamp` (below)

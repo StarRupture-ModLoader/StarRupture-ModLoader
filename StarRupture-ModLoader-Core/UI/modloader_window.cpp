@@ -2067,7 +2067,11 @@ namespace UI::ModLoaderWindow
             out.declared.push_back({std::move(d.ownerPlugin), std::move(d.combo), std::move(d.description), std::move(d.mode)});
 
         for (Hooks::Input::ModeEntry& m : Hooks::Input::EnumerateModes())
-            out.modes.push_back({std::move(m.name), std::move(m.label), std::move(m.labelChain), std::move(m.ownerPlugin), m.on});
+            out.modes.push_back({std::move(m.name), std::move(m.label), std::move(m.labelChain), std::move(m.ownerPlugin), m.on, m.known, m.full});
+
+        for (Hooks::Input::SharedKeyInfo& s : Hooks::Input::EnumerateSharedKeys())
+            out.shared.push_back({std::move(s.ownerPlugin), std::move(s.combo), std::move(s.otherMod)});
+        out.holdsBack = UI::GlobalSettings::GetHoldKeysBack();
 
         static const PluginInfo* infos[64];
         const int total = PluginManager::GetLoadedPluginInfos(infos, 64);
@@ -2114,6 +2118,7 @@ namespace UI::ModLoaderWindow
         mix(Hooks::MouseWheel::GetRevision());
         mix(Hooks::Input::DeclaredKeys::Revision());
         mix(Hooks::Input::KeyModes::Revision());
+        mix(UI::GlobalSettings::GetHoldKeysBack() ? 1u : 2u);
 
         static const PluginInfo* infos[64];
         const int total = PluginManager::GetLoadedPluginInfos(infos, 64);
@@ -2206,6 +2211,18 @@ namespace UI::ModLoaderWindow
                 "Move around the loader and plugin windows without the mouse: Tab and\n"
                 "Shift+Tab or the arrow keys pick a widget, and Space or Enter uses it.\n"
                 "Only while a window is open.");
+        }
+
+        bool holdKeysBack = UI::GlobalSettings::GetHoldKeysBack();
+        if (UI::Theme::ToggleSwitch("Hold keys back", &holdKeysBack))
+            UI::GlobalSettings::SetHoldKeysBack(holdKeysBack);
+        ImGui::SameLine();
+        ImGui::TextDisabled("(?)");
+        if (ImGui::IsItemHovered())
+        {
+            ImGui::SetTooltip(
+                "Keys that only work in one mode, such as the camera editor, reach their mod only in that mode.\n"
+                "Turn this off if a key you need stops working.");
         }
 
         ImGui::Spacing();

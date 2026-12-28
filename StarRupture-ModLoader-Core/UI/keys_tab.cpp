@@ -26,6 +26,8 @@ namespace UI::KeysTab
             std::vector<KeyRow> rows;      // sorted
             KeysPageModel::Analysis analysis;   // clash count and the lines of the Clash column
             std::string         wheelFooter;    // "" when nothing to say
+            std::vector<std::string> takeoverFooters;   // one line per mod with a full takeover mode
+            bool                holdsBack = true;
             std::vector<size_t> shown;     // rows that pass the search and the toggle
             int                 clashRows = 0;
 
@@ -46,7 +48,9 @@ namespace UI::KeysTab
         {
             s.rows = KeysPageModel::BuildRows(in.registrations, in.settings, in.declared, in.modes);
             KeysPageModel::SortRows(s.rows, s.sortBy, s.ascending);
-            s.analysis  = KeysPageModel::Analyze(s.rows);
+            s.holdsBack = in.holdsBack;
+            s.analysis  = KeysPageModel::Analyze(s.rows, in.holdsBack, in.shared);
+            s.takeoverFooters = KeysPageModel::FullTakeoverFooters(in.modes, in.holdsBack);
             s.wheelFooter = KeysPageModel::WheelFooter(KeysPageModel::WheelSilentMods(in.wheelOwners, in.declared));
             s.dirty     = false;
             s.refilter  = true;
@@ -97,8 +101,13 @@ namespace UI::KeysTab
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("A clash is two or more keys on the same combination that can be on at the same time, such as F7 and F7.\n"
                               "F7 and Ctrl+F7 are different combinations and do not clash.\n"
-                              "A key that only works in one mode, such as the camera editor, is not a clash with a key that always works; it gets a note.\n"
-                              "Mods can also declare keys the loader cannot see, such as mouse wheel combinations.");
+                              "%s\n"
+                              "Mods can also declare keys the loader cannot see, such as mouse wheel combinations.",
+                              s.holdsBack ? "A key that is held back while another mod's mode is on, or shared on purpose, is not a clash."
+                                          : "A key that only works in one mode, such as the camera editor, is not a clash with a key that always works; it gets a note.");
+
+        if (!s.holdsBack)
+            ImGui::TextDisabled("Hold keys back is off (Settings tab): every mod gets its keys at all times.");
 
         ImGui::SetNextItemWidth(-FLT_MIN);
         if (ImGui::InputTextWithHint("##keys_search", "Search by key, mod, description or when", s.query, sizeof(s.query)))
@@ -112,7 +121,8 @@ namespace UI::KeysTab
                                       ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_PadOuterX |
                                       ImGuiTableFlags_SizingStretchProp;
         // Leave one line under the table for the wheel footer, when there is one.
-        const float footerHeight = s.wheelFooter.empty() ? 0.0f : ImGui::GetTextLineHeightWithSpacing();
+        const int footerLines = static_cast<int>(s.takeoverFooters.size()) + (s.wheelFooter.empty() ? 0 : 1);
+        const float footerHeight = footerLines * ImGui::GetTextLineHeightWithSpacing();
         if (!ImGui::BeginTable("##keys_table", 6, flags, ImVec2(0.0f, -footerHeight)))
             return;
 
@@ -187,6 +197,7 @@ namespace UI::KeysTab
                 ImGui::TextDisabled("Always");
             else
             {
+                const std::string heldNow = KeysPageModel::HeldBackNowText(row, s.holdsBack);
                 for (size_t m = 0; m < row.modes.size(); ++m)
                 {
                     if (m > 0)
@@ -198,8 +209,14 @@ namespace UI::KeysTab
                     if (row.modes[m].on)
                         ImGui::Bullet();
                     ImGui::TextUnformatted(row.modes[m].label.c_str());
-                    if (ImGui::IsItemHovered() && row.modes[m].path != row.modes[m].label)
-                        ImGui::SetTooltip("%s", row.modes[m].path.c_str());
+                    if (ImGui::IsItemHovered())
+                    {
+                        std::string tip = row.modes[m].path != row.modes[m].label ? row.modes[m].path : std::string();
+                        if (!heldNow.empty())
+                            tip += (tip.empty() ? "" : "\n") + heldNow;
+                        if (!tip.empty())
+                            ImGui::SetTooltip("%s", tip.c_str());
+                    }
                 }
             }
 
@@ -220,6 +237,8 @@ namespace UI::KeysTab
             ImGui::PopID();
         }
         ImGui::EndTable();
+        for (const std::string& line : s.takeoverFooters)
+            ImGui::TextDisabled("%s", line.c_str());
         if (!s.wheelFooter.empty())
             ImGui::TextDisabled("%s", s.wheelFooter.c_str());
     }

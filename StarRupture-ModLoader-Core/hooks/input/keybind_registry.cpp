@@ -1452,7 +1452,16 @@ namespace Hooks::Input
 		std::vector<ModeEntry> out;
 		for (KeyModes::ModeInfo& m : KeyModes::Snapshot())
 			out.push_back({std::move(m.name), std::move(m.label), std::move(m.labelChain), std::move(m.parent),
-			               m.owner ? OwnerNameOfModule(m.owner, plugins) : std::string(), m.kind, m.on});
+			               m.owner ? OwnerNameOfModule(m.owner, plugins) : std::string(), m.kind, m.on, m.known, m.full});
+		return out;
+	}
+
+	std::vector<SharedKeyInfo> EnumerateSharedKeys()
+	{
+		const std::vector<PluginModuleName> plugins = GetPluginModuleNames();
+		std::vector<SharedKeyInfo> out;
+		for (DeclaredKeys::Shared& s : DeclaredKeys::SnapshotShared())
+			out.push_back({OwnerNameOfModule(s.owner, plugins), std::move(s.combo), std::move(s.otherMod)});
 		return out;
 	}
 
