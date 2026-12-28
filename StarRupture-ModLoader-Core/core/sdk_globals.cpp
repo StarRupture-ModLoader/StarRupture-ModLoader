@@ -319,11 +319,13 @@ namespace SdkGlobals
         // EFindName is not in the SDK's headers. The engine's order is Find,
         // Add, Replace_Not_Safe_For_Threading; Find only looks the text up.
         constexpr int kFnameFind = 0;
-        SDK::FName name;
-        SDK::InSDKUtils::CallGameFunction(reinterpret_cast<void(__fastcall*)(SDK::FName*, const wchar_t*, int)>(g_findName),
-            &name, static_cast<const wchar_t*>(wide), kFnameFind);
-        *index = name.ComparisonIndex;
-        *number = name.Number;
+        // The engine writes the FName its own build has. The SDK's is 8 bytes
+        // (index, number); a 16-byte buffer keeps a wider one from running past it.
+        alignas(8) unsigned char name[16] = {};
+        SDK::InSDKUtils::CallGameFunction(reinterpret_cast<void(__fastcall*)(void*, const wchar_t*, int)>(g_findName),
+            static_cast<void*>(name), static_cast<const wchar_t*>(wide), kFnameFind);
+        std::memcpy(index, name, sizeof(*index));
+        std::memcpy(number, name + sizeof(*index), sizeof(*number));
         return true;
 #else
         (void)text; (void)index; (void)number;
