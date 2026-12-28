@@ -1807,6 +1807,7 @@ static void KeyHoldRules()
     CHECK(!Judge(v, kDrone, kE).held && !Judge(v, kEmpty, 99).held);
     v.enabled = true;
     // 2/3: declared but never set (not known) delivers; a second mode that is on delivers
+    v.fullOn.clear();   // the camera's full takeover is a different case (4, 5)
     v.modes[0].known = false;
     CHECK(!Judge(v, kDrone, kE).held);
     v.modes[0].known = true;
@@ -1844,9 +1845,9 @@ static void KeyHoldDeclarations()
     for (const auto& m : KeyModes::Snapshot()) if (m.name == "cam.editor") known = m.known;
     CHECK(known);
     KeyModes::ForgetModule(kPluginA);
-    full = true; known = true;
-    for (const auto& m : KeyModes::Snapshot()) if (m.name == "cam.editor") { full = m.full; known = m.known; }
-    CHECK(!full && !known);                                                    // an unload clears both
+    bool listed = false;
+    for (const auto& m : KeyModes::Snapshot()) if (m.name == "cam.editor") listed = true;
+    CHECK(!listed);                                                    // an unload clears both
     using namespace DeclaredKeys;
     CHECK(DeclareShared(kPluginA, "F10", "PluginB") == Result::Added);
     CHECK(DeclareShared(kPluginA, "f10", "pluginb") == Result::Replaced);      // same combo, same plugin, any case
