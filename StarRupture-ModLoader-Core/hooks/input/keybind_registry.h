@@ -85,6 +85,10 @@ namespace Hooks::Input
 	uint32_t WheelComboId(EModKeyModifiers mods);
 	uint32_t ComboId(const char* combo);
 
+	// Reads "Ctrl+Shift+F5" into its key and modifiers, as RegisterKeybindByName does.
+	// EModKey::Unknown (and no modifiers) when the text names no key.
+	EModKey ParseComboKey(const char* combo, EModKeyModifiers& outMods);
+
 	// Formats a combo string into outBuf (e.g. "Ctrl+F5"). Returns outBuf.
 	// mods == EModKeyMod_None produces just the key name.
 	const char* FormatComboString(EModKey key, EModKeyModifiers mods, char* outBuf, size_t outLen);

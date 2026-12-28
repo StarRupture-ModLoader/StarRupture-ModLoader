@@ -25,7 +25,7 @@
 
 namespace UI::Overlay
 {
-    static char s_openKeyName[16] = "F2";
+    static char s_openKeyName[32] = "F2";
     static bool s_visible         = true;
 
     void SetOpenKeyName(const char* keyName)

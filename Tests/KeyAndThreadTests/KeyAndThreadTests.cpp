@@ -8,6 +8,7 @@
 // touching the real desktop. Key messages go straight to the registry's
 // ProcessWindowMessage, as the overlay's window procedure hands them over.
 #include "hooks/input/keybind_registry.h"
+#include "hooks/input/loader_keys.h"
 #include "hooks/input/declared_keys.h"
 #include "hooks/input/key_modes.h"
 #include "hooks/input/key_hold_rules.h"
@@ -2550,6 +2551,171 @@ static void KeyModeRedeclare()
     Hooks::Input::ForgetModule(kPluginB);
 }
 
+// ---------------------------------------------------------------------------
+// The loader's own keys (the window and the console): read from the settings
+// file, registered once, rebound live, written once.
+// ---------------------------------------------------------------------------
+namespace LK = Hooks::Input::LoaderKeys;
+
+static int g_windowKey  = 0;
+static int g_consoleKey = 0;
+static std::string g_heardWindow;
+static void OnWindowKey(EModKey, EModKeyEvent)  { ++g_windowKey; }
+static void OnConsoleKey(EModKey, EModKeyEvent) { ++g_consoleKey; }
+static void HearWindow(const char* combo)       { g_heardWindow = combo; }
+
+// A settings file the test makes in the temp folder: `window` and `console` are
+// the text of the two OpenKey values, null for a setting left out.
+static std::wstring MakeIni(const char* window, const char* console)
+{
+    wchar_t dir[MAX_PATH] = {};
+    GetTempPathW(MAX_PATH, dir);
+    std::wstring path = std::wstring(dir) + L"loader_keys_test_" + std::to_wstring(GetCurrentProcessId()) + L".ini";
+    DeleteFileW(path.c_str());
+    WritePrivateProfileStringW(L"Other", L"Value", L"1", path.c_str());
+    auto put = [&](const wchar_t* section, const char* text)
+    {
+        if (text)
+            WritePrivateProfileStringW(section, L"OpenKey", std::wstring(text, text + strlen(text)).c_str(), path.c_str());
+    };
+    put(L"UI", window);
+    put(L"Console", console);
+    return path;
+}
+
+static std::string IniValue(const std::wstring& path, const wchar_t* section)
+{
+    wchar_t buf[64] = {};
+    GetPrivateProfileStringW(section, L"OpenKey", L"(none)", buf, 64, path.c_str());
+    return std::string(buf, buf + wcslen(buf));
+}
+
+static void Fire(int vk)
+{
+    Reset();
+    Press(vk);
+    Release(vk);
+}
+
+static void LoaderKeysDefaults()
+{
+    // A settings file without the two settings behaves as it always did.
+    const std::wstring ini = MakeIni(nullptr, nullptr);
+    const int warns = TestDoubles::warnCount;
+    g_windowKey = g_consoleKey = 0;
+    LK::Init(LK::Which::Overlay, ini.c_str(), OnWindowKey, nullptr);
+    LK::Init(LK::Which::Console, ini.c_str(), OnConsoleKey, nullptr);
+    CHECK(LK::Current(LK::Which::Overlay) == "F2");
+    CHECK(LK::Current(LK::Which::Console) == "Tilde");
+    CHECK(LK::CurrentKey(LK::Which::Overlay) == EModKey::F2);
+    CHECK(TestDoubles::warnCount == warns);               // a missing setting is no warning
+    Fire(VK_F2);
+    CHECK(g_windowKey == 1 && g_consoleKey == 0);
+    Fire(VK_OEM_3);
+    CHECK(g_consoleKey == 1);
+    CHECK(IniValue(ini, L"UI") == "(none)");             // nothing is written just by starting
+    DeleteFileW(ini.c_str());
+}
+
+static void LoaderKeysReadSettings()
+{
+    // The names the loader has always read; any spelling the registry reads.
+    const std::wstring ini = MakeIni("f6", "ctrl + f1");
+    g_heardWindow.clear();
+    LK::Init(LK::Which::Overlay, ini.c_str(), OnWindowKey, &HearWindow);
+    LK::Init(LK::Which::Console, ini.c_str(), OnConsoleKey, nullptr);
+    CHECK(LK::Current(LK::Which::Overlay) == "F6");
+    CHECK(LK::Current(LK::Which::Console) == "Ctrl+F1");
+    CHECK(LK::CurrentKey(LK::Which::Console) == EModKey::F1);
+    CHECK(g_heardWindow == "F6");                         // the consumer hears the key it starts with
+    g_windowKey = 0;
+    Fire(VK_F2);
+    CHECK(g_windowKey == 0);                              // F2 no longer opens the window
+    Fire(VK_F6);
+    CHECK(g_windowKey == 1);
+    DeleteFileW(ini.c_str());
+}
+
+static void LoaderKeysInvalidFallsBack()
+{
+    const std::wstring ini = MakeIni("Banana", "Ctrl+");
+    const int warns = TestDoubles::warnCount;
+    LK::Init(LK::Which::Overlay, ini.c_str(), OnWindowKey, nullptr);
+    CHECK(TestDoubles::warnCount == warns + 1);           // one line for the one bad value
+    CHECK(LK::Current(LK::Which::Overlay) == "F2");
+    LK::Init(LK::Which::Console, ini.c_str(), OnConsoleKey, nullptr);
+    CHECK(TestDoubles::warnCount == warns + 2);
+    CHECK(LK::Current(LK::Which::Console) == "Tilde");
+    g_windowKey = 0;
+    Fire(VK_F2);
+    CHECK(g_windowKey == 1);                              // the default still works
+    CHECK(IniValue(ini, L"UI") == "Banana");              // the file is left as the player wrote it
+    DeleteFileW(ini.c_str());
+}
+
+static void LoaderKeysRebindMovesTheKey()
+{
+    const std::wstring ini = MakeIni(nullptr, nullptr);
+    g_heardWindow.clear();
+    LK::Init(LK::Which::Overlay, ini.c_str(), OnWindowKey, &HearWindow);
+    const int warns = TestDoubles::warnCount;
+
+    CHECK(!LK::Rebind(LK::Which::Overlay, "Banana"));    // not a key: nothing changes
+    CHECK(LK::Current(LK::Which::Overlay) == "F2" && IniValue(ini, L"UI") == "(none)");
+
+    const uint32_t before = Hooks::Input::GetRegistrationRevision();
+    CHECK(LK::Rebind(LK::Which::Overlay, "shift+f6"));
+    CHECK(Hooks::Input::GetRegistrationRevision() != before);   // the page sees it change
+    CHECK(LK::Current(LK::Which::Overlay) == "Shift+F6");
+    CHECK(g_heardWindow == "Shift+F6");
+    CHECK(IniValue(ini, L"UI") == "Shift+F6");            // written once, in the registry's spelling
+
+    std::vector<Hooks::Input::RegistrationInfo> list;
+    Hooks::Input::EnumerateRegistrations(list);
+    int mine = 0;
+    for (const auto& r : list)
+        if (r.callbackId == reinterpret_cast<uintptr_t>(&OnWindowKey))
+        {
+            ++mine;
+            CHECK(r.combo == "Shift+F6" && r.ownerPlugin.empty());   // one registration, the loader's own
+        }
+    CHECK(mine == 1);
+
+    g_windowKey = 0;
+    Fire(VK_F2);
+    CHECK(g_windowKey == 0);                              // the old key is free
+    Reset();
+    SetKeyDown(VK_LSHIFT, true);
+    Press(VK_F6);
+    Release(VK_F6);
+    SetKeyDown(VK_LSHIFT, false);
+    CHECK(g_windowKey == 1);                              // the new one works at once
+
+    const uint32_t same = Hooks::Input::GetRegistrationRevision();
+    CHECK(LK::Rebind(LK::Which::Overlay, "Shift+F6"));    // the same key again changes nothing
+    CHECK(Hooks::Input::GetRegistrationRevision() == same);
+    CHECK(TestDoubles::warnCount == warns);
+
+    // A click is no key for the window: one stray click in the capture box would make every click toggle it.
+    CHECK(!LK::Rebind(LK::Which::Overlay, "LeftMouseButton") && !LK::Rebind(LK::Which::Overlay, "Ctrl+RightMouseButton"));
+    CHECK(LK::Current(LK::Which::Overlay) == "Shift+F6" && IniValue(ini, L"UI") == "Shift+F6");
+
+    // And a later start reads what was saved.
+    LK::Init(LK::Which::Overlay, ini.c_str(), OnWindowKey, nullptr);
+    CHECK(LK::Current(LK::Which::Overlay) == "Shift+F6");
+
+    // The two settings are found by their section and key, nothing else.
+    LK::Which which = LK::Which::Overlay;
+    CHECK(LK::Find("Console", "OpenKey", &which) && which == LK::Which::Console);
+    CHECK(LK::Find("UI", "OpenKey", &which) && which == LK::Which::Overlay);
+    CHECK(!LK::Find("UI", "Enabled", &which) && !LK::Find("Other", "OpenKey", &which));
+
+    // Let go of the registrations so later tests see an empty registry.
+    LK::Init(LK::Which::Overlay, nullptr, nullptr, nullptr);
+    LK::Init(LK::Which::Console, nullptr, nullptr, nullptr);
+    DeleteFileW(ini.c_str());
+}
+
 int main()
 {
     RunTest("IsGameThread: false on every thread before the first tick", GameThreadBeforeFirstTick);
@@ -2633,6 +2799,10 @@ int main()
     RunTest("UIState: build menu open needs the cursor flag", UIStateBuildMenuOpen);
     RunTest("UIState: a throwing callback does not stop the rest", UIStateThrowingCallback);
     RunTest("PluginTiming: per-frame average, max, reset on load and unload", PluginTimingMath);
+    RunTest("LoaderKeys: no settings means F2 and Tilde, as before", LoaderKeysDefaults);
+    RunTest("LoaderKeys: the loader's own settings are read", LoaderKeysReadSettings);
+    RunTest("LoaderKeys: a value that is not a key falls back and warns once", LoaderKeysInvalidFallsBack);
+    RunTest("LoaderKeys: a rebind moves the key at once and writes once", LoaderKeysRebindMovesTheKey);
     // Last: DisableMenuRead lasts for the process.
     RunTest("UIState: DisableMenuRead stops the menu read", UIStateMenuReadDisabled);
 
