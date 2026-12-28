@@ -929,4 +929,166 @@ namespace UI::KeysPageModel
         }
         return hits;
     }
+
+    // --- The page: one group per key (or per mod), with a line per action ---
+
+    // Key: one group per key combination. Mod: one group per mod. Clash: the
+    // Key groups, the ones with a clash first.
+    enum class GroupBy { Key, Mod, Clash };
+
+    struct KeyGroup
+    {
+        std::string         title;           // the key as shown, or the mod's name
+        std::vector<size_t> rows;            // positions in the row list, in list order
+        bool                clash = false;   // a row of the group is in a clash
+    };
+
+    // The groups the page draws. `rows` is in the order SortRows gave it (by key
+    // for Key and Clash, by mod for Mod) and `analysis` is Analyze of the same
+    // rows. `clashesOnly` and `query` narrow the page as the toggle and the
+    // search box do:
+    //  - Key and Clash: a group stays, with all its lines, when one of its lines
+    //    matches the query (all of them when the query is empty) and, with
+    //    `clashesOnly`, when the group has a clash.
+    //  - Mod: only the lines that match and, with `clashesOnly`, are in a clash.
+    inline std::vector<KeyGroup> GroupRows(const std::vector<KeyRow>& rows, const Analysis& analysis,
+                                           GroupBy by, bool clashesOnly, std::string_view query)
+    {
+        std::vector<char> matches(rows.size(), 0);
+        for (size_t i : FilterRows(rows, query))
+            matches[i] = 1;
+
+        std::vector<KeyGroup>    groups;
+        std::vector<std::string> ids;
+        for (size_t i = 0; i < rows.size(); ++i)
+        {
+            std::string id = by == GroupBy::Mod ? rows[i].mod : rows[i].normalized;
+            for (char& c : id)
+                c = Detail::Lower(c);
+            size_t g = 0;
+            while (g < ids.size() && ids[g] != id)
+                ++g;
+            if (g == ids.size())
+            {
+                ids.push_back(std::move(id));
+                KeyGroup fresh;
+                fresh.title = by == GroupBy::Mod ? rows[i].mod : rows[i].combo;
+                groups.push_back(std::move(fresh));
+            }
+            groups[g].rows.push_back(i);
+            if (analysis.groups[i] != 0)
+                groups[g].clash = true;
+        }
+
+        std::vector<KeyGroup> out;
+        for (KeyGroup& group : groups)
+        {
+            if (by == GroupBy::Mod)
+            {
+                std::vector<size_t> kept;
+                for (size_t i : group.rows)
+                    if (matches[i] && (!clashesOnly || analysis.groups[i] != 0))
+                        kept.push_back(i);
+                if (kept.empty())
+                    continue;
+                group.rows = std::move(kept);
+            }
+            else
+            {
+                const bool any = std::any_of(group.rows.begin(), group.rows.end(), [&](size_t i) { return matches[i] != 0; });
+                if (!any || (clashesOnly && !group.clash))
+                    continue;
+            }
+            out.push_back(std::move(group));
+        }
+        if (by == GroupBy::Clash)
+            std::stable_partition(out.begin(), out.end(), [](const KeyGroup& g) { return g.clash; });
+        return out;
+    }
+
+    // The numbers at the top of the page and on the "Clashes only" switch.
+    struct PageSummary
+    {
+        int keys      = 0;   // different key combinations
+        int actions   = 0;   // rows
+        int clashKeys = 0;   // key combinations with a clash
+    };
+
+    inline PageSummary Summarize(const std::vector<KeyRow>& rows, const Analysis& analysis)
+    {
+        PageSummary out;
+        out.actions = static_cast<int>(rows.size());
+        std::vector<std::string> keys, clashKeys;
+        for (size_t i = 0; i < rows.size(); ++i)
+        {
+            AddOnce(keys, rows[i].normalized);
+            if (analysis.groups[i] != 0)
+                AddOnce(clashKeys, rows[i].normalized);
+        }
+        out.keys      = static_cast<int>(keys.size());
+        out.clashKeys = static_cast<int>(clashKeys.size());
+        return out;
+    }
+
+    // Why a row cannot be rebound, "" when it can. A row can be rebound when it
+    // is a registered key joined to its mod's Keybind setting: that setting is
+    // what the Config tab rebinds. Every other row is fixed for now.
+    inline std::string FixedReason(const KeyRow& row)
+    {
+        if (row.loaderOwned)
+            return "A key of the loader itself. It can't be changed from this page yet.";
+        if (row.noClash)
+            return "The mod reacts to the mouse wheel and does not say which keys, so there is nothing to change here.";
+        if (row.source == Source::Declared)
+            return "The mod reads this key itself (the mouse wheel, a click or its own code), so it can't be changed here.";
+        if (!row.fromSetting)
+            return "The mod sets this key in its code; there is no setting to change.";
+        return std::string();
+    }
+
+    // The When dot: filled when the action can run now, hollow when it cannot.
+    // It cannot run while one of its modes is known and off (every mode of the
+    // row is), or, with hold-back on, while another mod's full takeover mode is
+    // on and the loader holds this key back.
+    inline bool CanRunNow(const KeyRow& row, const ModeTable& modes, bool holdsBack)
+    {
+        if (holdsBack && !NeverHeldBack(row))
+            for (const ModeInfo& m : modes)
+                if (m.full && m.on && !Detail::EqualNoCase(m.owner, row.mod))
+                    return false;
+        if (row.modes.empty())
+            return true;
+        for (const RowMode& m : row.modes)
+            if (m.on || !m.known)
+                return true;
+        return false;
+    }
+
+    // What the row at `index` would clash with if its key were `newCombo`, one
+    // line per clashing row: "Mod: what it does (when)". Judged as the page
+    // judges clashes (RelateRows), so a key held back or shared on purpose is
+    // not listed. Empty when nothing clashes or the combination is empty.
+    inline std::vector<std::string> WouldClashWith(const std::vector<KeyRow>& rows, size_t index, std::string_view newCombo,
+                                                   bool holdsBack = true,
+                                                   const std::vector<SharedKey>& shared = std::vector<SharedKey>())
+    {
+        std::vector<std::string> out;
+        if (index >= rows.size())
+            return out;
+        KeyRow moved     = rows[index];
+        moved.combo      = std::string(Detail::TrimSpaces(newCombo));
+        moved.normalized = NormalizeCombo(newCombo);
+        if (moved.normalized.empty())
+            return out;
+        for (size_t j = 0; j < rows.size(); ++j)
+        {
+            if (j == index || (moved.regId != 0 && rows[j].regId == moved.regId))
+                continue;
+            if (RelateRows(moved, rows[j], shared, holdsBack).rel != Rel::Clash)
+                continue;
+            const std::string& desc = rows[j].description;
+            AddOnce(out, rows[j].mod + ": " + (desc.empty() ? std::string("no description") : desc) + " (" + WhenText(rows[j]) + ")");
+        }
+        return out;
+    }
 }

@@ -70,8 +70,8 @@ namespace UI::ModLoaderWindow
     {
         kTabPlugins = 0,
         kTabConfig,
-        kTabKeys,
         kTabBrowse,
+        kTabKeys,
         kTabSettings,
         kTabLogging,
         kTabTheme,
@@ -3432,8 +3432,8 @@ namespace UI::ModLoaderWindow
         {
             UI::Theme::Icons::Plugins,
             UI::Theme::Icons::Config,
-            UI::Theme::Icons::Keys,
             UI::Theme::Icons::Browse,
+            UI::Theme::Icons::Keys,
             UI::Theme::Icons::Settings,
             UI::Theme::Icons::Logging,
             UI::Theme::Icons::Theme,
@@ -3447,8 +3447,8 @@ namespace UI::ModLoaderWindow
         {
             "Plugins",
             "Config",
-            "Keys",
             "Browse",
+            "Keys",
             "Settings",
             "Logging",
             "Theme",
@@ -3458,8 +3458,8 @@ namespace UI::ModLoaderWindow
         {
             "Plugins (1) -- load, unload and reload installed plugins",
             "Plugin Config (2) -- edit each plugin's own settings and keybinds",
-            "Keys -- every key the mods use, who uses it, and which ones clash",
             "Browse -- plugins that work with the ModLoader, and where to get them",
+            "Keys -- every key the mods use, who uses it, and which ones clash",
             "Settings (3) -- HUD overlays, auto-update and diagnostics",
             "Logging (4) -- log levels for the loader, the game and each plugin",
             "Theme (5) -- font, text size and every UI color",

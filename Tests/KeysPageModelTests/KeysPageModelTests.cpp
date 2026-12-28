@@ -601,6 +601,99 @@ int main()
             Check(WheelFooter({ "PluginA", "PluginE" }) == "Some mods don't say how they use the mouse wheel: PluginA, PluginE.", "several names are joined");
             Check(WheelFooter({}).empty() && WheelSilentMods({ "PluginB" }, decl).empty(), "nothing to say gives no footer");
         }
+
+        // the grouped page
+        {
+            std::printf("grouped page\n");
+            const auto decl = [](const char* mod, const char* combo, const char* text) { return Declared{ mod, combo, text, "" }; };
+            // F10 clashes (PluginA and PluginB, both always); F2 is the loader's; F6 has one action; Wheel is declared.
+            std::vector<Registration> regs = { Reg("F10", "PluginA", 1), Reg("F10", "PluginB", 2), Reg("F2", "", 3), Reg("F6", "PluginA", 4) };
+            regs[0].description = "Open the menu";
+            regs[1].description = "Open the window";
+            std::vector<SettingRow> sets = { Setting("PluginA", "Keys", "Menu", "F10", "Open the menu") };
+            const std::vector<Declared> dec = { decl("PluginB", "Ctrl+Wheel", "Next tool"), decl("PluginA", "Alt+Wheel", "Zoom") };
+            std::vector<KeyRow> rows = BuildRows(regs, sets, dec);
+            SortRows(rows, SortBy::Key, true);
+            const Analysis an = Analyze(rows);
+
+            const auto byKey = GroupRows(rows, an, GroupBy::Key, false, "");
+            bool oneEach = true;
+            for (size_t g = 0; g < byKey.size(); ++g)
+                for (size_t h = g + 1; h < byKey.size(); ++h)
+                    oneEach = oneEach && NormalizeCombo(byKey[g].title) != NormalizeCombo(byKey[h].title);
+            size_t listed = 0;
+            for (const KeyGroup& g : byKey)
+                listed += g.rows.size();
+            Check(byKey.size() == 5 && oneEach && listed == rows.size(), "by key: one group per key, every action listed once");
+            const KeyGroup* f10 = nullptr;
+            const KeyGroup* f6  = nullptr;
+            for (const KeyGroup& g : byKey)
+            {
+                if (g.title == "F10") f10 = &g;
+                if (g.title == "F6")  f6  = &g;
+            }
+            Check(f10 && f10->rows.size() == 2 && f10->clash, "by key: F10 holds both actions and is marked as a clash");
+            Check(f6 && f6->rows.size() == 1 && !f6->clash, "by key: F6 is one action, no clash");
+
+            const auto byMod = GroupRows(rows, an, GroupBy::Mod, false, "");
+            size_t pluginA = 0;
+            for (const KeyGroup& g : byMod)
+                if (g.title == "PluginA") pluginA = g.rows.size();
+            Check(byMod.size() == 3 && pluginA == 3, "by mod: one group per mod, PluginA has its three keys");
+
+            const auto byClash = GroupRows(rows, an, GroupBy::Clash, false, "");
+            Check(byClash.size() == 5 && byClash[0].clash && byClash[0].title == "F10" && !byClash[1].clash, "by clash: the clashing key comes first");
+
+            const auto only = GroupRows(rows, an, GroupBy::Key, true, "");
+            Check(only.size() == 1 && only[0].title == "F10" && only[0].rows.size() == 2, "clashes only, by key: the clashing key with all its actions");
+            const auto onlyMod = GroupRows(rows, an, GroupBy::Mod, true, "");
+            Check(onlyMod.size() == 2 && onlyMod[0].rows.size() == 1 && onlyMod[1].rows.size() == 1, "clashes only, by mod: only the clashing lines");
+
+            const std::vector<KeyRow> cleanRows = BuildRows({ Reg("F6", "PluginA", 4), Reg("F7", "PluginB", 5) }, {}, {});
+            const Analysis cleanAn = Analyze(cleanRows);
+            Check(Summarize(cleanRows, cleanAn).clashKeys == 0 && GroupRows(cleanRows, cleanAn, GroupBy::Key, true, "").empty(), "clashes only with no clash: nothing listed, count 0");
+            Check(GroupRows(cleanRows, cleanAn, GroupBy::Key, false, "").size() == 2, "no clash, switch off: both keys listed");
+
+            const auto found = GroupRows(rows, an, GroupBy::Key, false, "zoom");
+            Check(found.size() == 1 && found[0].title == "Alt+Wheel" && found[0].rows.size() == 1, "search by key: the key group of the matching action");
+            const auto foundMod = GroupRows(rows, an, GroupBy::Mod, false, "zoom");
+            Check(foundMod.size() == 1 && foundMod[0].rows.size() == 1, "search by mod: only the matching line");
+
+            const PageSummary sum = Summarize(rows, an);
+            Check(sum.keys == 5 && sum.actions == 6 && sum.clashKeys == 1, "summary: keys, actions and clashing keys");
+
+            // Fixed and rebindable
+            const auto reasonOf = [&](const char* mod, const char* combo)
+            {
+                for (const KeyRow& r : rows)
+                    if (r.mod == mod && r.normalized == NormalizeCombo(combo))
+                        return FixedReason(r);
+                return std::string("?");
+            };
+            Check(reasonOf("PluginA", "F10").empty(), "a registered key with its Keybind setting can be rebound");
+            Check(!reasonOf("PluginB", "F10").empty() && reasonOf("PluginB", "F10") != "?", "a registered key with no setting is fixed, with a reason");
+            Check(!reasonOf("ModLoader", "F2").empty() && reasonOf("ModLoader", "F2") != "?", "the loader's own key is fixed, with a reason");
+            Check(!reasonOf("PluginB", "Ctrl+Wheel").empty() && reasonOf("PluginB", "Ctrl+Wheel") != "?", "a declared key is fixed, with a reason");
+            bool allReasoned = true;
+            for (const KeyRow& r : rows)
+                allReasoned = allReasoned && (FixedReason(r).empty() == (r.fromSetting && !r.loaderOwned && r.source == Source::Registered && !r.noClash));
+            Check(allReasoned, "a row is rebindable exactly when it is a registered key joined to a setting");
+
+            // would clash with
+            const auto wc = [&](const char* mod, const char* combo, const char* newCombo)
+            {
+                for (size_t i = 0; i < rows.size(); ++i)
+                    if (rows[i].mod == mod && rows[i].normalized == NormalizeCombo(combo))
+                        return WouldClashWith(rows, i, newCombo);
+                return std::vector<std::string>{ "?" };
+            };
+            const auto toF10 = wc("PluginA", "F6", "F10");
+            Check(toF10.size() == 2 && toF10[0] == "PluginA: Open the menu (Always)" && toF10[1] == "PluginB: Open the window (Always)", "would clash with: F10 names both actions");
+            Check(wc("PluginA", "F6", "f10 ").size() == 2, "would clash with: spelling and spaces do not matter");
+            Check(wc("PluginA", "F6", "F9").empty() && wc("PluginA", "F6", "").empty(), "would clash with: a free key or nothing pressed lists nothing");
+            Check(wc("PluginA", "F10", "F10").size() == 1, "would clash with: the key it keeps now still clashes with the other mod only");
+            Check(wc("PluginA", "F6", "Ctrl+F10").empty(), "would clash with: F10 and Ctrl+F10 are different keys");
+        }
     }
 
     std::printf("%s (%d failure%s)\n", g_failures == 0 ? "PASS" : "FAIL", g_failures, g_failures == 1 ? "" : "s");
