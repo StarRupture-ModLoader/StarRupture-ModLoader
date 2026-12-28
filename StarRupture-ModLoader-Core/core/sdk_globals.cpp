@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <string>
 
 namespace SdkGlobals
 {
@@ -34,6 +35,7 @@ namespace SdkGlobals
         std::vector<Resolution> g_resolutions;
         uintptr_t               g_gNames = 0;
         uintptr_t               g_appendString = 0;
+        uintptr_t               g_findName = 0;  // FName_FindByWide, dev builds; 0 = not found
         uintptr_t               g_gWorld = 0;   // the engine's GWorld variable; 0 = not found
 
         // The registry row for a pattern, so the request is the one preflight
@@ -218,6 +220,24 @@ namespace SdkGlobals
             g_appendString = appendString.address;
         }
 
+#if defined(MODLOADER_DEV_BUILD)
+        // The engine's find-by-text lookup, for the object lookups by name.
+        // Tried through the version object map first (Resolve does that), then
+        // the dev-only pattern. Not handed to the SDK or to plugins, and a miss
+        // leaves those lookups on the string compare.
+        Global findName { "FName_FindByWide", ScanPatterns::FName_FindByWide, 0 };
+        if (Resolve(findName))
+        {
+            g_findName = findName.address;
+            ModLoaderLogger::LogInfo(L"[SdkGlobals] FName find resolver base+0x%llX (dev build): object lookups by name compare names",
+                static_cast<unsigned long long>(findName.address - base));
+        }
+        else
+        {
+            ModLoaderLogger::LogInfo(L"[SdkGlobals] FName find resolver not found: object lookups by name compare strings");
+        }
+#endif
+
         // GNames and GWorld stop at the log line. The SDK never reads GNames
         // (FName goes through AppendString), and UWorld::GetWorld() reads
         // Offsets::GWorld through an `if constexpr`, so there is nothing to
@@ -278,6 +298,37 @@ namespace SdkGlobals
     const std::vector<Resolution>& Resolutions()
     {
         return g_resolutions;
+    }
+
+    bool FindName(std::string_view text, int32_t* index, uint32_t* number)
+    {
+#if defined(MODLOADER_DEV_BUILD)
+        if (!g_findName || !index || !number)
+            return false;
+
+        wchar_t wide[512];
+        const int length = static_cast<int>(text.size());
+        if (length <= 0 || length >= static_cast<int>(sizeof(wide) / sizeof(wide[0])) - 1)
+            return false;
+        const int converted = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), length, wide,
+            static_cast<int>(sizeof(wide) / sizeof(wide[0])) - 1);
+        if (converted <= 0)
+            return false;
+        wide[converted] = L'\0';
+
+        // EFindName is not in the SDK's headers. The engine's order is Find,
+        // Add, Replace_Not_Safe_For_Threading; Find only looks the text up.
+        constexpr int kFnameFind = 0;
+        SDK::FName name;
+        SDK::InSDKUtils::CallGameFunction(reinterpret_cast<void(__fastcall*)(SDK::FName*, const wchar_t*, int)>(g_findName),
+            &name, static_cast<const wchar_t*>(wide), kFnameFind);
+        *index = name.ComparisonIndex;
+        *number = name.Number;
+        return true;
+#else
+        (void)text; (void)index; (void)number;
+        return false;
+#endif
     }
 
     bool SdkOnResolvedGlobals()

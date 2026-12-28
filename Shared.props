@@ -133,6 +133,18 @@
   </ItemDefinitionGroup>
 
   <!-- ============================================================
+       MODLOADER_DEV_BUILD
+       Set for a local build (no build tag) and for a tag with "-dev."
+       in it. Code under it is tried in dev builds only and is not
+       compiled into a release (a tag without "-dev.").
+       ============================================================ -->
+  <ItemDefinitionGroup Condition="'$(ModLoaderBuildTag)' == '' Or $(ModLoaderBuildTag.Contains('-dev.'))">
+    <ClCompile>
+      <PreprocessorDefinitions>MODLOADER_DEV_BUILD;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+
+  <!-- ============================================================
        AUTOUPDATE_MANIFEST_URL
        Injected by CI per variant via /p:AutoUpdateManifestUrl="https://...".
        Baked into dwmapi.dll as the default manifest URL.

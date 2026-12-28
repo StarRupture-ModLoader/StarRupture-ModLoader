@@ -97,6 +97,12 @@
       <PreprocessorDefinitions Condition="'$(ModLoaderBuiltCL)' != ''">MODLOADER_BUILT_CL=$(ModLoaderBuiltCL)u;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
   </ItemDefinitionGroup>
+  <!-- Same rule as Shared.props: dev builds carry the dev-only registry rows. -->
+  <ItemDefinitionGroup Condition="'$(ModLoaderBuildTag)' == '' Or $(ModLoaderBuildTag.Contains('-dev.'))">
+    <ClCompile>
+      <PreprocessorDefinitions>MODLOADER_DEV_BUILD;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
   <ItemGroup Label="Tool">
     <ClCompile Include="aobscan.cpp" />
     <ClCompile Include="stubs.cpp" />

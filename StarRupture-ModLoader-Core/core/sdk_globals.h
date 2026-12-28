@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 struct PluginSdkGlobals;
@@ -97,6 +98,15 @@ namespace SdkGlobals
     // False when FName::AppendString was not found: every
     // name reads empty, so an SDK call that looks something up by name fails.
     bool NamesAvailable();
+
+    // The engine's own text-to-FName lookup, which never adds a name. Fills
+    // index and number with the FName the engine has for the text (UTF-8, cut
+    // into a base and an instance number by the engine), index 0 and number 0
+    // when the name pool has none. False when the lookup is not available:
+    // the build does not carry it, the version object map has no row for it,
+    // or the text does not convert. The caller then compares strings. Game
+    // thread, like any other use of the name pool.
+    bool FindName(std::string_view text, int32_t* index, uint32_t* number);
 
     // True when the SDK walks objects and names through the GObjects and
     // FName::AppendString that ResolveAndApply found (and VerifyGObjects

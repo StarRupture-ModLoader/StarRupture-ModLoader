@@ -854,6 +854,18 @@ namespace ScanPatterns
 	inline constexpr auto FName_AppendString =
 		"48 89 5C 24 ?? 48 89 74 24 ?? 57 48 83 EC 20 80 3D ?? ?? ?? ?? 00 48 8B F2 8B 19 48 8B F9 74";
 
+#if defined(MODLOADER_DEV_BUILD)
+	// FName::FName(const wchar_t* Name, EFindName FindType) -- the engine's
+	// text-to-FName constructor. With FNAME_Find it only looks the text up in
+	// the name pool and never adds one. Dev builds only: it lets the object
+	// lookups compare names instead of building a string per object. A version
+	// object map row for FName_FindByWide is tried first; this prologue is used
+	// only when the map has none, and it comes out once the rows are published.
+	// Signature: void __fastcall FName::FName(FName* this, const wchar_t* Name, int FindType)
+	inline constexpr auto FName_FindByWide =
+		"48 89 5C 24 08 57 48 83 EC 30 48 8B D9 41 8B F8 33 C9 4C 8B DA 44 8B D1 4C 8B CA 48 85 D2 74 23 0F B7 02 66 85 C0 74 1B";
+#endif
+
 	// GWorld -- the engine's UWorld* global, as FEngineLoop::Tick loads it. The
 	// same shape the public GWorld signatures for UE4/UE5 games use:
 	//   48 8B 1D rel32     mov  rbx, [GWorld]                <-- followRipDispAt = 0
@@ -1018,6 +1030,9 @@ namespace ScanPatterns
 		{ "GNames (NamePoolData)",                     GNames_NamePoolData,                      false,
 		                                               PatternKind::Data, -1, 0 },
 		{ "FName::AppendString",                       FName_AppendString,                       false },
+#if defined(MODLOADER_DEV_BUILD)
+		{ "FName_FindByWide",                          FName_FindByWide,                         false },
+#endif
 		{ "GWorld",                                    GWorld_EngineLoopTick,                    false,
 		                                               PatternKind::Data, -1, 0 },
 #endif
