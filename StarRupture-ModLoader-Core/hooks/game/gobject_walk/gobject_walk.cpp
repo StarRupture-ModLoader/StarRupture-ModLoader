@@ -1,6 +1,8 @@
 #include "pch.h"
 #include "gobject_walk.h"
 #include "object_liveness.h"
+#include "object_name_match.h"
+#include "core/sdk_globals.h"
 #include "logging/logger.h"
 #include "hooks/game/engine_init/engine_init.h"
 #include "memory_scanner/version_map.h"
@@ -153,6 +155,74 @@ namespace Hooks::GObjectWalk
 		}
 	}
 
+	// A wanted name as an FName, looked up once per call, so each object is
+	// compared by two integers instead of by a string built from its name.
+	// use = false: compare strings, as before.
+	struct WantedName
+	{
+		bool     use = false;
+		int32_t  index = 0;
+		uint32_t number = 0;
+	};
+
+	static bool IsAscii(std::string_view text)
+	{
+		for (const char c : text)
+		{
+			if (static_cast<unsigned char>(c) >= 0x80)
+				return false;
+		}
+		return true;
+	}
+
+	// The engine's find lookup answers for plain ASCII object and class names.
+	// Anything else stays on the string compare: a '/' (the string path cuts a
+	// package's name to what follows it, an FName holds the whole path), "None"
+	// (index 0 is also what a miss returns), other characters, and a build
+	// where the lookup is not available.
+	static WantedName ResolveWanted(const char* text)
+	{
+		WantedName wanted;
+		const std::string_view view(text);
+		if (view.empty() || view.find('/') != std::string_view::npos || !IsAscii(view))
+			return wanted;
+		if (_stricmp(std::string(SplitTrailingNumber(view).base).c_str(), "None") == 0)
+			return wanted;
+
+		bool available = true;
+		const FoundName found = ResolveWantedName(view, [&available](std::string_view part) -> FoundName
+		{
+			int32_t index = 0;
+			uint32_t number = 0;
+			if (!SdkGlobals::FindName(part, &index, &number))
+				available = false;
+			return { index, number };
+		});
+		if (!available)
+			return wanted;
+
+		wanted.use = true;
+		wanted.index = found.index;
+		wanted.number = found.number;
+		return wanted;
+	}
+
+	// The wanted name is in no object's name: nothing can match.
+	static bool MatchesNothing(const WantedName& wanted)
+	{
+		return wanted.use && IsNoneName(wanted.index, wanted.number);
+	}
+
+	// Case-insensitive either way: the FName index is the name pool's
+	// case-insensitive slot. Comparing FNames does not match a package by its
+	// short name ("Foo" for "/Game/Maps/Foo"), which the string compare does.
+	static bool NameIs(const SDK::UObject* obj, const char* text, const WantedName& wanted)
+	{
+		if (wanted.use)
+			return SameName(obj->Name.ComparisonIndex, obj->Name.Number, wanted.index, wanted.number);
+		return _stricmp(obj->GetName().c_str(), text) == 0;
+	}
+
 	static void FillInfo(ObjectInfo& info, SDK::UObject* obj, const std::string& className,
 		const std::string& objectName, int32_t index)
 	{
@@ -196,6 +266,10 @@ namespace Hooks::GObjectWalk
 		if (!className || !IsReady())
 			return 0;
 
+		const WantedName wanted = ResolveWanted(className);
+		if (MatchesNothing(wanted))
+			return 0;
+
 		int matched = 0;
 		const int32_t num = SDK::UObject::GObjects->Num();
 
@@ -205,12 +279,12 @@ namespace Hooks::GObjectWalk
 			if (ShouldSkip(obj) || !PassesLookupMode(obj, mode))
 				continue;
 
-			std::string objClassName = obj->Class->GetName();
-			if (_stricmp(objClassName.c_str(), className) != 0)
+			if (!NameIs(obj->Class, className, wanted))
 				continue;
 
 			if (outArray && matched < capacity)
 			{
+				std::string objClassName = obj->Class->GetName();
 				std::string objectName = obj->GetName();
 				FillInfo(outArray[matched], obj, objClassName, objectName, i);
 			}
@@ -226,6 +300,10 @@ namespace Hooks::GObjectWalk
 		if (!objectName || !IsReady())
 			return nullptr;
 
+		const WantedName wanted = ResolveWanted(objectName);
+		if (MatchesNothing(wanted))
+			return nullptr;
+
 		const int32_t num = SDK::UObject::GObjects->Num();
 		for (int32_t i = 0; i < num; ++i)
 		{
@@ -233,7 +311,7 @@ namespace Hooks::GObjectWalk
 			if (ShouldSkip(obj))
 				continue;
 
-			if (_stricmp(obj->GetName().c_str(), objectName) == 0)
+			if (NameIs(obj, objectName, wanted))
 				return obj;
 		}
 
@@ -245,6 +323,10 @@ namespace Hooks::GObjectWalk
 		if (!objectName || !IsReady())
 			return 0;
 
+		const WantedName wanted = ResolveWanted(objectName);
+		if (MatchesNothing(wanted))
+			return 0;
+
 		int matched = 0;
 		const int32_t num = SDK::UObject::GObjects->Num();
 
@@ -254,12 +336,12 @@ namespace Hooks::GObjectWalk
 			if (ShouldSkip(obj) || !PassesLookupMode(obj, mode))
 				continue;
 
-			std::string thisObjectName = obj->GetName();
-			if (_stricmp(thisObjectName.c_str(), objectName) != 0)
+			if (!NameIs(obj, objectName, wanted))
 				continue;
 
 			if (outArray && matched < capacity)
 			{
+				std::string thisObjectName = obj->GetName();
 				std::string className = obj->Class->GetName();
 				FillInfo(outArray[matched], obj, className, thisObjectName, i);
 			}
@@ -277,11 +359,12 @@ namespace Hooks::GObjectWalk
 
 		// Not FindClassFast: it stops at the first class of that name, dead or not.
 		SDK::UClass* cls = nullptr;
+		const WantedName wanted = ResolveWanted(className);
 		const int32_t num = SDK::UObject::GObjects->Num();
-		for (int32_t i = 0; i < num && !cls; ++i)
+		for (int32_t i = 0; i < num && !cls && !MatchesNothing(wanted); ++i)
 		{
 			SDK::UObject* obj = SDK::UObject::GObjects->GetByIndex(i);
-			if (obj && obj->Class && obj->HasTypeFlag(SDK::EClassCastFlags::Class) && !ShouldSkip(obj) && _stricmp(obj->GetName().c_str(), className) == 0)
+			if (obj && obj->Class && obj->HasTypeFlag(SDK::EClassCastFlags::Class) && !ShouldSkip(obj) && NameIs(obj, className, wanted))
 				cls = static_cast<SDK::UClass*>(obj);
 		}
 		if (!cls)

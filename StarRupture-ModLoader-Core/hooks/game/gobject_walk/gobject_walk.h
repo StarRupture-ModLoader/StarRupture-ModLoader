@@ -77,7 +77,10 @@ namespace Hooks::GObjectWalk
 	// against capacity to detect truncation. EXPENSIVE -- on-demand only.
 	int WalkAllInto(LookupMode mode, ObjectInfo* outArray, int capacity);
 
-	// Convenience filters layered on WalkAllInto.
+	// Convenience filters layered on WalkAllInto. The name lookups compare FNames
+	// when the loader has the engine's name lookup (SdkGlobals::FindName), else
+	// strings; only the string compare finds a package by the last part of its
+	// path. A wanted name with a '/', "None" or non-ASCII text always compares strings.
 	int FindObjectsByClassNameInto(const char* className, LookupMode mode, ObjectInfo* outArray, int capacity);
 	SDK::UObject* FindFirstObjectByName(const char* objectName); // exact FName string match, first hit
 	int FindObjectsByNameInto(const char* objectName, LookupMode mode, ObjectInfo* outArray, int capacity); // handles Name_N collisions

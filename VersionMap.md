@@ -84,6 +84,13 @@ changed class. The server's built-in rows list CL-127004 only, plus the builds a
 No SDK call jumps to a compiled address: an event wrapper finds its function in the object's class, and an
 unfound `FName::AppendString` leaves names empty.
 
+**`FName_FindByWide`.** The game's text-to-name lookup (`FName::FName(const wchar_t*, EFindName)`, called
+with the find-only value), which lets the loader's lookups of an object or class by name compare names
+instead of strings. It is a function row, and the loader reads it from the version map first. Only dev
+builds also carry a pattern for it, used when the map has no row; a release has neither, so it does not use
+the lookup until the rows are published and the pattern is removed. The server serves it only on the exe its
+map was measured on, and its built-in map has no row for it, so there the string compare stays.
+
 **Not version map data.** Some values a plugin needs are not in the version map on purpose.
 
 - *Game enums.* The numbers in a game `UEnum` can move on a game update, and no symbol or pattern

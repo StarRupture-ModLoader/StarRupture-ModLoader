@@ -798,6 +798,15 @@ if (len > 0)
 ```
 <sup>[✦](#msantoro12)</sup>
 
+#### Finding game objects by name
+
+`FindFirstObjectByName`, `FindObjectsByNameInto` and `FindObjectsByClassNameInto` match an object's own name
+and ignore case, with its instance number as part of the name (`Foo_5`). Where the loader has the game's name
+lookup, which is test builds for now, it asks the game for the name once and then compares two numbers per
+object, so a lookup does not build a string for every object. A package is found only by its own name there,
+not by the last part of its path. Names with a `/`, the name `None` and non-ASCII text, and any build
+without the lookup, keep the string compare. The interface is the same either way.
+
 ### Reloading a plugin from a script
 
 To try a new build without pressing **RELOAD**, turn on `[Developer] RemoteReload=1` in `modloader.ini`

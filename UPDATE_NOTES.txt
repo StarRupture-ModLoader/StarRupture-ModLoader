@@ -7,6 +7,7 @@
 - When the game is too slow to start and mods are switched off, the log and the pop-up now say that restarting usually fixes it.
 - Faster start: mod updates are checked up to four at a time, and downloads that only matter at the next launch now run after your mods load.
 - Less overhead while you play: with nothing to draw on screen, the loader sends the graphics card no overlay work.
+- Test builds only for now: looking a game object or class up by name is faster. The loader asks the game for the name once and compares numbers, instead of building a string for every object. A build with no row for it, and every release, keeps the old lookup.
 - New ms/frame column on the Plugins tab shows how much frame time each plugin takes.
 - The loader bar at the bottom left can be hidden with Show Loader Bar in Settings, or dragged while the loader window is open. Reset position puts it back.
 - Changing the overlay font is safer. The menu may blink for a moment.
@@ -17,3 +18,4 @@
 - For plugin authors: export GetPluginConfigDisplay to show a number setting as preset buttons, give settings readable names and hide developer-only rows. No interface change.
 - For plugin authors: a game function a build does not have can be listed as not in that build, so only the features that list it turn off. PluginFeatureDesc.notInBuild says when that is why.
 - For plugin authors: with the current Game SDK, a game call whose name or parameter sizes do not match the game is skipped and ModLoader.log says so.
+- For plugin authors: where the loader compares names (test builds for now), FindFirstObjectByName and FindObjectsByNameInto find an object by its own name only, so a package is no longer found by the last part of its path. The interface is unchanged.
