@@ -439,7 +439,6 @@ namespace UI::KeysPageModel
             row.description = r.description;
             row.regId      = r.id;
 
-            if (!row.loaderOwned)
             {
                 size_t pick = settings.size();
                 for (size_t i = 0; i < settings.size(); ++i)
@@ -1078,12 +1077,11 @@ namespace UI::KeysPageModel
     }
 
     // Why a row cannot be rebound, "" when it can. A row can be rebound when it
-    // is a registered key joined to its mod's Keybind setting: that setting is
-    // what the Config tab rebinds. Every other row is fixed for now.
+    // is a registered key joined to its owner's Keybind setting (the loader's own
+    // two keys have theirs in its settings): that setting is what gets rebound.
+    // Every other row is fixed for now.
     inline std::string FixedReason(const KeyRow& row)
     {
-        if (row.loaderOwned)
-            return "A key of the loader itself. It can't be changed from this page yet.";
         if (row.noClash)
             return "The mod reacts to the mouse wheel and does not say which keys, so there is nothing to change here.";
         if (row.source == Source::Declared)
