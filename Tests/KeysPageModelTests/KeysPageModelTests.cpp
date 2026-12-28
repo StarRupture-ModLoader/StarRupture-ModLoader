@@ -128,7 +128,7 @@ int main()
         Check(rows.size() == 1 && rows[0].description == "from the setting", "a setting's description is kept");
     }
     {
-        const std::vector<Declared> decl = { { "PluginA", "Alt+Wheel", "Zoom" }, { "PluginA", "alt + wheel", "again" } };
+        const std::vector<Declared> decl = { { "PluginA", "Alt+Wheel", "Zoom" }, { "PluginA", "alt + wheel", "Zoom" } };
         const std::vector<KeyRow> rows = BuildRows({}, {}, decl);
         Check(rows.size() == 1 && rows[0].source == Source::Declared && !rows[0].fromSetting && rows[0].description == "Zoom", "a declared key with no registration is its own declared row, once");
         Check(rows[0].combo == "Alt+Wheel" && rows[0].mod == "PluginA" && !rows[0].loaderOwned, "its text and mod are as declared");

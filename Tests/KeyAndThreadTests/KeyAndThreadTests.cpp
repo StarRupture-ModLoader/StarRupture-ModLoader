@@ -1785,7 +1785,7 @@ static void OnModeReenters(const char*, bool, void*)
     Tick();                                       // inside a delivery: does nothing
     g_modeCalls.push_back("reentered");
 }
-static void OnModeThrows(const char*, bool, void*) { throw 1; }
+static void OnModeFaults(const char*, bool, void*) { *static_cast<volatile int*>(nullptr) = 1; }   // a hardware fault, which the guard contains (a C++ throw is swallowed by the delivery)
 static std::vector<std::string> g_starCalls;
 static void OnModeStar(const char* mode, bool on, void*) { g_starCalls.push_back(std::string(mode) + (on ? "+" : "-")); }
 
@@ -1897,13 +1897,13 @@ static void KeyModeFaultedPluginDropped()
     const HMODULE self = GetModuleHandleW(nullptr);
     PluginGuard::Track(self, "T");
     CHECK(Declare(self, "flt", "Faulty") == Result::Ok && Set(self, "flt", true) == Result::Ok);
-    RegisterChanged("flt", &OnModeThrows, nullptr);
-    Tick();                                                // delivers "on": the callback throws and the plugin is switched off
+    RegisterChanged("flt", &OnModeFaults, nullptr);
+    Tick();                                                // delivers "on": the callback faults and the plugin is switched off
     CHECK(PluginGuard::IsOff(self));
     CHECK(IsActive("flt", nullptr));
     Tick();                                                // the next tick drops its state
     CHECK(!IsActive("flt", nullptr));
-    UnregisterChanged(&OnModeThrows, nullptr);
+    UnregisterChanged(&OnModeFaults, nullptr);
     PluginGuard::Untrack(self);
     Hooks::Input::ForgetModule(self);
     Tick();
