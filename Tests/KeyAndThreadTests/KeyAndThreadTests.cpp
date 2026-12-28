@@ -1720,6 +1720,10 @@ static void KeyModeLoaderState()
     CHECK(MenuReadWanted());
     Hooks::Input::ForgetModule(kPluginB);
     CHECK(!MenuReadWanted());
+    IsActive("build-menu", kPluginA);                                           // the build menu comes from the same layer
+    CHECK(MenuReadWanted());
+    Hooks::Input::ForgetModule(kPluginA);
+    CHECK(!MenuReadWanted());
 }
 
 static void KeyModeDeclaredUse()

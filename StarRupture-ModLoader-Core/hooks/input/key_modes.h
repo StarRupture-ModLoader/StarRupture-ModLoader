@@ -54,10 +54,11 @@ namespace Hooks::Input::KeyModes
 		bool        on    = false;   // now, parents counted
 	};
 
-	// A name under menu, or "*": asking about it makes the loader read the menu layer.
+	// A name under menu, build-menu (read from the same layer), or "*": asking about
+	// it makes the loader read the menu layer.
 	inline bool IsMenuName(std::string_view n)
 	{
-		return n == "*" || n == "menu" || n.substr(0, 5) == "menu.";
+		return n == "*" || n == "menu" || n == "build-menu" || n.substr(0, 5) == "menu.";
 	}
 
 	// Declares a mode, or changes the label of one this owner declared. Any thread.
