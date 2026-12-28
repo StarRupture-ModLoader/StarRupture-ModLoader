@@ -541,6 +541,43 @@ int main()
                 Check(bw.size() == 2 && RelateRows(bw[0], bw[1], {}, true).rel == Rel::Both, "with hold-back on, wins on both sides are Both");
                 Check(RelateRows(bw[0], bw[1], {}, false).rel == Rel::Clash && Analyze(bw, false).clashRows == 2, "with hold-back off, wins on both sides are a clash as in dev.2");
             }
+            // A mod that never declared a key: an ordinary mode holds nothing from it, a full takeover does.
+            {
+                const auto undeclaredB = [](const char* combo) { return std::vector<Registration>{ Reg(combo, "PluginB", 1) }; };
+                // Ordinary mode (the drone) against a registered key of PluginB that PluginB never declared.
+                const auto ord = BuildRows(undeclaredB("F4"), {}, { declare("PluginC", "F4", "Interact", "drone") }, kmodes);
+                const Analysis ao = Analyze(ord);
+                Check(ord.size() == 2 && !ord[0].declared && ord[1].declared, "undeclared: the registered key is not declared, the declared one is");
+                Check(ao.clashRows == 0 && count(ao, 0) == 0 && count(ao, 1) == 0, "undeclared + ordinary mode: not held back, no Takes this key from, no clash");
+                Check(RelateRows(ord[0], ord[1]).rel == Rel::None, "undeclared + ordinary mode: no relation at all");
+                Check(HeldBackNowText(ord[0], ord, true).empty(), "undeclared + ordinary mode: no held-back-now line");
+                // Hold-back off: nothing is held back, so the keys are still two users of one key as before.
+                Check(hasText(Analyze(ord, false), 0, false, "Also used by PluginC"), "undeclared + ordinary mode with hold-back off: Also used by, as before");
+                // Full takeover (the camera editor): it holds the key from a mod that never declared it.
+                const auto full = BuildRows(undeclaredB("F4"), {}, { declare("PluginA", "F4", "Fly up", "editor") }, kmodes);
+                const Analysis af = Analyze(full);
+                Check(af.clashRows == 0 && hasText(af, 0, false, "Held back while Camera editor (PluginA)") && count(af, 0) == 1,
+                      "undeclared + full takeover: held back, with the usual wording");
+                Check(hasText(af, 1, false, "Takes this key from PluginB") && count(af, 1) == 1, "undeclared + full takeover: the takeover row takes the key");
+                // Declared (an always declaration): as before, the ordinary mode takes the key.
+                const auto dec = BuildRows(undeclaredB("F4"), {}, { declare("PluginB", "F4", "Open"), declare("PluginC", "F4", "Interact", "drone") }, kmodes);
+                const Analysis ad = Analyze(dec);
+                Check(dec.size() == 2 && dec[0].declared && hasText(ad, 0, false, "Held back while Drone out (PluginC)") && hasText(ad, 1, false, "Takes this key from PluginB"),
+                      "declared + ordinary mode: held back as before");
+                // The clash rule does not change: an undeclared key against an always key is a clash.
+                const auto cl = BuildRows({ Reg("F5", "PluginB", 1), Reg("F5", "PluginD", 2) }, {}, {}, kmodes);
+                Check(Analyze(cl).clashRows == 2, "two undeclared always keys on one combination still clash");
+                const auto cl2 = BuildRows(undeclaredB("F5"), {}, { declare("PluginD", "F5", "Do") }, kmodes);
+                Check(Analyze(cl2).clashRows == 2, "undeclared against a declared always key still clashes");
+            }
+            // The declared flag follows the mod and the combination, whatever the text or the mode.
+            {
+                const auto rows = BuildRows({ Reg("F6", "PluginA", 1), Reg("F7", "PluginA", 2), Reg("Ctrl+F8", "PluginA", 3) }, {},
+                                            { declare("pluginA", "f6", "Text", "editor"), declare("PluginB", "F7", "Other mod"), declare("PluginA", "Ctrl+F8", "Zoom", "nothing.here") }, kmodes);
+                Check(rows.size() == 4 && rows[0].declared && !rows[1].declared && rows[2].declared, "declared: same mod and combination in any case; another mod's declaration does not count");
+                Check(rows[3].declared && rows[3].source == Source::Declared, "a declaration-only row is declared");
+                Check(KeyRow().declared, "a hand-built row counts as declared");
+            }
             // The tooltip line for a key the loader holds back now.
             {
                 ModeTable t = kmodes;

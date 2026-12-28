@@ -136,6 +136,10 @@ namespace UI::KeysPageModel
         bool        noClash      = false;
         uint64_t    regId        = 0;
         std::vector<RowMode> modes;   // empty = always
+        // The mod declared this combination itself (any mode, or always). False only
+        // for a registered key its mod never declared: the loader holds such a key
+        // back for a full takeover and for nothing else.
+        bool        declared     = true;
     };
 
     namespace Detail
@@ -530,6 +534,22 @@ namespace UI::KeysPageModel
             rows.push_back(std::move(row));
             state.push_back({ true, !mode, d.description });
         }
+
+        // The loader judges a mod's use of a combination as a whole, so a row is declared
+        // when its mod declared that combination anywhere, whatever the description.
+        for (KeyRow& row : rows)
+        {
+            row.declared = false;
+            for (const Declared& d : declared)
+            {
+                bool ignored = false;
+                if (NormalizeCombo(d.combo) == row.normalized && Detail::EqualNoCase(Detail::DisplayMod(d.mod, ignored), row.mod))
+                {
+                    row.declared = true;
+                    break;
+                }
+            }
+        }
         return rows;
     }
 
@@ -592,7 +612,9 @@ namespace UI::KeysPageModel
     //  2. Shared by either side: Shared.
     //  3. One row is the loader's or Unknown (another mod): a clash.
     //  4. Different mods, per pair of modes: both full is a clash; one full wins;
-    //     else Relate as for any two modes.
+    //     else Relate as for any two modes. A win over a row whose mod never declared
+    //     the key (KeyRow::declared) counts only for a full takeover: an ordinary mode
+    //     holds nothing from it, so that pair is no win and no clash.
     //  5. Any clashing pair is a clash. Wins on both sides, no clash: Both.
     // With holdsBack false the loader holds nothing back: 3 and the full marks
     // are skipped, a win on one side reads as "Also used by" and wins on both
@@ -639,6 +661,11 @@ namespace UI::KeysPageModel
                     continue;
                 if (holdsBack && differentMods && (x.full || y.full))
                     ov = x.full && y.full ? Overlap::Clash : (x.full ? Overlap::AWins : Overlap::BWins);
+                // An ordinary mode holds nothing from a mod that never declared the key: it
+                // gets the key as well. Only a full takeover holds it. No win, and no clash.
+                if (holdsBack && differentMods
+                    && ((ov == Overlap::AWins && !x.full && !b.declared) || (ov == Overlap::BWins && !y.full && !a.declared)))
+                    continue;
                 switch (ov)
                 {
                 case Overlap::Never: break;
