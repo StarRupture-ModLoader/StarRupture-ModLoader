@@ -17,8 +17,10 @@
 // and only read by Judge, which takes no lock and allocates nothing.
 //
 // Only a KNOWN-off declared mode of the key's own, or a mode that takes keys
-// (a full takeover, or an ordinary takeover that has the same combination),
-// ever holds a key. Everything unknown, undeclared or untracked is delivered.
+// (a full takeover, or an ordinary takeover that has the same combination and only
+// from a mod that declared that same combination itself),
+// ever holds a key. Everything unknown, untracked or undeclared is delivered, except
+// that a full takeover also holds keys its victims never declared.
 // ---------------------------------------------------------------------------
 
 namespace Hooks::Input::KeyHold
@@ -159,7 +161,8 @@ namespace Hooks::Input::KeyHold
 		if (full.held)
 			return full;
 
-		// Ordinary takeovers that name this combination: held only when they beat every use of it that is live.
+		// Ordinary takeovers that name this combination: held only from a mod that declared the same
+		// combination itself, and only when they beat every use of it that is live.
 		for (const Use& u : v.uses)
 		{
 			if (u.comboId != combo || u.owner == p || u.mode < 0) continue;
@@ -175,7 +178,7 @@ namespace Hooks::Input::KeyHold
 				sawLive = true;
 				beatsAll &= Beats(v, u.mode, mine.mode);
 			}
-			if (!sawLive) beatsAll = true;   // no declaration of its own: it counts as "always"
+			if (!sawLive) continue;          // it never declared this key: an ordinary mode holds nothing from it
 			if (beatsAll) return { true, Reason::Takeover, u.mode };
 		}
 		return {};

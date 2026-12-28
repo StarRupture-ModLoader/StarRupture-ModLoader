@@ -2201,6 +2201,7 @@ static void HoldBlockingPollWheel()
         const auto off = BlockView(a, b, false, false);
         const uint32_t ctrlR = PluginWheelMod_RightCtrl;
         CHECK(KeyHold::JudgeWheel(*off, KeyHold::IdOf(a), WheelComboId(EModKeyMod_Ctrl), false).held);
+        CHECK(!KeyHold::JudgeWheel(*BlockView(a, b, true, false), KeyHold::IdOf(b), WheelComboId(EModKeyMod_Ctrl), false).held);   // B never declared it: an ordinary mode holds nothing
         CHECK(KeyHold::FoldWheelMods(ctrlR) == EModKeyMod_Ctrl && KeyHold::FoldWheelMods(PluginWheelMod_LeftCtrl) == EModKeyMod_Ctrl);
         CHECK(KeyHold::FoldWheelMods(PluginWheelMod_Alt | PluginWheelMod_LeftWin) == EModKeyMod_Alt);
         KeyHold::Publish(off);
@@ -2227,6 +2228,126 @@ static void HoldBlockingPollWheel()
 
     Hooks::Input::ForgetPluginBlocking("A");
     Hooks::Input::ForgetPluginBlocking("B");
+    KeyHold::Publish(nullptr);
+    TestDoubles::holdKeysBack = settingBefore;
+}
+
+// A mode that is not a full takeover holds a key only from a mod that declared that same key.
+// PluginA's mode "drone" is on and declares Escape, Q, LeftShift and LeftControl; PluginB declares
+// nothing; PluginC declares Escape in a live mode of its own and Q for always; PluginD owns a full takeover.
+static Hooks::Input::KeyHold::View HoldUndeclaredView(bool fullOn)
+{
+    using namespace Hooks::Input;
+    constexpr uint64_t kA = 1, kB = 2, kC = 3, kD = 4;
+    KeyHold::View v;
+    v.tracked = { kA, kB, kC, kD };
+    v.modes = { {"drone", kA, true, true, false},                   // 0 ordinary, on
+                {"panel", kC, true, true, false},                   // 1 PluginC's own live mode
+                {"editor", kD, fullOn, true, true} };               // 2 a full takeover
+    v.uses = { {kA, ComboId("Escape"), 0}, {kA, ComboId("Q"), 0}, {kA, ComboId("LeftShift"), 0}, {kA, ComboId("LeftControl"), 0},
+               {kC, ComboId("Escape"), 1}, {kC, ComboId("Q"), -1} };
+    std::sort(v.uses.begin(), v.uses.end(), [](const KeyHold::Use& x, const KeyHold::Use& y) { return x.comboId < y.comboId; });
+    if (fullOn) v.fullOn = { 2 };
+    return v;
+}
+
+static void HoldUndeclaredRules()
+{
+    using namespace Hooks::Input;
+    constexpr uint64_t kB = 2, kC = 3;
+    const KeyHold::View v = HoldUndeclaredView(false);
+    // PluginB never declared these keys: the drone mode takes none of them from it.
+    CHECK(!KeyHold::Judge(v, kB, ComboId("Escape")).held);
+    CHECK(!KeyHold::Judge(v, kB, ComboId("Q")).held);
+    CHECK(!KeyHold::Judge(v, kB, ComboId("LeftShift")).held);
+    CHECK(!KeyHold::Judge(v, kB, ComboId("LeftControl")).held);
+    // PluginC declared Q for always: the drone mode still holds it (a declared key behaves as before).
+    CHECK(KeyHold::Judge(v, kC, ComboId("Q")).held && KeyHold::Judge(v, kC, ComboId("Q")).reason == KeyHold::Reason::Takeover);
+    // PluginC's Escape sits in a live mode of its own that the drone mode does not beat: delivered.
+    CHECK(!KeyHold::Judge(v, kC, ComboId("Escape")).held);
+    // A key PluginC never declared still reaches it.
+    CHECK(!KeyHold::Judge(v, kC, ComboId("LeftShift")).held);
+}
+
+static void HoldUndeclaredFullTakeover()
+{
+    using namespace Hooks::Input;
+    constexpr uint64_t kA = 1, kB = 2, kD = 4;
+    const KeyHold::View v = HoldUndeclaredView(true);
+    // A full takeover still holds keys from a mod that declared nothing, whatever the combination.
+    CHECK(KeyHold::Judge(v, kB, ComboId("Escape")).held && KeyHold::Judge(v, kB, ComboId("Escape")).reason == KeyHold::Reason::Takeover);
+    CHECK(KeyHold::Judge(v, kB, ComboId("LeftShift")).held);
+    CHECK(KeyHold::Judge(v, kB, ComboId("F9")).held);
+    CHECK(KeyHold::Judge(v, kA, ComboId("Q")).held);
+    CHECK(!KeyHold::Judge(v, kD, ComboId("Escape")).held);              // its owner keeps its keys
+}
+
+static void HoldUndeclaredDelivered()
+{
+    using namespace Hooks::Input;
+    Reset();
+    ResetGate();
+    const bool settingBefore = TestDoubles::holdKeysBack.load();
+    TestDoubles::holdKeysBack = true;
+    const HMODULE a = GetModuleHandleW(L"kernel32.dll");     // owns the drone mode
+    const HMODULE b = GetModuleHandleW(nullptr);             // never declared a key
+    constexpr uint64_t kC = 3, kD = 4;
+    PluginGuard::Track(b, "B");                              // the callbacks below belong to it
+    auto publish = [&](bool fullOn, bool droneOn)
+    {
+        KeyHold::View v;
+        v.tracked = { KeyHold::IdOf(a), KeyHold::IdOf(b), kC, kD };
+        v.names   = { "A", "B", "C", "D" };
+        v.modes   = { {"drone", KeyHold::IdOf(a), droneOn, true, false}, {"editor", kD, fullOn, true, true} };
+        v.uses    = { {KeyHold::IdOf(a), ComboId("Escape"), 0}, {KeyHold::IdOf(a), ComboId("LeftShift"), 0},
+                      {KeyHold::IdOf(a), ComboId("LeftControl"), 0} };
+        std::sort(v.uses.begin(), v.uses.end(), [](const KeyHold::Use& x, const KeyHold::Use& y) { return x.comboId < y.comboId; });
+        if (fullOn) v.fullOn = { 1 };
+        KeyHold::Publish(std::make_shared<KeyHold::View>(std::move(v)));
+    };
+    Hooks::Input::RegisterKeybind(EModKey::Escape, EModKeyEvent::Pressed, OnGate);
+    Hooks::Input::RegisterKeybind(EModKey::Escape, EModKeyEvent::Released, OnGate);
+
+    // The press path: Escape reaches the mod that never declared it, press and release.
+    publish(false, true);
+    Press(VK_ESCAPE);
+    Release(VK_ESCAPE);
+    CHECK(g_gatePressed.load() == 1 && g_gateReleased.load() == 1);
+
+    // The blocking path: its Escape bind still stops the game's Escape.
+    Hooks::Input::SetComboBlocking("B|Controls|Close", "Escape", true);
+    CHECK(InputKeyBlocked("Escape"));
+    Hooks::Input::SetComboBlocking("B|Controls|Close", "Escape", false);
+
+    // The held-key path: the drone declares LeftShift and LeftControl, the mod reading them did not.
+    SetKeyDown(VK_LSHIFT, true);
+    SetKeyDown(VK_LCONTROL, true);
+    CHECK(IsKeyHeldFor("LeftShift", b));
+    CHECK(IsKeyHeldFor("LeftControl", b));
+    CHECK(IsKeyHeld("LeftShift"));                                       // no caller known
+    SetKeyDown(VK_LSHIFT, false);
+    SetKeyDown(VK_LCONTROL, false);
+    CHECK(!IsKeyHeldFor("LeftShift", b));                                // physical state still decides first
+
+    // A full takeover still holds the press and the held-key read from it.
+    ResetGate();
+    publish(true, true);
+    Press(VK_ESCAPE);
+    Release(VK_ESCAPE);
+    CHECK(g_gatePressed.load() == 0 && g_gateReleased.load() == 0);
+    SetKeyDown(VK_LSHIFT, true);
+    CHECK(!IsKeyHeldFor("LeftShift", b));
+    SetKeyDown(VK_LSHIFT, false);
+
+    // The drone's own mode off still holds the drone's own keys.
+    publish(false, false);
+    SetKeyDown(VK_LSHIFT, true);
+    CHECK(!IsKeyHeldFor("LeftShift", a));
+    CHECK(IsKeyHeldFor("LeftShift", b));
+    SetKeyDown(VK_LSHIFT, false);
+
+    Hooks::Input::ForgetModule(b);
+    PluginGuard::Untrack(b);
     KeyHold::Publish(nullptr);
     TestDoubles::holdKeysBack = settingBefore;
 }
@@ -2492,6 +2613,9 @@ int main()
     RunTest("KeyHold: the first mode report off reaches the view", KeyHoldFirstOffPublished);
     RunTest("KeyHold: the ledger pairs releases with presses, focus loss releases once", HoldPairing);
     RunTest("KeyHold: blocking, polled keys and the wheel follow the verdict", HoldBlockingPollWheel);
+    RunTest("KeyHold: an ordinary mode holds nothing from a mod that never declared the key", HoldUndeclaredRules);
+    RunTest("KeyHold: a full takeover still holds keys a mod never declared", HoldUndeclaredFullTakeover);
+    RunTest("KeyHold: undeclared keys are delivered, blocked and read as held", HoldUndeclaredDelivered);
     RunTest("KeyModes: a callback registered while its mode is on hears it once", KeyModeLateSubscriber);
     RunTest("KeyModes: a callback unregistered by an earlier one is not called", KeyModeUnregisterInsideCallback);
     RunTest("KeyModes: a callback may set, declare, unregister and tick", KeyModeReentrantCallback);

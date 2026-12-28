@@ -322,6 +322,7 @@ Some keys only work in one state of a mod: an editor, a playback, the full map. 
 
 - its own keys,
 - a key that ends a takeover,
+- a key a mod never declared, unless a full takeover is on (a mode such as a drone mode holds a key only from a mod that declared that same key),
 - a key whose mode it cannot tell. Older mods send no modes, so their keys go through.
 
 A press that was delivered always gets its release. If the game loses focus, each delivered press gets one release. The player can turn all of this off with **Hold keys back** on the Settings tab, under Keyboard. It is on by default. When it is off, keys behave as before.
