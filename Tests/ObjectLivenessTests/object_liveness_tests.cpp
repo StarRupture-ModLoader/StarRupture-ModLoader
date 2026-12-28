@@ -1,12 +1,17 @@
 // Which object flags, and which FUObjectItem bit, keep an object from being
-// handed out of GObjects.
+// handed out of GObjects; how a wanted name is split into an FName's index
+// and number, and when two names are the same.
 
 #include "hooks/game/gobject_walk/object_liveness.h"
+#include "hooks/game/gobject_walk/object_name_match.h"
 
 #include <cstdio>
 
 using Hooks::GObjectWalk::IsDead;
 using Hooks::GObjectWalk::IsUnreachable;
+using Hooks::GObjectWalk::IsNoneName;
+using Hooks::GObjectWalk::SameName;
+using Hooks::GObjectWalk::SplitTrailingNumber;
 using Hooks::GObjectWalk::UnreachableBit;
 using Flags = SDK::EObjectFlags;
 
@@ -17,6 +22,17 @@ static void Check(bool ok, const char* what)
 	if (!ok)
 		++s_failed;
 	std::printf("%s %s\n", ok ? "ok  " : "FAIL", what);
+}
+
+// The text must split into exactly this base and number.
+static void CheckSplit(const char* text, const char* base, uint32_t number)
+{
+	const auto split = SplitTrailingNumber(text);
+	const bool ok = split.base == base && split.number == number;
+	if (!ok)
+		++s_failed;
+	std::printf("%s split \"%s\" -> \"%.*s\", %u (want \"%s\", %u)\n", ok ? "ok  " : "FAIL", text,
+		static_cast<int>(split.base.size()), split.base.data(), split.number, base, number);
 }
 
 static Flags Both(Flags a, Flags b)
@@ -46,6 +62,39 @@ int main()
 	item[0xA] = 0x10;
 	Check(!IsUnreachable(item, row), "no other bit of the byte, and no other byte, counts");
 	Check(!IsUnreachable(nullptr, row), "a missing item is not unreachable");
+
+	// A trailing _<digits> is the instance number, stored as the value plus one.
+	CheckSplit("Foo", "Foo", 0);
+	CheckSplit("Foo_0", "Foo", 1);
+	CheckSplit("Foo_1", "Foo", 2);
+	CheckSplit("Foo_42", "Foo", 43);
+	CheckSplit("Foo_12_3", "Foo_12", 4);
+	CheckSplit("Foo_C_7", "Foo_C", 8);
+	CheckSplit("A_999999999", "A", 1000000000);
+	// What the engine keeps whole.
+	CheckSplit("Foo_01", "Foo_01", 0);
+	CheckSplit("Foo_00", "Foo_00", 0);
+	CheckSplit("Foo_", "Foo_", 0);
+	CheckSplit("_5", "_5", 0);
+	CheckSplit("_", "_", 0);
+	CheckSplit("Foo_5x", "Foo_5x", 0);
+	CheckSplit("Foo_x5", "Foo_x5", 0);
+	CheckSplit("Foo_-5", "Foo_-5", 0);
+	CheckSplit("Foo_1000000000", "Foo_1000000000", 0);
+	CheckSplit("Foo_12345678901234567890", "Foo_12345678901234567890", 0);
+	CheckSplit("", "", 0);
+	CheckSplit("123", "123", 0);
+
+	// Two names are the same only when index and number both agree.
+	Check(SameName(7, 0, 7, 0), "same index and number is the same name");
+	Check(SameName(7, 3, 7, 3), "same index and a shared instance number is the same name");
+	Check(!SameName(7, 0, 7, 1), "same index, another number is not");
+	Check(!SameName(7, 2, 7, 0), "an object with a number does not match a bare name");
+	Check(!SameName(7, 0, 8, 0), "another index is not");
+	Check(!SameName(8, 1, 7, 1), "another index with the same number is not");
+	Check(IsNoneName(0, 0), "index 0, number 0 is the find miss");
+	Check(!IsNoneName(0, 1), "index 0 with a number is not a miss");
+	Check(!IsNoneName(5, 0), "any other index is not a miss");
 
 	std::printf("%d failed\n", s_failed);
 	return s_failed ? 1 : 0;

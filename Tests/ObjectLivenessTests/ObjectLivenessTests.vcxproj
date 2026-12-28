@@ -85,6 +85,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="$(CoreDir)hooks\game\gobject_walk\object_liveness.h" />
+    <ClInclude Include="$(CoreDir)hooks\game\gobject_walk\object_name_match.h" />
     <ClCompile Include="object_liveness_tests.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
