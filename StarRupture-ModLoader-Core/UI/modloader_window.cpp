@@ -1453,9 +1453,6 @@ namespace UI::ModLoaderWindow
                vk == VK_LMENU    || vk == VK_RMENU;
     }
 
-    // Writes comboStr as the new bind for the entry being captured and closes
-    // the popup. Shared by the non-modifier scan and the bare-modifier path
-    // below, so "Ctrl+F5" and a plain "LeftShift" commit through the same code.
     static void GatherKeysInput(UI::KeysTab::Input& out);
     static uint64_t KeysInputStamp();
 
@@ -1481,6 +1478,9 @@ namespace UI::ModLoaderWindow
         ConfigEdit::Commit(plugin, section, key);
     }
 
+    // Writes comboStr as the new bind for the entry being captured and closes
+    // the popup. Shared by the non-modifier scan and the bare-modifier path
+    // below, so "Ctrl+F5" and a plain "LeftShift" commit through the same code.
     static void CommitRebindCombo(const char* comboStr)
     {
         // From the Keys tab or the Settings tab, a key that would clash is not
