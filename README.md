@@ -281,8 +281,8 @@ filter by key, mod or description, and tick **Clashes only** to see just the tro
   are checked for clashes. A key that is only declared has no **Rebind** button. Without a declaration the
   list shows that a mod reacts to the wheel, but not which combinations it uses.
 
-A plugin declares a key with `hooks->Input->DeclareKeyUse(combo, description)` (interface 85). The loader
-only lists it and never acts on it. Declaring the same combination again replaces its description,
+A plugin declares a key with `hooks->Input->DeclareKeyUse(combo, description, mode)` (interface 85). The loader
+only lists it and never calls anything for it. Declaring the same combination again replaces its description,
 `ClearDeclaredKeyUse()` removes everything the plugin declared, and the entries go when the plugin unloads.
 A plugin that must also run on an older loader asks for the functions and gets null there:
 
@@ -290,12 +290,53 @@ A plugin that must also run on an older loader asks for the functions and gets n
 if (auto declare = PluginOptDeclareKeyUse(self->hooks->Input))          // null before interface 85
 {
     if (auto clear = PluginOptClearDeclaredKeyUse(self->hooks->Input)) clear();
-    declare("Alt+Wheel", "Zooms the minimap.");   // call again after a setting changes the combo
+    declare("Alt+Wheel", "Zooms the minimap.", nullptr);   // call again after a setting changes the combo
 }
 ```
 
 This needs `PLUGIN_OPTIONAL_INTERFACE 85` and `PLUGIN_EXPORT_HOST_INFO();`. With `PLUGIN_NEEDS_INTERFACE 85`
 call `hooks->Input->DeclareKeyUse` directly. Make the call before the end of `PluginInit`, not as its very last statement.
+
+#### Key modes <sup>[✦](#msantoro12)</sup>
+
+Some keys only work in one state of a mod: an editor, a playback, the full map. A key mode is a name for such a state. Tell the loader which mode each key works in and it knows when the key is in use. The loader only keeps track of modes for now: it does not hold a key back, and the Keys tab does not use them yet.
+
+1. **Declare a mode** once, in `PluginInit` or later: `PluginDeclareMode(input, "editor", "Editor")`. A name is lowercase letters, digits, `_`, `-` and dots, 1 to 48 characters. A dot makes a child: `editor.selecting` is inside `editor`, and a mode that is on counts its parents as on. Two modes of one plugin under the same parent switch each other off.
+2. **Switch it** from the game thread whenever your own state changes: `PluginSetMode(input, "editor", true)`. A mode still on when the plugin unloads, reloads or is switched off is cleared.
+3. **Declare key uses with the mode**: `PluginDeclareKeyUse(input, combo, description, mode)`. One declaration is one combination in one mode, so a combination that does different things in two modes is declared twice. A null mode means always. The key that starts a mode belongs to the state around it (`world`), not to the mode it starts.
+
+```cpp
+// PluginA has an editor and a playback of its own.
+const IPluginInputEvents* input = hooks->Input;
+
+PluginDeclareMode(input, "editor",   "Editor");          // step 1, in PluginInit
+PluginDeclareMode(input, "playback", "Playback");
+
+PluginSetMode(input, "editor", g_editorOpen);            // step 2, when your own state changes
+
+PluginDeclareKeyUse(input, "F7",         "Opens the editor.",        "world");     // step 3
+PluginDeclareKeyUse(input, "Ctrl+Wheel", "Moves the editor camera.", "editor");
+PluginDeclareKeyUse(input, "Ctrl+Wheel", "Changes playback speed.",  "playback");
+```
+
+The loader sets these states itself, and any plugin can use them as a mode name:
+
+| Name | On while |
+|---|---|
+| `world` | the player is in a world |
+| `pause` | the pause menu is open |
+| `menu` | any game menu is open |
+| `menu.map`, `menu.inventory`, `menu.station` | the full map, the inventory or a station screen is open |
+| `build-menu` | the build menu is open |
+| `overlay` | the loader window is open |
+| `building` | any plugin that can tell says the player is building, or a child of it is on |
+| `drone` | any plugin that can tell says a drone is out, or a child of it is on |
+
+- `building` and `drone` are shared. Any plugin may switch them with `PluginSetMode` and may declare children of them, such as `building.drag`. Any other first name belongs to the plugin that declares it first, and another plugin's name is refused (the log says so once).
+- The loader reads the game's menus only while some plugin asks about one: a key declared under `menu`, a `menu.` name or `build-menu`, `PluginIsModeActive` on one, or a change callback for one. Until then those names read as off. `"*"` does not count as asking.
+- `PluginIsModeActive(input, name)` is true while the mode is on, parents counted, from any thread. `PluginRegisterOnModeChanged(input, name, callback, userData)` calls you on the game thread, once per tick, when the named mode (or `"*"`, every mode) changed, with the state it ended the tick in. `PluginUnregisterOnModeChanged` takes the same callback and `userData`.
+- On a loader older than interface 85 every one of these does nothing (`PluginIsModeActive` returns false). Keep your own checks of your own state. Needs `PLUGIN_OPTIONAL_INTERFACE 85` and `PLUGIN_EXPORT_HOST_INFO();`. With `PLUGIN_NEEDS_INTERFACE 85` call the functions on `hooks->Input` directly, and never as the last statement of a function.
+- **After a rebind, declare again.** When the player rebinds a key on the Config tab or the Keys tab, the loader moves your registration to the new combination but not your declaration. Your `hooks->UI->RegisterOnConfigChanged` callback runs for the change with the new value. In it, call `ClearDeclaredKeyUse` and declare your keys again.
 
 ### Settings tab
 
