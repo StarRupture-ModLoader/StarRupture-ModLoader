@@ -747,15 +747,41 @@ namespace Hooks::Input
 		const uintptr_t ownerBegin = reinterpret_cast<uintptr_t>(owner);
 		const uintptr_t ownerEnd   = ownerBegin + nt->OptionalHeader.SizeOfImage;
 
+		// A registration stores no setting name, so two different callbacks of a
+		// plugin on the same combo cannot be told apart: moving either could be the
+		// wrong one. Rebind only when the matches share one callback (a key
+		// registered for both press and release is one setting, so both move);
+		// with more, leave them all on the old key until the plugin reloads and
+		// registers again.
 		std::lock_guard<std::mutex> lock(s_mutex);
+		auto matches = [&](const NamedComboEntry& e)
+		{
+			if (strcmp(e.comboStr, oldCombo) != 0) return false;
+			const uintptr_t cb = reinterpret_cast<uintptr_t>(e.callback);
+			return cb >= ownerBegin && cb < ownerEnd;
+		};
+
+		PluginKeybindCallback first = nullptr;
+		int callbacks = 0;
+		for (const auto& e : s_namedCombos)
+		{
+			if (!matches(e)) continue;
+			if (!first) { first = e.callback; callbacks = 1; }
+			else if (e.callback != first) ++callbacks;
+		}
+
+		if (callbacks > 1)
+		{
+			ModLoaderLogger::LogWarn(L"[KeybindRegistry] Plugin '%S' has %d keys on %S, so the loader cannot tell "
+			                         L"which one moved to %S; it left them as they are. Reload the plugin to apply it.",
+			                         pluginName ? pluginName : "?", callbacks, oldCombo, newCombo);
+			return;
+		}
+
 		int updated = 0;
 		for (auto& e : s_namedCombos)
 		{
-			if (strcmp(e.comboStr, oldCombo) != 0) continue;
-
-			const uintptr_t cb = reinterpret_cast<uintptr_t>(e.callback);
-			if (cb < ownerBegin || cb >= ownerEnd) continue;
-
+			if (!matches(e)) continue;
 			e.key  = newKey;
 			e.mods = newMods;
 			strncpy_s(e.comboStr, newCombo, _TRUNCATE);

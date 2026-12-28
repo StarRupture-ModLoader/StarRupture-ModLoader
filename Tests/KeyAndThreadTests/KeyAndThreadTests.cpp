@@ -524,6 +524,87 @@ static void ForgetModuleDropsItsKeybinds()
     CHECK(g_kPressed.load() == after);
 }
 
+// UpdateKeybindByName moves a plugin's registrations only when they are one
+// key's (one callback): the loader cannot tell which of two same-combo keys
+// of a plugin was changed.
+// PluginA is this executable (its callbacks are here); PluginB is kernel32, so
+// a kernel32 function stands in for its callback.
+static std::atomic<int> g_aHits{ 0 };
+static std::atomic<int> g_a2Hits{ 0 };   // makes OnPluginA2 differ, so the linker keeps both
+static void OnPluginA1(EModKey, EModKeyEvent) { ++g_aHits; }
+static void OnPluginA2(EModKey, EModKeyEvent) { ++g_aHits; ++g_a2Hits; }
+
+static PluginKeybindCallback PluginBCallback()
+{
+    return reinterpret_cast<PluginKeybindCallback>(
+        GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetCurrentThreadId"));
+}
+
+static int Tap(int vk)
+{
+    const int before = g_aHits.load();
+    Press(vk);
+    Release(vk);
+    return g_aHits.load() - before;
+}
+
+static void UpdateByNameOneMatchMoves()
+{
+    Reset();
+    Hooks::Input::RegisterKeybindByName("T", EModKeyEvent::Pressed, OnPluginA1);
+    const int warned = TestDoubles::warnings.load();
+    Hooks::Input::UpdateKeybindByName("PluginA", "T", "G");
+    CHECK(Tap('T') == 0);
+    CHECK(Tap('G') == 1);
+    CHECK(TestDoubles::warnings.load() == warned);
+    Hooks::Input::ForgetModule(GetModuleHandleW(nullptr));
+}
+
+static void UpdateByNameOneCallbackPressAndRelease()
+{
+    Reset();
+    // One setting registered for press and for release is one key: both move.
+    Hooks::Input::RegisterKeybindByName("T", EModKeyEvent::Pressed, OnPluginA1);
+    Hooks::Input::RegisterKeybindByName("T", EModKeyEvent::Released, OnPluginA1);
+    const int warned = TestDoubles::warnings.load();
+    Hooks::Input::UpdateKeybindByName("PluginA", "T", "G");
+    CHECK(TestDoubles::warnings.load() == warned);
+    CHECK(Tap('T') == 0);
+    CHECK(Tap('G') == 2);
+    Hooks::Input::ForgetModule(GetModuleHandleW(nullptr));
+}
+
+static void UpdateByNameTwoMatchesMoveNone()
+{
+    Reset();
+    Hooks::Input::RegisterKeybindByName("T", EModKeyEvent::Pressed, OnPluginA1);
+    Hooks::Input::RegisterKeybindByName("T", EModKeyEvent::Pressed, OnPluginA2);
+    const int warned = TestDoubles::warnings.load();
+    Hooks::Input::UpdateKeybindByName("PluginA", "T", "G");
+    CHECK(TestDoubles::warnings.load() == warned + 1);
+    CHECK(Tap('G') == 0);
+    CHECK(Tap('T') == 2);
+    Hooks::Input::ForgetModule(GetModuleHandleW(nullptr));
+}
+
+static void UpdateByNameLeavesOtherPlugins()
+{
+    Reset();
+    Hooks::Input::RegisterKeybindByName("T", EModKeyEvent::Pressed, OnPluginA1);
+    Hooks::Input::RegisterKeybindByName("T", EModKeyEvent::Pressed, PluginBCallback());
+    const int warned = TestDoubles::warnings.load();
+    Hooks::Input::UpdateKeybindByName("PluginA", "T", "G");
+    // PluginB's registration is not a match, so PluginA still moves alone.
+    CHECK(TestDoubles::warnings.load() == warned);
+    CHECK(Tap('T') == 0);
+    CHECK(Tap('G') == 1);
+    // PluginB's stays on T: moving PluginB now finds exactly its own one.
+    Hooks::Input::UpdateKeybindByName("PluginB", "T", "H");
+    CHECK(TestDoubles::warnings.load() == warned);
+    Hooks::Input::ForgetModule(GetModuleHandleW(nullptr));
+    Hooks::Input::ForgetModule(GetModuleHandleW(L"kernel32.dll"));
+}
+
 // ForgetModule on the real queue: an unloading plugin's posted tasks never
 // run, whether still queued or later in the batch Drain is running (RELOAD and
 // UNLOAD run as a task, so the plugin's own tasks can sit right behind them).
@@ -2591,6 +2672,10 @@ int main()
     RunTest("Deny: no held key inside a denied mod's call", DeniedPluginPollsNoHeldKey);
     RunTest("UELog: percent signs reach the engine escaped", UELogEscapesPercent);
     RunTest("ForgetModule: an unloading plugin's keybinds go",ForgetModuleDropsItsKeybinds);
+    RunTest("UpdateKeybindByName: one match moves", UpdateByNameOneMatchMoves);
+    RunTest("UpdateKeybindByName: one callback on press and release moves both", UpdateByNameOneCallbackPressAndRelease);
+    RunTest("UpdateKeybindByName: two same-combo keys of a plugin move none, one warning", UpdateByNameTwoMatchesMoveNone);
+    RunTest("UpdateKeybindByName: another plugin's key on the combo is left alone", UpdateByNameLeavesOtherPlugins);
     RunTest("ForgetModule: an unloading plugin's game-thread tasks go", ForgetModuleDropsItsGameThreadTasks);
     RunTest("DeclaredKeys: the same combination in other spellings is one entry", DeclaredKeysCollapse);
     RunTest("DeclaredKeys: Clear and unload take only that plugin's entries", DeclaredKeysClearAndUnload);
