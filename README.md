@@ -277,8 +277,11 @@ filter by key, mod or description, and tick **With notes** to see just the rows 
   combination only clash when they can be on at the same time.
 - **When** says in which state of the mod the key works ("Camera editor"), or "Always". A dot before it means that
   state is on now. Hover it for the path of a state that sits under another ("Building > Replacing a rail piece").
-- A **note** is dim text, not a clash: "Also used by ..." names other mods that use the same key, such as a key that
-  only works in an editor next to one that always works. The loader holds nothing back yet; the note is information.
+- A **note** is dim text, not a clash. "Also used by ..." names other mods that use the same key, such as a key that
+  only works in an editor next to one that always works. "Held back while ..." says when the loader keeps the key
+  from this mod. "Takes this key from ..." names the mod whose full takeover holds it. A grey "Shared with PluginB"
+  marks a key two mods share on purpose, so it is not a clash.
+- The line under the list counts keys, such as "40 keys, 2 in a clash". It counts real clashes only.
 - A line under the list names mods that react to the mouse wheel without saying how.
 - **Blocks game** means the game does not see the key while it is pressed.
 - **Rebind** opens the same key picker as the Config tab, and works on keys a mod keeps in a setting. A key a mod
@@ -305,7 +308,17 @@ call `hooks->Input->DeclareKeyUse` directly. Make the call before the end of `Pl
 
 #### Key modes <sup>[✦](#msantoro12)</sup>
 
-Some keys only work in one state of a mod: an editor, a playback, the full map. A key mode is a name for such a state. Tell the loader which mode each key works in and it knows when the key is in use. The loader only keeps track of modes for now: it does not hold a key back, and the Keys tab does not use them yet.
+Some keys only work in one state of a mod: an editor, a playback, the full map. A key mode is a name for such a state. Tell the loader which mode each key works in and it knows when the key is in use. The loader uses them to hold a key back from a mod, and the Keys tab shows what it holds.
+
+**What the loader holds back.** A key is held back from a mod while the key's mode is off, so two mods can use the same key in different states. It is also held back from every other mod while one mod's full takeover mode is on, such as a camera editor that wants every key. The loader never holds back:
+
+- its own keys,
+- a key that ends a takeover,
+- a key whose mode it cannot tell. Older mods send no modes, so their keys go through.
+
+A press that was delivered always gets its release. If the game loses focus, each delivered press gets one release. The player can turn all of this off with **Hold keys back** on the Settings tab, under Keyboard. It is on by default. When it is off, keys behave as before.
+
+For authors: three calls, `DeclareFullTakeover`, `DeclareSharedKey` and `IsKeyInputLive`, are added to interface 85 and are append-only. A mod that shares a key on purpose says so, for example PluginA shares F10 with PluginB, and neither holds the other's key back. See "Key modes" in the SDK's `PluginDevelopment.md` for the calls and how to use them.
 
 1. **Declare a mode** once, in `PluginInit` or later: `PluginDeclareMode(input, "editor", "Editor")`. A name is lowercase letters, digits, `_`, `-` and dots, 1 to 48 characters. A dot makes a child: `editor.selecting` is inside `editor`, and a mode that is on counts its parents as on. Two modes of one plugin under the same parent switch each other off.
 2. **Switch it** from the game thread whenever your own state changes: `PluginSetMode(input, "editor", true)`. A mode still on when the plugin unloads, reloads or is switched off is cleared.
@@ -355,6 +368,9 @@ The loader sets these states itself, and any plugin can use them as a mode name:
   window is open you can drag the bar to move it, and **Reset position** puts it back.
 - **Keyboard navigation** (on by default) lets Tab, the arrow keys and Space or Enter drive the loader
   and plugin windows while they are open. <sup>[✦](#msantoro12)</sup>
+- **Hold keys back** (under Keyboard, on by default) lets the loader keep a key from a mod when that key is
+  not in use there. Turn it off and every key reaches every mod, as before. See [Key modes](#key-modes).
+  <sup>[✦](#msantoro12)</sup>
 - **Restart crashed plugins automatically** (on by default) reloads a [crashed](#plugins-tab) plugin
   a few seconds after its crash toast. Turn it off to restart them yourself with **RELOAD**.
   <sup>[✦](#msantoro12)</sup>
