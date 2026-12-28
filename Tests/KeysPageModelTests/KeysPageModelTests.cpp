@@ -277,6 +277,138 @@ int main()
         Check(FilterRows(rows, "desc").empty() && FilterRows(rows, "").size() == 1, "a row with no description is matched by key and mod only");
     }
 
+    std::printf("modes\n");
+    {
+        // PluginA owns the camera modes, PluginB the building ones; "drone" is reported by a third.
+        const ModeTable modes = {
+            { "world", "In a world", "In a world", "", false },
+            { "editor", "Camera editor", "Camera editor", "PluginA", true },
+            { "playback", "Camera playback", "Camera playback", "PluginA", false },
+            { "building", "Building", "Building", "PluginB", false },
+            { "building.hold", "Holding a piece", "Building > Holding a piece", "PluginB", false },
+            { "building.replace", "Replacing a piece", "Building > Replacing a piece", "PluginB", false },
+            { "building.drag", "Dragging", "Building > Dragging", "PluginB", false },
+            { "drone", "Drone out", "Drone out", "PluginC", false },
+        };
+        const auto declare = [](const char* mod, const char* combo, const char* text, const char* mode = "")
+        {
+            return Declared{ mod, combo, text, mode };
+        };
+        const auto build = [&](std::vector<Declared> decl)
+        {
+            return BuildRows({}, {}, decl, modes);
+        };
+        const auto find = [](const std::vector<KeyRow>& rows, const char* mod, const char* combo) -> const KeyRow*
+        {
+            for (const KeyRow& r : rows)
+                if (r.mod == mod && r.normalized == NormalizeCombo(combo))
+                    return &r;
+            return nullptr;
+        };
+        const auto clashes = [](const std::vector<KeyRow>& rows) { return Analyze(rows).clashRows; };
+        const auto hasText = [](const Analysis& a, size_t row, bool clash, const char* text)
+        {
+            for (const RowNote& n : a.notes[row])
+                if (n.clash == clash && n.text == text)
+                    return true;
+            return false;
+        };
+
+        // F7: a key that needs the world against one that always works: a clash.
+        {
+            const auto rows = build({ declare("PluginA", "F7", "Open the editor", "world"), declare("PluginB", "F7", "Show the timer") });
+            Check(clashes(rows) == 2, "F7 in a world against always is a clash");
+            const Analysis a = Analyze(rows);
+            Check(hasText(a, 0, true, "Clash with PluginB: Show the timer (Always)"), "the clash line names the mod, the action and when");
+            Check(a.notes[0].size() == 1, "a clash row has no note as well");
+        }
+        // F8: a takeover mode against always is a note, not a clash.
+        {
+            auto rows = build({ declare("PluginA", "F8", "Play", "editor"), declare("PluginA", "F8", "Play", "playback"), declare("PluginB", "F8", "Open the window") });
+            Check(rows.size() == 2, "one mod and combo in two modes with one description is one row");
+            const KeyRow* a = find(rows, "PluginA", "F8");
+            Check(a && WhenText(*a) == "Camera editor / Camera playback", "the merged row lists both modes");
+            const Analysis an = Analyze(rows);
+            Check(an.clashRows == 0, "a takeover against always is no clash");
+            Check(hasText(an, 0, false, "Also used by PluginB") && hasText(an, 1, false, "Also used by PluginA"), "both rows get the neutral note");
+            Check(!an.notes[0][0].clash, "the note is not a clash");
+        }
+        // F9: editor against two world keys: notes for the editor, a clash for the two.
+        {
+            const auto rows = build({ declare("PluginA", "F9", "Hide", "editor"), declare("PluginB", "F9", "No clip", "world"), declare("PluginC", "F9", "Fly", "world") });
+            const Analysis an = Analyze(rows);
+            Check(an.clashRows == 2 && an.groups[0] == 0 && an.groups[1] != 0 && an.groups[1] == an.groups[2], "the two world keys clash, the editor does not");
+            Check(hasText(an, 0, false, "Also used by PluginB, PluginC"), "the editor row names both partners on one line");
+            Check(hasText(an, 1, false, "Also used by PluginA"), "a world row notes the editor");
+        }
+        // building against drone: two unrelated takeovers clash.
+        {
+            const auto rows = build({ declare("PluginB", "G", "Grab", "building"), declare("PluginC", "G", "Mine", "drone") });
+            Check(clashes(rows) == 2, "two unrelated takeover modes clash");
+        }
+        // building against building.drag: the child is the more specific one: a note.
+        {
+            const auto rows = build({ declare("PluginB", "Ctrl+Wheel", "Next tool", "building"), declare("PluginD", "Ctrl+Wheel", "Drag", "building.drag") });
+            const Analysis an = Analyze(rows);
+            Check(an.clashRows == 0 && !an.notes[0].empty() && !an.notes[1].empty(), "parent and child mode: a note, no clash");
+        }
+        // siblings of one owner never meet.
+        {
+            const auto rows = build({ declare("PluginB", "Alt+Wheel", "Spin", "building.hold"), declare("PluginB", "Alt+Wheel", "Slide", "building.replace") });
+            Check(rows.size() == 2 && Analyze(rows).notes[0].empty() && clashes(rows) == 0, "siblings of one owner do not clash and carry no note");
+        }
+        // a mode nobody declared counts as always.
+        {
+            const auto rows = build({ declare("PluginA", "F4", "A", "nothing.here"), declare("PluginB", "F4", "B") });
+            Check(rows[0].modes.empty() && WhenText(rows[0]) == "Always" && clashes(rows) == 2, "an unknown mode is always");
+        }
+        // the different description is a different row; the label is searched.
+        {
+            const auto rows = build({ declare("PluginB", "Ctrl+Wheel", "Next tool", "building.hold"), declare("PluginB", "Ctrl+Wheel", "Size", "building.replace") });
+            Check(rows.size() == 2, "two descriptions in two modes are two rows");
+            Check(FilterRows(rows, "replacing").size() == 1 && FilterRows(rows, "REPLACING")[0] == 1, "search matches the mode label");
+            Check(rows[0].modes[0].path == "Building > Holding a piece", "the row keeps the parent path for the tooltip");
+        }
+        // a registration takes the modes of its declared uses and keeps its setting.
+        {
+            const auto rows = BuildRows({ Reg("F8", "PluginA", 1) }, { Setting("PluginA", "Keys", "Play", "F8", "Starts playback") },
+                                        { declare("PluginA", "F8", "Play the path", "editor"), declare("PluginA", "F8", "Play the path", "playback") }, modes);
+            Check(rows.size() == 1 && rows[0].fromSetting && rows[0].description == "Starts playback" && rows[0].modes.size() == 2,
+                  "a registered key with a setting gets the modes and keeps its Rebind");
+        }
+        // the dot: a mode that is on is on in the row.
+        {
+            const auto rows = build({ declare("PluginA", "F9", "Hide", "editor") });
+            Check(rows[0].modes[0].on, "the row knows its mode is on");
+        }
+
+        // The wording: neutral in step 1, takes and held back in step 2; both are tested.
+        {
+            NoteParts p;
+            p.partners = { "PluginB", "PluginC" };
+            p.beaten = { "PluginB" };
+            p.beatenBy = { "PluginC" };
+            p.beatenByWhile = { "Camera editor", "Camera playback" };
+            const auto neutral = NoteLines(p, false);
+            Check(neutral.size() == 1 && neutral[0] == "Also used by PluginB, PluginC", "no hold back: Also used by");
+            const auto held = NoteLines(p, true);
+            Check(held.size() == 2 && held[0] == "Takes this key from PluginB" && held[1] == "Held back while Camera editor / Camera playback (PluginC)",
+                  "hold back: Takes this key and Held back");
+            Check(NoteLines(p) == (kModesHoldKeysBack ? held : neutral), "the named constant picks the wording");
+            Check(!kModesHoldKeysBack, "step 1 holds nothing back");
+        }
+
+        // the footer
+        {
+            const std::vector<Declared> decl = { declare("PluginB", "Alt+Wheel", "Zoom") };
+            const auto silent = WheelSilentMods({ "PluginA", "PluginB", "", "unknown", "PluginA" }, decl);
+            Check(silent.size() == 1 && silent[0] == "PluginA", "a mod with a wheel handler and no declared wheel use is named once");
+            Check(WheelFooter(silent) == "Some mods don't say how they use the mouse wheel: PluginA.", "the footer line names it");
+            Check(WheelFooter({ "PluginA", "PluginE" }) == "Some mods don't say how they use the mouse wheel: PluginA, PluginE.", "several names are joined");
+            Check(WheelFooter({}).empty() && WheelSilentMods({ "PluginB" }, decl).empty(), "nothing to say gives no footer");
+        }
+    }
+
     std::printf("%s (%d failure%s)\n", g_failures == 0 ? "PASS" : "FAIL", g_failures, g_failures == 1 ? "" : "s");
     return g_failures == 0 ? 0 : 1;
 }
