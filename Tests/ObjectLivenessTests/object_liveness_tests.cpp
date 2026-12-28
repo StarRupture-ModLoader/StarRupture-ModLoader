@@ -8,7 +8,12 @@
 
 #include <cstdio>
 
+using Hooks::GObjectWalk::CheckByNameLookup;
 using Hooks::GObjectWalk::IsDead;
+using Hooks::GObjectWalk::NameCheck;
+using Hooks::GObjectWalk::NameCheckReason;
+using Hooks::GObjectWalk::NameCompareMode;
+using Hooks::GObjectWalk::NameSample;
 using Hooks::GObjectWalk::IsUnreachable;
 using Hooks::GObjectWalk::IsNoneName;
 using Hooks::GObjectWalk::KeepsStringCompare;
@@ -172,6 +177,72 @@ int main()
 	Check(MatchesNothing(ResolveWantedName("Bar_3", PoolFind)), "a name not in the pool matches nothing");
 	Check(!MatchesNothing(ResolveWantedName("Foo_3", PoolFind)), "a name in the pool can match");
 	Check(!MatchesNothing(ResolveWantedName("None", PoolFind)), "the string-compare texts are never ruled out");
+
+	// The one-time check of the by-name lookup. The pool in these tests knows
+	// Foo (index 7), Bar (index 9) and Foo_3 as Foo with number 4.
+	const auto goodFind = [](std::string_view text, int32_t* index, uint32_t* number)
+	{
+		++s_finds;
+		const auto split = SplitTrailingNumber(text);
+		*index = split.base == "Foo" ? 7 : split.base == "Bar" ? 9 : 0;
+		*number = *index ? split.number : 0;
+		return true;
+	};
+	const std::vector<NameSample> samples = { { "Foo", 7, 0 }, { "Bar", 9, 0 }, { "Foo_3", 7, 4 } };
+
+	s_finds = 0;
+	Check(CheckByNameLookup(true, samples, goodFind) == NameCheck::ByName && s_finds == 3, "a correct lookup passes the check, one find per sample");
+
+	std::vector<NameSample> wrong = samples;
+	wrong[1].index = 10;
+	Check(CheckByNameLookup(true, wrong, goodFind) == NameCheck::Mismatch, "a wrong answer for one sample is a mismatch");
+	wrong = samples;
+	wrong[2].number = 5;
+	Check(CheckByNameLookup(true, wrong, goodFind) == NameCheck::Mismatch, "a wrong instance number is a mismatch");
+
+	const auto nullFind = [](std::string_view, int32_t* index, uint32_t* number) { *index = 0; *number = 0; return true; };
+	Check(CheckByNameLookup(true, samples, nullFind) == NameCheck::NotFound, "a none answer is not found");
+	const auto noAnswer = [](std::string_view, int32_t*, uint32_t*) { return false; };
+	Check(CheckByNameLookup(true, samples, noAnswer) == NameCheck::NotFound, "no answer from the find is not found");
+	const auto nullFor2nd = [](std::string_view text, int32_t* index, uint32_t* number)
+	{
+		*index = text == "Bar" ? 0 : text == "Foo" ? 7 : 7; *number = text == "Foo_3" ? 4 : 0; return true;
+	};
+	Check(CheckByNameLookup(true, samples, nullFor2nd) == NameCheck::NotFound, "a none answer for one sample is not found");
+
+	s_finds = 0;
+	Check(CheckByNameLookup(false, samples, goodFind) == NameCheck::NoRow && s_finds == 0, "no row: no find is tried");
+	Check(CheckByNameLookup(true, {}, goodFind) == NameCheck::NoSample, "zero samples is no sample");
+	Check(CheckByNameLookup(false, {}, goodFind) == NameCheck::NoRow, "no row wins over no sample");
+	Check(std::string(NameCheckReason(NameCheck::Mismatch)) != NameCheckReason(NameCheck::NotFound)
+		&& std::string(NameCheckReason(NameCheck::NoRow)) != NameCheckReason(NameCheck::NoSample), "the reasons read differently");
+
+	// The mode: the check runs once, on the game thread, however many calls follow.
+	{
+		NameCompareMode mode;
+		int runs = 0;
+		const auto pass = [&] { ++runs; return CheckByNameLookup(true, samples, goodFind); };
+		Check(!mode.UseByName(false, pass) && runs == 0, "off the game thread before the check: text, no check");
+		bool all = true;
+		for (int i = 0; i < 1000; ++i)
+			all = all && mode.UseByName(i % 2 == 0, pass);
+		Check(all && runs == 1, "a correct lookup ends in by-name, the check ran once over 1000 calls");
+		Check(mode.UseByName(false, pass) && runs == 1, "other threads use by-name once it has passed");
+	}
+	{
+		NameCompareMode mode;
+		int runs = 0;
+		const auto fail = [&] { ++runs; return CheckByNameLookup(true, wrong, goodFind); };
+		bool any = false;
+		for (int i = 0; i < 1000; ++i)
+			any = any || mode.UseByName(true, fail);
+		Check(!any && runs == 1, "a failed check ends in text for good, the check ran once");
+	}
+	{
+		NameCompareMode mode;
+		const auto noRow = [&] { return CheckByNameLookup(false, samples, goodFind); };
+		Check(!mode.UseByName(true, noRow) && !mode.UseByName(true, [] { return NameCheck::ByName; }), "no row: text for the session");
+	}
 
 	std::printf("%d failed\n", s_failed);
 	return s_failed ? 1 : 0;

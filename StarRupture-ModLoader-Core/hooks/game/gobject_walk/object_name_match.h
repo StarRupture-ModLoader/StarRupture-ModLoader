@@ -1,7 +1,10 @@
 #pragma once
 
+#include <atomic>
 #include <cstdint>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace Hooks::GObjectWalk
 {
@@ -124,4 +127,88 @@ namespace Hooks::GObjectWalk
 		wanted.number = number;
 		return wanted;
 	}
+
+	// What the one-time check of the by-name lookup found.
+	enum class NameCheck
+	{
+		ByName,     // every sample name came back as the object's own name
+		NoRow,      // no find available: no version map row and no pattern match
+		NotFound,   // a sample name came back as none, or the find gave no answer
+		Mismatch,   // a sample name came back as another name
+		NoSample    // the object array gave no usable name to try
+	};
+
+	// A live object's name as the string compare reads it, and the FName the
+	// object itself carries.
+	struct NameSample
+	{
+		std::string text;
+		int32_t     index = 0;
+		uint32_t    number = 0;
+	};
+
+	// The words the log line uses for a result.
+	constexpr const char* NameCheckReason(NameCheck result)
+	{
+		switch (result)
+		{
+		case NameCheck::ByName:   return "every sample name matched";
+		case NameCheck::NoRow:    return "no row or pattern for the name lookup";
+		case NameCheck::NotFound: return "a known name was not found by the name lookup";
+		case NameCheck::Mismatch: return "the name lookup gave another name than the object's own";
+		case NameCheck::NoSample: return "no name to check the name lookup with";
+		}
+		return "";
+	}
+
+	// Does `find` give each sample text back as the FName its object carries?
+	// available = the find exists in this build. Anything but a full match
+	// (also no samples at all) is a reason to stay on the string compare.
+	template <typename FindFn>
+	NameCheck CheckByNameLookup(bool available, const std::vector<NameSample>& samples, FindFn find)
+	{
+		if (!available)
+			return NameCheck::NoRow;
+		if (samples.empty())
+			return NameCheck::NoSample;
+
+		for (const NameSample& sample : samples)
+		{
+			int32_t  index = 0;
+			uint32_t number = 0;
+			if (!find(std::string_view(sample.text), &index, &number) || index == 0)
+				return NameCheck::NotFound;
+			if (!SameName(sample.index, sample.number, index, number))
+				return NameCheck::Mismatch;
+		}
+		return NameCheck::ByName;
+	}
+
+	// Which way the lookups compare for the session: unknown until the check
+	// has run, then by name or by text for good. The check runs once, on the
+	// game thread; any other thread compares text until it has passed.
+	class NameCompareMode
+	{
+	public:
+		// True = compare by name. check() returns the NameCheck result.
+		template <typename CheckFn>
+		bool UseByName(bool onGameThread, CheckFn check)
+		{
+			const int state = m_state.load(std::memory_order_acquire);
+			if (state != kUnknown)
+				return state == kByName;
+			if (!onGameThread)
+				return false;
+
+			const bool byName = check() == NameCheck::ByName;
+			m_state.store(byName ? kByName : kText, std::memory_order_release);
+			return byName;
+		}
+
+	private:
+		static constexpr int kUnknown = 0;
+		static constexpr int kByName = 1;
+		static constexpr int kText = 2;
+		std::atomic<int> m_state{ kUnknown };
+	};
 }

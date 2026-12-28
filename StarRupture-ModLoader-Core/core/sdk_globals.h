@@ -108,6 +108,10 @@ namespace SdkGlobals
     // thread, like any other use of the name pool.
     bool FindName(std::string_view text, int32_t* index, uint32_t* number);
 
+    // True when FindName has a lookup to call (dev builds with a row or a
+    // pattern match). Says nothing about whether its answers are right.
+    bool FindNameAvailable();
+
     // True when the SDK walks objects and names through the GObjects and
     // FName::AppendString that ResolveAndApply found (and VerifyGObjects
     // kept), not through Offsets::. No build's Offsets:: is trusted, so

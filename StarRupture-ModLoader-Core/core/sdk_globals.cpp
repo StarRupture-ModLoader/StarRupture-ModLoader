@@ -229,12 +229,12 @@ namespace SdkGlobals
         if (Resolve(findName))
         {
             g_findName = findName.address;
-            ModLoaderLogger::LogInfo(L"[SdkGlobals] FName find resolver base+0x%llX (dev build): object lookups by name compare names",
+            ModLoaderLogger::LogInfo(L"[SdkGlobals] FName find resolver base+0x%llX (dev build)",
                 static_cast<unsigned long long>(findName.address - base));
         }
         else
         {
-            ModLoaderLogger::LogInfo(L"[SdkGlobals] FName find resolver not found: object lookups by name compare strings");
+            ModLoaderLogger::LogInfo(L"[SdkGlobals] FName find resolver not found (dev build)");
         }
 #endif
 
@@ -298,6 +298,15 @@ namespace SdkGlobals
     const std::vector<Resolution>& Resolutions()
     {
         return g_resolutions;
+    }
+
+    bool FindNameAvailable()
+    {
+#if defined(MODLOADER_DEV_BUILD)
+        return g_findName != 0;
+#else
+        return false;
+#endif
     }
 
     bool FindName(std::string_view text, int32_t* index, uint32_t* number)

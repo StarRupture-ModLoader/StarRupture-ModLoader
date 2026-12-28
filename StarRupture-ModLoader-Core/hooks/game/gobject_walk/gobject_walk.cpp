@@ -6,12 +6,14 @@
 #include "logging/logger.h"
 #include "hooks/game/engine_init/engine_init.h"
 #include "memory_scanner/version_map.h"
+#include "utils/game_thread_dispatch.h"
 #include "plugins/plugin_interface.h"
 #include "Basic.hpp"
 #include <atomic>
 #include <fstream>
 #include <unordered_map>
 #include <string>
+#include <vector>
 #include <cstring>
 
 namespace Hooks::GObjectWalk
@@ -155,11 +157,77 @@ namespace Hooks::GObjectWalk
 		}
 	}
 
+#if defined(MODLOADER_DEV_BUILD)
+	// A handful of live objects from the object array, each with its name as the
+	// string compare reads it and the FName the object carries. Names the name
+	// compare does not answer for (see KeepsStringCompare), packages (their
+	// string name is cut at a '/') and repeats are left out. Game thread, and
+	// nothing outlives the call.
+	static std::vector<NameSample> CollectNameSamples()
+	{
+		constexpr int32_t kWanted = 8;
+		constexpr int32_t kSearch = 64;   // objects tried from each of the evenly spaced starting points
+
+		std::vector<NameSample> samples;
+		const int32_t num = SDK::UObject::GObjects->Num();
+		for (int32_t k = 0; k < kWanted && num > 0; ++k)
+		{
+			const int32_t start = static_cast<int32_t>(static_cast<int64_t>(num) * k / kWanted);
+			for (int32_t i = start; i < num && i < start + kSearch; ++i)
+			{
+				SDK::UObject* obj = SDK::UObject::GObjects->GetByIndex(i);
+				if (ShouldSkip(obj) || !obj->Outer)
+					continue;
+
+				const int32_t  index = obj->Name.ComparisonIndex;
+				const uint32_t number = obj->Name.Number;
+				bool repeat = false;
+				for (const NameSample& taken : samples)
+					repeat = repeat || SameName(taken.index, taken.number, index, number);
+				if (repeat)
+					continue;
+
+				std::string text = obj->GetName();
+				if (KeepsStringCompare(text))
+					continue;
+
+				samples.push_back({ std::move(text), index, number });
+				break;
+			}
+		}
+		return samples;
+	}
+
+	// The one-time check of the by-name lookup (see CheckByNameLookup), and the
+	// one log line that says which way the session compares.
+	static NameCheck RunNameCheck()
+	{
+		const std::vector<NameSample> samples = CollectNameSamples();
+		const NameCheck result = CheckByNameLookup(SdkGlobals::FindNameAvailable(), samples, SdkGlobals::FindName);
+		if (result == NameCheck::ByName)
+			ModLoaderLogger::LogInfo(L"[GObjectWalk] Object lookups by name compare names (checked on %d known names)", static_cast<int>(samples.size()));
+		else
+			ModLoaderLogger::LogInfo(L"[GObjectWalk] Object lookups by name compare text: %S", NameCheckReason(result));
+		return result;
+	}
+
+	static NameCompareMode s_nameCompare;
+#endif
+
 	// The wanted name as an FName (see ResolveWantedName): the engine's find
-	// lookup answers for it, or the string compare stays.
+	// lookup answers for it, or the string compare stays. The lookup is used
+	// only once the check has passed; off the game thread before that, and
+	// in builds without the lookup, the string compare stays.
 	static WantedName ResolveWanted(const char* text)
 	{
+#if defined(MODLOADER_DEV_BUILD)
+		if (!s_nameCompare.UseByName(GameThreadDispatch::IsGameThread(), RunNameCheck))
+			return WantedName{};
 		return ResolveWantedName(text, SdkGlobals::FindName);
+#else
+		(void)text;
+		return WantedName{};
+#endif
 	}
 
 	// Case-insensitive either way: the FName index is the name pool's
