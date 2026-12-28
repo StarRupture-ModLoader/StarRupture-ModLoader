@@ -487,14 +487,25 @@ namespace UI::KeysPageModel
                         row.modes.push_back(rowMode);
                     joined = true;
                 }
+                else if (st.description != d.description)
+                    continue;                 // another action on this key: its own row, whatever the order
                 else if (!mode)
+                {
                     joined = true;
-                else if (!st.always && st.description == d.description)
+                    if (!st.always)           // it works in those modes and also in none: the row is Always
+                    {
+                        st.always = true;
+                        row.modes.clear();
+                    }
+                }
+                else if (!st.always)
                 {
                     joined = true;
                     if (std::none_of(row.modes.begin(), row.modes.end(), [&](const RowMode& m) { return m.id == rowMode.id; }))
                         row.modes.push_back(rowMode);
                 }
+                else
+                    joined = true;            // an Always row already covers this mode
             }
             if (joined)
                 continue;
