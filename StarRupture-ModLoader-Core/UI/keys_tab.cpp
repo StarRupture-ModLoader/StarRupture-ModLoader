@@ -103,9 +103,9 @@ namespace UI::KeysTab
             const ImVec2 c(p.x + h * 0.5f, p.y + h * 0.5f);
             ImDrawList*  draw = ImGui::GetWindowDrawList();
             if (filled)
-                draw->AddCircleFilled(c, h * 0.2f, ImGui::GetColorU32(UI::Theme::AccentColor()));
+                draw->AddCircleFilled(c, h * 0.26f, ImGui::GetColorU32(UI::Theme::AccentColor()));
             else
-                draw->AddCircle(c, h * 0.2f, ImGui::GetColorU32(ImGuiCol_TextDisabled));
+                draw->AddCircle(c, h * 0.26f, ImGui::GetColorU32(ImGuiCol_TextDisabled));
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip(filled ? "Works right now." : "Does not work right now.");
         }
@@ -237,7 +237,7 @@ namespace UI::KeysTab
             ImGui::TextDisabled("Hold keys back is off (Settings tab): every mod gets its keys at all times.");
 
         // The search box takes the width the switch leaves.
-        if (ImGui::BeginTable("##keys_bar", 2))
+        if (ImGui::BeginTable("##keys_bar", 2, ImGuiTableFlags_PadOuterX))
         {
             ImGui::TableSetupColumn("##search", ImGuiTableColumnFlags_WidthStretch);
             ImGui::TableSetupColumn("##only", ImGuiTableColumnFlags_WidthFixed);
@@ -276,8 +276,8 @@ namespace UI::KeysTab
             ImGui::TableSetupScrollFreeze(0, 1);
             ImGui::TableSetupColumn("##group", ImGuiTableColumnFlags_WidthStretch, 1.0f);
             ImGui::TableSetupColumn("##second", ImGuiTableColumnFlags_WidthStretch, 1.3f);
-            ImGui::TableSetupColumn("What it does", ImGuiTableColumnFlags_WidthStretch, 2.5f);
-            ImGui::TableSetupColumn("When", ImGuiTableColumnFlags_WidthStretch, 1.6f);
+            ImGui::TableSetupColumn("What it does", ImGuiTableColumnFlags_WidthStretch, 2.2f);
+            ImGui::TableSetupColumn("When", ImGuiTableColumnFlags_WidthStretch, 2.2f);
             ImGui::TableSetupColumn("Clash", ImGuiTableColumnFlags_WidthStretch, 2.2f);
             ImGui::TableSetupColumn("##action", ImGuiTableColumnFlags_WidthFixed | ImGuiTableColumnFlags_NoHeaderLabel);
 
