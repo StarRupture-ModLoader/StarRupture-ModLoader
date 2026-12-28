@@ -29,8 +29,8 @@ namespace Hooks::Input::LoaderKeys
 			bool                 registered = false;
 		};
 
-		// Rebinds come from the render thread and so do the reads; the lock keeps
-		// the text whole if that ever changes. The registry has its own lock and
+		// Rebinds come from the render thread; reads come from there and from the
+		// game thread (a key callback). The lock keeps the text whole. The registry has its own lock and
 		// never calls back in here while holding it.
 		std::mutex s_mutex;
 		Slot       s_slots[kCount];
@@ -128,6 +128,13 @@ namespace Hooks::Input::LoaderKeys
 	{
 		const std::string text = Canonical(combo);
 		if (text.empty())
+			return false;
+
+		// A click is never a key for the window or the console: one stray click in
+		// the capture box would make every click toggle it.
+		EModKeyModifiers mods = EModKeyMod_None;
+		const EModKey base = ParseComboKey(text.c_str(), mods);
+		if (base == EModKey::LeftMouseButton || base == EModKey::RightMouseButton)
 			return false;
 
 		ChangedFn notify = nullptr;

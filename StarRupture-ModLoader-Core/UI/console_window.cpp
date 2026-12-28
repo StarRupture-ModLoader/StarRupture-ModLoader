@@ -10,6 +10,7 @@
 #include "hooks/game/console_command/console_command.h"
 #include "hooks/input/keybind_registry.h"
 #include "hooks/input/loader_keys.h"
+#include <atomic>
 #include <cstring>
 #include <memory>
 #include <mutex>
@@ -31,7 +32,7 @@ namespace UI::ConsoleWindow
 
     static bool        s_isOpen      = false;
     static bool        s_focusInput  = false;   // grab focus on the frame after opening
-    static EModKey     s_openKey     = EModKey::Tilde;   // the key part of the open key, for the typing exemption
+    static std::atomic<EModKey> s_openKey{ EModKey::Tilde };   // the key part of the open key, for the typing exemption
     static char        s_openKeyName[32] = "Tilde";
     static wchar_t     s_iniPath[MAX_PATH] = {};
 
@@ -188,12 +189,12 @@ namespace UI::ConsoleWindow
     static void OpenKeyChanged(const char* combo)
     {
         const EModKey key = Hooks::Input::LoaderKeys::CurrentKey(Hooks::Input::LoaderKeys::Which::Console);
+        const EModKey old = s_openKey.exchange(key);
         if (s_isOpen)
         {
-            Hooks::Input::SetTypingExempt(s_openKey, false);
+            Hooks::Input::SetTypingExempt(old, false);
             Hooks::Input::SetTypingExempt(key, true);
         }
-        s_openKey = key;
         strncpy_s(s_openKeyName, combo, _TRUNCATE);
     }
 

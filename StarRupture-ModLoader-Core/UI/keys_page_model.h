@@ -439,24 +439,22 @@ namespace UI::KeysPageModel
             row.description = r.description;
             row.regId      = r.id;
 
+            size_t pick = settings.size();
+            for (size_t i = 0; i < settings.size(); ++i)
             {
-                size_t pick = settings.size();
-                for (size_t i = 0; i < settings.size(); ++i)
-                {
-                    if (settingNorm[i] != row.normalized || !Detail::EqualNoCase(settings[i].mod, row.mod))
-                        continue;
-                    if (!taken[i]) { pick = i; break; }
-                    if (pick == settings.size())
-                        pick = i;
-                }
-                if (pick != settings.size())
-                {
-                    taken[pick]         = 1;
-                    row.fromSetting     = true;
-                    row.description     = settings[pick].description;
-                    row.settingSection  = settings[pick].section;
-                    row.settingKey      = settings[pick].key;
-                }
+                if (settingNorm[i] != row.normalized || !Detail::EqualNoCase(settings[i].mod, row.mod))
+                    continue;
+                if (!taken[i]) { pick = i; break; }
+                if (pick == settings.size())
+                    pick = i;
+            }
+            if (pick != settings.size())
+            {
+                taken[pick]         = 1;
+                row.fromSetting     = true;
+                row.description     = settings[pick].description;
+                row.settingSection  = settings[pick].section;
+                row.settingKey      = settings[pick].key;
             }
             rows.push_back(std::move(row));
         }

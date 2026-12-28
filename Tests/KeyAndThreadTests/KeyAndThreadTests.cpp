@@ -2696,6 +2696,10 @@ static void LoaderKeysRebindMovesTheKey()
     CHECK(Hooks::Input::GetRegistrationRevision() == same);
     CHECK(TestDoubles::warnCount == warns);
 
+    // A click is no key for the window: one stray click in the capture box would make every click toggle it.
+    CHECK(!LK::Rebind(LK::Which::Overlay, "LeftMouseButton") && !LK::Rebind(LK::Which::Overlay, "Ctrl+RightMouseButton"));
+    CHECK(LK::Current(LK::Which::Overlay) == "Shift+F6" && IniValue(ini, L"UI") == "Shift+F6");
+
     // And a later start reads what was saved.
     LK::Init(LK::Which::Overlay, ini.c_str(), OnWindowKey, nullptr);
     CHECK(LK::Current(LK::Which::Overlay) == "Shift+F6");
