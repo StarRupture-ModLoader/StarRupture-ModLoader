@@ -55,4 +55,35 @@ namespace Hooks::GObjectWalk
 	{
 		return index == 0 && number == 0;
 	}
+
+	struct FoundName
+	{
+		int32_t  index;
+		uint32_t number;
+	};
+
+	// The FName of a wanted text through `find`, which is the engine's find
+	// call: find(text) returns the FName for the text, index 0 and number 0
+	// when the pool has none. The engine cuts a trailing "_<digits>" off the
+	// text itself, so the whole text goes first; only when that finds nothing
+	// is the suffix cut here and the base looked up on its own, which covers a
+	// find that does not cut. Nothing found in either way = none. The base is
+	// taken only as a plain name (number 0): an engine that had cut it again
+	// would have found the whole text already.
+	template <typename FindFn>
+	constexpr FoundName ResolveWantedName(std::string_view wanted, FindFn find)
+	{
+		const FoundName whole = find(wanted);
+		if (!IsNoneName(whole.index, whole.number))
+			return whole;
+
+		const NameSplit split = SplitTrailingNumber(wanted);
+		if (split.number == 0)
+			return { 0, 0 };
+
+		const FoundName base = find(split.base);
+		if (IsNoneName(base.index, base.number) || base.number != 0)
+			return { 0, 0 };
+		return { base.index, split.number };
+	}
 }

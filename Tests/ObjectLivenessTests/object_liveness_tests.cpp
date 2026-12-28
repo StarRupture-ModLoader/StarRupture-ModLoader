@@ -9,7 +9,9 @@
 
 using Hooks::GObjectWalk::IsDead;
 using Hooks::GObjectWalk::IsUnreachable;
+using Hooks::GObjectWalk::FoundName;
 using Hooks::GObjectWalk::IsNoneName;
+using Hooks::GObjectWalk::ResolveWantedName;
 using Hooks::GObjectWalk::SameName;
 using Hooks::GObjectWalk::SplitTrailingNumber;
 using Hooks::GObjectWalk::UnreachableBit;
@@ -33,6 +35,31 @@ static void CheckSplit(const char* text, const char* base, uint32_t number)
 		++s_failed;
 	std::printf("%s split \"%s\" -> \"%.*s\", %u (want \"%s\", %u)\n", ok ? "ok  " : "FAIL", text,
 		static_cast<int>(split.base.size()), split.base.data(), split.number, base, number);
+}
+
+// A name pool with two entries, "Foo" (index 5) and "Foo_12" (index 6), behind
+// a find call like the engine's. cuts = the find cuts a trailing number off
+// the text itself, as FName(const wchar_t*, FNAME_Find) does.
+template <bool Cuts>
+static FoundName PoolFind(std::string_view text)
+{
+	uint32_t number = 0;
+	if (Cuts)
+	{
+		const auto split = SplitTrailingNumber(text);
+		text = split.base;
+		number = split.number;
+	}
+	if (text == "Foo")
+		return { 5, number };
+	if (text == "Foo_12")
+		return { 6, number };
+	return { 0, 0 };
+}
+
+static void CheckResolved(const char* what, FoundName got, int32_t index, uint32_t number)
+{
+	Check(got.index == index && got.number == number, what);
 }
 
 static Flags Both(Flags a, Flags b)
@@ -95,6 +122,24 @@ int main()
 	Check(IsNoneName(0, 0), "index 0, number 0 is the find miss");
 	Check(!IsNoneName(0, 1), "index 0 with a number is not a miss");
 	Check(!IsNoneName(5, 0), "any other index is not a miss");
+
+	// A wanted name through a find that cuts the number itself (the engine's) and
+	// through one that does not: the same answer either way.
+	CheckResolved("cutting find: a bare name", ResolveWantedName("Foo", PoolFind<true>), 5, 0);
+	CheckResolved("plain find: a bare name", ResolveWantedName("Foo", PoolFind<false>), 5, 0);
+	CheckResolved("cutting find: a numbered name", ResolveWantedName("Foo_3", PoolFind<true>), 5, 4);
+	CheckResolved("plain find: a numbered name", ResolveWantedName("Foo_3", PoolFind<false>), 5, 4);
+	CheckResolved("cutting find: a base that ends in a number", ResolveWantedName("Foo_12_3", PoolFind<true>), 6, 4);
+	CheckResolved("plain find: a base that ends in a number", ResolveWantedName("Foo_12_3", PoolFind<false>), 6, 4);
+	CheckResolved("cutting find: the bare base that ends in a number", ResolveWantedName("Foo_12", PoolFind<true>), 5, 13);
+	CheckResolved("plain find: the whole text is the pool entry", ResolveWantedName("Foo_12", PoolFind<false>), 6, 0);
+	CheckResolved("cutting find: not in the pool", ResolveWantedName("Bar_3", PoolFind<true>), 0, 0);
+	CheckResolved("plain find: not in the pool", ResolveWantedName("Bar_3", PoolFind<false>), 0, 0);
+	CheckResolved("plain find: a number on a name not in the pool", ResolveWantedName("Foo_x_3", PoolFind<false>), 0, 0);
+	CheckResolved("an empty text finds nothing", ResolveWantedName("", PoolFind<true>), 0, 0);
+	// A find that answers a cut base with a number is not taken for the base.
+	CheckResolved("a base that comes back numbered is not taken",
+		ResolveWantedName("Foo_12_3", [](std::string_view text) { return text == "Foo_12" ? FoundName{ 6, 2 } : FoundName{ 0, 0 }; }), 0, 0);
 
 	std::printf("%d failed\n", s_failed);
 	return s_failed ? 1 : 0;
