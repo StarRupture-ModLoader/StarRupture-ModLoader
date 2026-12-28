@@ -74,7 +74,10 @@ namespace Hooks::Input::KeyModes
 	bool IsActive(const char* name, HMODULE asker);
 
 	// Callbacks for a mode's changes: the name, or "*" for all. Delivered by Tick.
-	// The owner of the registration is the module the callback lives in.
+	// A named callback registered while its mode is already on is told so once, on
+	// the next tick ("*" hears changes only). The owner of the registration is the
+	// module the callback lives in. A callback may unregister others: one removed
+	// before its turn is not called.
 	void RegisterChanged(const char* name, PluginModeChangedCallback callback, void* userData);
 	void UnregisterChanged(PluginModeChangedCallback callback, void* userData);
 
@@ -88,7 +91,9 @@ namespace Hooks::Input::KeyModes
 	void FeedLoaderState(uint64_t uiBits, bool menuBitsRead, bool overlayOpen);
 
 	// Switches off the modes of a plugin that was switched off after a fault,
-	// then delivers what changed. Game thread, once per tick.
+	// then delivers what changed. Game thread, once per tick. Takes its own
+	// PluginCallGate scope before it reads the table, so a plugin is not freed
+	// between the read and its callback.
 	void Tick();
 
 	// A plugin is leaving: see the notes at the top. Before FreeLibrary.

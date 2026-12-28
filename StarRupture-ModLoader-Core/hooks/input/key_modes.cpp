@@ -30,13 +30,16 @@ namespace Hooks::Input::KeyModes
 
 		struct Subscriber
 		{
+			uint64_t                   id;          // tells this registration from a later one with the same callback
 			std::string                name;        // a mode name or "*"
 			PluginModeChangedCallback  callback;
 			void*                      userData;
+			bool                       told;        // has heard its mode's state; a named one is told on its first tick, "*" never
 		};
 
 		struct Call
 		{
+			uint64_t                  id;
 			PluginModeChangedCallback callback;
 			void*                     userData;
 			std::string               name;
@@ -51,6 +54,7 @@ namespace Hooks::Input::KeyModes
 		std::atomic<uint32_t>               s_revision{ 0 };
 		std::atomic<bool>                   s_menuWanted{ false };
 		std::atomic<bool>                   s_delivering{ false };
+		uint64_t                            s_nextSubscriber = 0;
 		bool                                s_seeded = false;
 
 		Node* Find(std::string_view name)
@@ -172,11 +176,12 @@ namespace Hooks::Input::KeyModes
 
 		std::string text = (label && *label) ? std::string(label, strnlen(label, kMaxLabelLength)) : std::string();
 		for (std::string p = ParentOf(n); !p.empty(); p = ParentOf(p))
-			if (!Find(p)) { Node& pn = s_nodes[p]; pn.name = p; pn.owner = owner; pn.dead = false; }
+			if (!Find(p)) { Node& pn = s_nodes[p]; pn.name = p; pn.owner = owner; pn.dead = false; pn.label.clear(); }
 		Node& node = s_nodes[n];
+		const bool changed = !exists || node.owner != owner || (!text.empty() && node.label != text);
 		node.name = n; node.owner = owner; node.dead = false;
-		node.label = text;
-		++s_revision;
+		if (!text.empty() || !exists) node.label = text;   // a bare re-declare keeps the label
+		if (changed) ++s_revision;                          // and does not make the page rebuild
 		return Result::Ok;
 	}
 
@@ -218,11 +223,12 @@ namespace Hooks::Input::KeyModes
 		std::lock_guard<std::mutex> lock(s_mutex);
 		for (const Subscriber& s : s_subscribers)
 			if (s.callback == callback && s.userData == userData && s.name == name) return;
-		s_subscribers.push_back({ name, callback, userData });
-		if (IsMenuName(name) && std::string_view(name) != "*")   // "*" hears the menu modes only while another asker has the layer read
+		const bool all = std::string_view(name) == "*";
+		s_subscribers.push_back({ ++s_nextSubscriber, name, callback, userData, all });
+		if (IsMenuName(name) && !all)   // "*" hears the menu modes only while another asker has the layer read
 		{
-			// Keyed by the plugin the callback lives in; a callback in no plugin cannot be unloaded, so it asks for nothing.
-			if (const HMODULE module = PluginGuard::ModuleOf(reinterpret_cast<const void*>(callback)))
+			// Keyed by the plugin the callback lives in; a callback in the loader or in no plugin asks for nothing.
+			if (const HMODULE module = PluginGuard::TrackedModuleOf(reinterpret_cast<const void*>(callback)))
 			{
 				s_menuAskers.insert(module);
 				RefreshMenuWanted();
@@ -267,6 +273,7 @@ namespace Hooks::Input::KeyModes
 		if (s_delivering.exchange(true)) return;   // a callback asked for a tick inside one
 		struct Done { ~Done() { s_delivering.store(false); } } done;
 
+		const PluginCallGate::Scope gate;   // before the table is read, as the gate's rule says
 		std::vector<Call> calls;
 		{
 			std::lock_guard<std::mutex> lock(s_mutex);
@@ -284,18 +291,38 @@ namespace Hooks::Input::KeyModes
 				if (n.on != n.delivered)
 				{
 					n.delivered = n.on;
-					for (const Subscriber& s : s_subscribers)
+					for (Subscriber& s : s_subscribers)
 						if (s.name == "*" || s.name == n.name)
-							calls.push_back({ s.callback, s.userData, n.name, n.on });
+						{
+							s.told = true;
+							calls.push_back({ s.id, s.callback, s.userData, n.name, n.on });
+						}
 				}
 				if (n.dead && !n.on && !n.delivered) it = s_nodes.erase(it); else ++it;
+			}
+
+			// A callback registered while its mode was already on has seen no change:
+			// tell it the state once, on its first tick. Only "on" is news; off is where it starts.
+			for (Subscriber& s : s_subscribers)
+			{
+				if (s.told) continue;
+				s.told = true;
+				const auto node = s_nodes.find(std::string_view(s.name));
+				if (node != s_nodes.end() && !node->second.dead && node->second.on)
+					calls.push_back({ s.id, s.callback, s.userData, s.name, true });
 			}
 		}
 		if (calls.empty()) return;
 
-		const PluginCallGate::Scope gate;
 		for (const Call& c : calls)
 		{
+			{
+				// An earlier callback may have unregistered this one (and freed its userData):
+				// ask again just before each call.
+				std::lock_guard<std::mutex> lock(s_mutex);
+				const bool live = std::any_of(s_subscribers.begin(), s_subscribers.end(), [&](const Subscriber& s) { return s.id == c.id; });
+				if (!live) continue;
+			}
 			try { PluginGuard::Invoke(c.callback, "mode callback", c.name.c_str(), c.on, c.userData); }
 			catch (...) {}
 		}
