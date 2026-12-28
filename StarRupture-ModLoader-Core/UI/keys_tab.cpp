@@ -121,6 +121,15 @@ namespace UI::KeysTab
             return ImGui::IsItemClicked();
         }
 
+        // The lines under the table: which mods take whole keyboards, and the wheel handlers.
+        void DrawFooters()
+        {
+            for (const std::string& line : s.takeoverFooters)
+                ImGui::TextDisabled("%s", line.c_str());
+            if (!s.wheelFooter.empty())
+                ImGui::TextDisabled("%s", s.wheelFooter.c_str());
+        }
+
         // The panel above the table while a rebind waits for an answer.
         void DrawPending(RebindFn rebind, CommitFn commit)
         {
@@ -128,7 +137,8 @@ namespace UI::KeysTab
                 return;
             if (ImGui::BeginChild("##keys_pending", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY))
             {
-                ImGui::TextWrapped("%s for %s would clash with:", s.pending.combo.c_str(), s.pending.row.mod.c_str());
+                ImGui::TextWrapped("%s for %s (%s) would clash with:", s.pending.combo.c_str(), s.pending.row.mod.c_str(),
+                                   s.pending.row.description.empty() ? "no description" : s.pending.row.description.c_str());
                 ImGui::PushStyleColor(ImGuiCol_Text, kClashColor);
                 for (const std::string& line : s.pending.lines)
                     ImGui::BulletText("%s", line.c_str());
@@ -271,7 +281,10 @@ namespace UI::KeysTab
                                           ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_PadOuterX |
                                           ImGuiTableFlags_SizingStretchProp;
             if (!ImGui::BeginTable("##keys_table", 6, flags, ImVec2(0.0f, -footerHeight)))
+            {
+                DrawFooters();
                 return;
+            }
 
             const bool byMod = s.groupBy == GroupBy::Mod;
             ImGui::TableSetupScrollFreeze(0, 1);
@@ -421,10 +434,7 @@ namespace UI::KeysTab
             }
             ImGui::EndTable();
         }
-        for (const std::string& line : s.takeoverFooters)
-            ImGui::TextDisabled("%s", line.c_str());
-        if (!s.wheelFooter.empty())
-            ImGui::TextDisabled("%s", s.wheelFooter.c_str());
+        DrawFooters();
     }
 }
 

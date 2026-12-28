@@ -286,7 +286,7 @@ here, the line says **Fixed**, and hovering it says why.
 - **When** says in which state of the mod the key works ("Camera editor"), or "Always". A dot before it means that
   state is on now. Hover it for the path of a state that sits under another ("Building > Replacing a rail piece").
 - A **note** is dim text, not a clash. "Also used by ..." names other mods that use the same key, such as a key that
-  only works in an editor next to one that always works. "Held back while ..." says when the loader keeps the key
+  only works in an editor next to one that always works, or a key a mod never declared next to another mod's mode (both mods get the key). "Held back while ..." says when the loader keeps the key
   from this mod. "Takes this key from ..." names the mod whose full takeover holds it. A grey "Shared with PluginB"
   marks a key two mods share on purpose, so it is not a clash.
 - The line under the list counts keys, such as "40 keys, 2 in a clash". It counts real clashes only.

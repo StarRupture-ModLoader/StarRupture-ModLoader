@@ -548,8 +548,14 @@ int main()
                 const auto ord = BuildRows(undeclaredB("F4"), {}, { declare("PluginC", "F4", "Interact", "drone") }, kmodes);
                 const Analysis ao = Analyze(ord);
                 Check(ord.size() == 2 && !ord[0].declared && ord[1].declared, "undeclared: the registered key is not declared, the declared one is");
-                Check(ao.clashRows == 0 && count(ao, 0) == 0 && count(ao, 1) == 0, "undeclared + ordinary mode: not held back, no Takes this key from, no clash");
-                Check(RelateRows(ord[0], ord[1]).rel == Rel::None, "undeclared + ordinary mode: no relation at all");
+                Check(ao.clashRows == 0 && !hasText(ao, 0, false, "Held back while Drone out (PluginC)") && !hasText(ao, 1, false, "Takes this key from PluginB"), "undeclared + ordinary mode: not held back, no Takes this key from, no clash");
+                Check(RelateRows(ord[0], ord[1]).rel == Rel::Also && RelateRows(ord[1], ord[0]).rel == Rel::Also, "undeclared + ordinary mode: both get the key, related as Also");
+                // Both mods react to the key press, so the page says so on both rows, as a note and not as a clash or a hold-back.
+                Check(hasText(ao, 0, false, "Also used by PluginC") && hasText(ao, 1, false, "Also used by PluginB"), "undeclared + ordinary mode, hold-back on: Also used by on both rows");
+                Check(count(ao, 0) == 1 && count(ao, 1) == 1 && !hasText(ao, 0, false, "Held back while Drone out (PluginC)") && !hasText(ao, 1, false, "Takes this key from PluginB"),
+                      "undeclared + ordinary mode, hold-back on: only the Also used by line, no held-back or takes-from text");
+                Check(Analyze(ord, true).clashRows == 0 && Analyze(ord, true).groups[0] == 0, "undeclared + ordinary mode, hold-back on: not a clash");
+                Check(WouldClashWith(ord, 1, "F4", true).empty(), "undeclared + ordinary mode: Also is not a clash for a rebind");
                 Check(HeldBackNowText(ord[0], ord, true).empty(), "undeclared + ordinary mode: no held-back-now line");
                 // Hold-back off: nothing is held back, so the keys are still two users of one key as before.
                 Check(hasText(Analyze(ord, false), 0, false, "Also used by PluginC"), "undeclared + ordinary mode with hold-back off: Also used by, as before");

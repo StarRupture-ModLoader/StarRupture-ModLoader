@@ -567,8 +567,10 @@ namespace UI::KeysPageModel
     // None: the two rows are never on together. Clash: both can be on and neither
     // wins. AWins / BWins: that row takes the key from the other while its mode
     // is on. Both: each takes it from the other in some mode. Shared: the mods
-    // declared the key as shared on purpose.
-    enum class Rel { None, Clash, AWins, BWins, Both, Shared };
+    // declared the key as shared on purpose. Also: both rows get the key at the
+    // same time (an ordinary mode against a key its mod never declared): no win,
+    // no clash, but the page says the key is used twice.
+    enum class Rel { None, Clash, AWins, BWins, Both, Shared, Also };
 
     // How two rows on one slot (same combination, both press or both release)
     // relate through their modes. aLabels / bLabels are the labels of the modes
@@ -614,7 +616,8 @@ namespace UI::KeysPageModel
     //  4. Different mods, per pair of modes: both full is a clash; one full wins;
     //     else Relate as for any two modes. A win over a row whose mod never declared
     //     the key (KeyRow::declared) counts only for a full takeover: an ordinary mode
-    //     holds nothing from it, so that pair is no win and no clash.
+    //     holds nothing from it, so that pair is no win and no clash; if no other
+    //     pair decides, the rows relate as Also (both get the key).
     //  5. Any clashing pair is a clash. Wins on both sides, no clash: Both.
     // With holdsBack false the loader holds nothing back: 3 and the full marks
     // are skipped, a win on one side reads as "Also used by" and wins on both
@@ -652,7 +655,7 @@ namespace UI::KeysPageModel
             return out;
         }
 
-        bool clash = false, aWins = false, bWins = false;
+        bool clash = false, aWins = false, bWins = false, alsoUsed = false;
         for (const RowMode& x : ma)
             for (const RowMode& y : mb)
             {
@@ -665,7 +668,10 @@ namespace UI::KeysPageModel
                 // gets the key as well. Only a full takeover holds it. No win, and no clash.
                 if (holdsBack && differentMods
                     && ((ov == Overlap::AWins && !x.full && !b.declared) || (ov == Overlap::BWins && !y.full && !a.declared)))
+                {
+                    alsoUsed = true;
                     continue;
+                }
                 switch (ov)
                 {
                 case Overlap::Never: break;
@@ -678,13 +684,15 @@ namespace UI::KeysPageModel
         else if (aWins && bWins) out.rel = holdsBack ? Rel::Both : Rel::Clash;
         else if (aWins)          out.rel = Rel::AWins;
         else if (bWins)          out.rel = Rel::BWins;
+        else if (alsoUsed)       out.rel = Rel::Also;
         return out;
     }
 
     // What the dim note says. partners: every other mod whose key wins or loses
     // against this one without a clash. beaten: mods whose rows this one takes
     // the key from; beatenBy: mods whose rows hold this one back, while
-    // beatenByWhile. shared: mods that share this key on purpose.
+    // beatenByWhile. shared: mods that share this key on purpose. also: mods that
+    // get this key at the same time, held back from nobody.
     struct NoteParts
     {
         std::vector<std::string> partners;
@@ -692,6 +700,7 @@ namespace UI::KeysPageModel
         std::vector<std::string> beatenBy;
         std::vector<std::string> beatenByWhile;
         std::vector<std::string> shared;
+        std::vector<std::string> also;
     };
 
     inline std::string JoinWith(const std::vector<std::string>& v, const char* sep)
@@ -704,6 +713,8 @@ namespace UI::KeysPageModel
 
     // The note lines. With holdsBack false nothing is held back, so every partner
     // reads the same: "Also used by A, B". Shared keys read the same either way.
+    // With holdsBack true "Also used by" names the mods that get the key as well
+    // (see Rel::Also), unless a line above already names them.
     inline std::vector<std::string> NoteLines(const NoteParts& p, bool holdsBack = true)
     {
         std::vector<std::string> lines;
@@ -718,6 +729,13 @@ namespace UI::KeysPageModel
                 lines.push_back("Takes this key from " + JoinWith(p.beaten, ", "));
             if (!p.beatenBy.empty())
                 lines.push_back("Held back while " + JoinWith(p.beatenByWhile, " / ") + " (" + JoinWith(p.beatenBy, ", ") + ")");
+            std::vector<std::string> also;
+            for (const std::string& m : p.also)
+                if (std::find(p.beaten.begin(), p.beaten.end(), m) == p.beaten.end()
+                    && std::find(p.beatenBy.begin(), p.beatenBy.end(), m) == p.beatenBy.end())
+                    also.push_back(m);
+            if (!also.empty())
+                lines.push_back("Also used by " + JoinWith(also, ", "));
         }
         if (!p.shared.empty())
             lines.push_back("Shared with " + JoinWith(p.shared, ", "));
@@ -779,6 +797,8 @@ namespace UI::KeysPageModel
                     continue;
                 }
                 AddOnce(parts.partners, rows[j].mod);
+                if (r.rel == Rel::Also)
+                    AddOnce(parts.also, rows[j].mod);
                 if (r.rel == Rel::AWins || r.rel == Rel::Both)
                     AddOnce(parts.beaten, rows[j].mod);
                 if (r.rel == Rel::BWins || r.rel == Rel::Both)
