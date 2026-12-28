@@ -1901,6 +1901,53 @@ static void KeyHoldView()
     KeyHold::Refresh();
 }
 
+// The first "off" a mod reports must reach the view; before it the mode reads as never reported.
+static void KeyHoldFirstOffPublished()
+{
+    using namespace Hooks::Input;
+    TestDoubles::holdKeysBack = true;
+    const uint64_t id = KeyHold::IdOf(kPluginA);
+    KeyModes::Declare(kPluginA, "cam.editor", "Editor");
+    DeclaredKeys::Declare(kPluginA, "G", "Move", "cam.editor");
+    KeyHold::Refresh();
+    const auto before = KeyHold::Current();
+    CHECK(before && before->modes.size() > 0);
+    auto indexOf = [](const KeyHold::View& v, const char* name) {
+        for (size_t i = 0; i < v.modes.size(); ++i) if (v.modes[i].name == name) return static_cast<int>(i);
+        return -1;
+    };
+    const int at = before ? indexOf(*before, "cam.editor") : -1;
+    CHECK(at >= 0 && !before->modes[static_cast<size_t>(at)].known);
+
+    CHECK(KeyModes::Set(kPluginA, "cam.editor", false) == KeyModes::Result::Ok);   // the first report, and it says "off"
+    KeyHold::Refresh();
+    const auto after = KeyHold::Current();
+    CHECK(after != before);                                                         // rebuilt although nothing turned on or off
+    const int now = after ? indexOf(*after, "cam.editor") : -1;
+    CHECK(now >= 0 && after->modes[static_cast<size_t>(now)].known && !after->modes[static_cast<size_t>(now)].on);
+    if (after)
+    {
+        KeyHold::View judged = *after;           // the test doubles list no plugin, so name the owner
+        judged.tracked = { id };
+        CHECK(KeyHold::Judge(judged, id, ComboId("G")).held);
+    }
+    KeyHold::Refresh();
+    CHECK(KeyHold::Current() == after);          // a second "off" changes nothing
+
+    // A shared root: the first reporter is news even when it says "off".
+    KeyHold::Refresh();
+    const auto beforeShared = KeyHold::Current();
+    CHECK(KeyModes::Set(kPluginA, "drone", false) == KeyModes::Result::Ok);
+    KeyHold::Refresh();
+    CHECK(KeyHold::Current() != beforeShared);
+    const auto afterShared = KeyHold::Current();
+    CHECK(afterShared && indexOf(*afterShared, "drone") >= 0 && afterShared->modes[static_cast<size_t>(indexOf(*afterShared, "drone"))].known);
+
+    KeyModes::ForgetModule(kPluginA);
+    DeclaredKeys::ForgetModule(kPluginA);
+    KeyHold::Refresh();
+}
+
 static void KeyHoldDeclarations()
 {
     using namespace Hooks::Input;
@@ -2166,6 +2213,13 @@ static void HoldBlockingPollWheel()
         CHECK(KeyHold::JudgeWheelFor(full.get(), a, PluginWheelMod_LeftCtrl, true).held);     // a full takeover holds it
         CHECK(KeyHold::JudgeWheelFor(full.get(), a, PluginWheelMod_None, false).held);
         CHECK(!KeyHold::JudgeWheelFor(full.get(), b, PluginWheelMod_LeftCtrl, true).held);
+        // A's own mode is off and B's takeover is on: the sideways wheel still yields to the takeover,
+        // the ordinary wheel is reported as A's own mode being off.
+        const auto both = BlockView(a, b, false, true);
+        CHECK(KeyHold::JudgeWheelFor(both.get(), a, PluginWheelMod_LeftCtrl, true).held);
+        CHECK(KeyHold::JudgeWheelFor(both.get(), a, PluginWheelMod_LeftCtrl, true).reason == KeyHold::Reason::Takeover);
+        CHECK(KeyHold::JudgeWheelFor(both.get(), a, PluginWheelMod_LeftCtrl, false).reason == KeyHold::Reason::OwnModeOff);
+        CHECK(!KeyHold::JudgeWheelFor(both.get(), b, PluginWheelMod_LeftCtrl, true).held);
         TestDoubles::holdKeysBack = false;
         CHECK(!KeyHold::JudgeWheelFor(off.get(), a, PluginWheelMod_LeftCtrl, false).held);   // setting off delivers
         TestDoubles::holdKeysBack = true;
@@ -2435,6 +2489,7 @@ int main()
     RunTest("KeyHold: the hold-back decision table", KeyHoldRules);
     RunTest("KeyHold: full takeover, shared keys, reserved name, live input", KeyHoldDeclarations);
     RunTest("KeyHold: combination ids, the view is rebuilt only on a change", KeyHoldView);
+    RunTest("KeyHold: the first mode report off reaches the view", KeyHoldFirstOffPublished);
     RunTest("KeyHold: the ledger pairs releases with presses, focus loss releases once", HoldPairing);
     RunTest("KeyHold: blocking, polled keys and the wheel follow the verdict", HoldBlockingPollWheel);
     RunTest("KeyModes: a callback registered while its mode is on hears it once", KeyModeLateSubscriber);

@@ -833,7 +833,9 @@ namespace Hooks::Input
 	// with modifier tokens needs exactly those held ("Shift+K" is not held
 	// while Ctrl is down too), and a name without any is held whatever else
 	// is. A key whose key-down the typing gate withheld is not held either.
-	// Nothing is locked or allocated, so any thread may call it.
+	// Any thread may call it. Only a key that is held back from the caller takes
+	// a short lock, once per call, to see whether the log line was already written;
+	// the line itself is written once per (mod, key, mode).
 	// -----------------------------------------------------------------------
 	bool IsKeyInputLive()
 	{

@@ -200,13 +200,15 @@ namespace Hooks::Input::KeyModes
 		if (RootKindOf(node->name) == RootKind::Shared && node->name.find('.') == std::string::npos)
 		{
 			if (on) node->votes.insert(owner); else node->votes.erase(owner);
-				node->reporters.insert(owner);
-				node->known = true;
+			const bool newReporter = node->reporters.insert(owner).second;
+			if (newReporter || !node->known) ++s_revision;   // "known off" has to reach the view
+			node->known = true;
 		}
 		else if (node->owner == owner && owner)
 		{
 			node->explicitOn = on;
-				node->known = true;
+			if (!node->known) ++s_revision;
+			node->known = true;
 			if (on) SwitchedOn(node->name);
 		}
 		else
@@ -388,13 +390,13 @@ namespace Hooks::Input::KeyModes
 			m.owner  = kv.second.owner;
 			m.kind   = RootKindOf(kv.first);
 			m.on     = kv.second.on;
-				m.known  = kv.second.known;
-				m.full   = kv.second.full;
-				for (std::string p = kv.first; !m.full && !p.empty(); p = ParentOf(p))
-				{
-					const auto it = s_nodes.find(p);
-					m.full = it != s_nodes.end() && !it->second.dead && it->second.full;
-				}
+			m.known  = kv.second.known;
+			m.full   = kv.second.full;
+			for (std::string p = kv.first; !m.full && !p.empty(); p = ParentOf(p))
+			{
+				const auto it = s_nodes.find(p);
+				m.full = it != s_nodes.end() && !it->second.dead && it->second.full;
+			}
 			std::string chain = m.label;
 			for (std::string p = m.parent; !p.empty(); p = ParentOf(p))
 			{

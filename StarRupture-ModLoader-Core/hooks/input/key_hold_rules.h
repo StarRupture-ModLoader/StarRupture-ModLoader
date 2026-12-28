@@ -86,6 +86,26 @@ namespace Hooks::Input::KeyHold
 			return mode >= 0 && KeyModes::IsPlainState(v.modes[static_cast<size_t>(mode)].name);
 		}
 
+		// True when p owns a full takeover that is on.
+		inline bool OwnsFullOn(const View& v, uint64_t p)
+		{
+			for (const int f : v.fullOn)
+				if (v.modes[static_cast<size_t>(f)].owner == p) return true;
+			return false;
+		}
+
+		// The full takeover of another mod that holds the key from p, if any.
+		inline Verdict FullTakeoverOver(const View& v, uint64_t p, uint32_t combo)
+		{
+			for (const int f : v.fullOn)
+			{
+				const uint64_t q = v.modes[static_cast<size_t>(f)].owner;
+				if (q != p && !Has(v.denied, q) && !Shared(v, p, q, combo))
+					return { true, Reason::Takeover, f };
+			}
+			return {};
+		}
+
 		// M beats a: a is "always" (-1), a plain state, or an ancestor of M.
 		inline bool Beats(const View& v, int m, int a)
 		{
@@ -118,10 +138,6 @@ namespace Hooks::Input::KeyHold
 		if (!v.enabled || p == 0 || !Has(v.tracked, p))
 			return {};
 
-		bool ownFull = false;
-		for (const int f : v.fullOn)
-			ownFull |= v.modes[static_cast<size_t>(f)].owner == p;
-
 		// The key's own declared uses: held only when every one of them is a known-off mode.
 		bool any = false, allKnownOff = true;
 		int firstMode = -1;
@@ -136,15 +152,12 @@ namespace Hooks::Input::KeyHold
 		if (any && allKnownOff)
 			return { true, Reason::OwnModeOff, firstMode };
 
-		if (ownFull)
+		if (OwnsFullOn(v, p))
 			return {};   // a full takeover's owner keeps its keys; they follow only their own declarations
 
-		for (const int f : v.fullOn)
-		{
-			const uint64_t q = v.modes[static_cast<size_t>(f)].owner;
-			if (q != p && !Has(v.denied, q) && !Shared(v, p, q, combo))
-				return { true, Reason::Takeover, f };
-		}
+		const Verdict full = FullTakeoverOver(v, p, combo);
+		if (full.held)
+			return full;
 
 		// Ordinary takeovers that name this combination: held only when they beat every use of it that is live.
 		for (const Use& u : v.uses)
@@ -179,11 +192,11 @@ namespace Hooks::Input::KeyHold
 	// horizontal wheel has no declared use, so only a full takeover holds it.
 	inline Verdict JudgeWheel(const View& v, uint64_t p, uint32_t combo, bool horizontal)
 	{
-		const Verdict verdict = Judge(v, p, combo);
-		if (!verdict.held || !horizontal)
-			return verdict;
-		if (verdict.reason == Reason::Takeover && Detail::Has(v.fullOn, static_cast<uint64_t>(verdict.mode)))
-			return verdict;
-		return {};
+		if (!horizontal)
+			return Judge(v, p, combo);
+		// Only a full takeover holds it, whatever the mod's own modes say.
+		if (!v.enabled || p == 0 || !Detail::Has(v.tracked, p) || Detail::OwnsFullOn(v, p))
+			return {};
+		return Detail::FullTakeoverOver(v, p, combo);
 	}
 }
