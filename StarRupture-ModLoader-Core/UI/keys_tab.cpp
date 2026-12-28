@@ -176,6 +176,7 @@ namespace UI::KeysTab
 
     bool OfferCombo(const char* section, const char* cfgKey, const char* mod, const char* combo)
     {
+        s.pending.active = false;   // a newer rebind replaces any older offer, so Use it anyway never writes a stale key
         if (!s.built || !section || !cfgKey || !mod || !combo)
             return true;   // nothing to compare with: save as before
         for (size_t i = 0; i < s.rows.size(); ++i)
@@ -248,7 +249,7 @@ namespace UI::KeysTab
                 s.regroup = true;
             ImGui::TableNextColumn();
             char onlyLabel[48];
-            snprintf(onlyLabel, sizeof(onlyLabel), "Clashes only (%d)##keys_only", s.summary.clashKeys);
+            snprintf(onlyLabel, sizeof(onlyLabel), "Clashes only (%d)###keys_only", s.summary.clashKeys);
             if (UI::Theme::ToggleSwitch(onlyLabel, &s.clashesOnly))
                 s.regroup = true;
             ImGui::EndTable();
