@@ -167,4 +167,23 @@ namespace Hooks::Input::KeyHold
 		}
 		return {};
 	}
+
+	// The wheel reports each modifier by side (bit pairs: Ctrl 0-1, Shift 2-3, Alt 4-5, Win 6-7);
+	// a combination folds the sides together (Ctrl 1, Shift 2, Alt 4) and has no Win.
+	inline uint32_t FoldWheelMods(uint32_t sided)
+	{
+		return ((sided & 0x03u) ? 1u : 0u) | ((sided & 0x0Cu) ? 2u : 0u) | ((sided & 0x30u) ? 4u : 0u);
+	}
+
+	// The verdict for a wheel notch: `combo` is the wheel's id with the folded modifiers. The
+	// horizontal wheel has no declared use, so only a full takeover holds it.
+	inline Verdict JudgeWheel(const View& v, uint64_t p, uint32_t combo, bool horizontal)
+	{
+		const Verdict verdict = Judge(v, p, combo);
+		if (!verdict.held || !horizontal)
+			return verdict;
+		if (verdict.reason == Reason::Takeover && Detail::Has(v.fullOn, static_cast<uint64_t>(verdict.mode)))
+			return verdict;
+		return {};
+	}
 }

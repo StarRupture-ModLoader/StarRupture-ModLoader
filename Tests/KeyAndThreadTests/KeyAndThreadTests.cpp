@@ -63,6 +63,7 @@ void operator delete(void* p) noexcept { std::free(p); }
 void operator delete(void* p, size_t) noexcept { std::free(p); }
 
 using Hooks::Input::IsKeyHeld;
+using Hooks::Input::IsKeyHeldFor;
 using Hooks::Input::ProcessWindowMessage;
 using TestDoubles::SetKeyDown;
 
@@ -2068,6 +2069,114 @@ static void HoldPairing()
     TestDoubles::holdKeysBack = settingBefore;
 }
 
+// Blocking, the polled key and the wheel under the hold-back. A owns K, E, G and Ctrl+Wheel behind
+// its mode "drone"; B owns a full takeover "editor" (so its own keys are never held).
+static std::shared_ptr<Hooks::Input::KeyHold::View> BlockView(HMODULE a, HMODULE b, bool droneOn, bool editorOn)
+{
+    using namespace Hooks::Input;
+    auto v = std::make_shared<KeyHold::View>();
+    v->tracked = { KeyHold::IdOf(a), KeyHold::IdOf(b) };
+    v->names   = { "A", "B" };
+    v->modes   = { {"drone", KeyHold::IdOf(a), droneOn, true, false}, {"editor", KeyHold::IdOf(b), editorOn, true, true} };
+    v->uses    = { {KeyHold::IdOf(a), ComboId("K"), 0}, {KeyHold::IdOf(a), ComboId("E"), 0}, {KeyHold::IdOf(a), ComboId("G"), 0},
+                   {KeyHold::IdOf(a), ComboId("Ctrl+Wheel"), 0} };
+    std::sort(v->uses.begin(), v->uses.end(), [](const KeyHold::Use& x, const KeyHold::Use& y) { return x.comboId < y.comboId; });
+    if (editorOn) v->fullOn = { 1 };
+    return v;
+}
+
+static void HoldBlockingPollWheel()
+{
+    using namespace Hooks::Input;
+    Reset();
+    const bool settingBefore = TestDoubles::holdKeysBack.load();
+    TestDoubles::holdKeysBack = true;
+    const HMODULE a = GetModuleHandleW(nullptr);
+    const HMODULE b = GetModuleHandleW(L"kernel32.dll");
+    const HMODULE c = GetModuleHandleW(L"user32.dll");   // a module no view names
+
+    // Decision rows: E and G of A with the drone out, then with B's full takeover on.
+    {
+        const auto v = BlockView(a, b, false, false);
+        CHECK(KeyHold::Judge(*v, KeyHold::IdOf(a), ComboId("E")).held);
+        CHECK(KeyHold::Judge(*v, KeyHold::IdOf(a), ComboId("G")).held);
+        CHECK(!KeyHold::Judge(*v, KeyHold::IdOf(b), ComboId("E")).held);
+        const auto w = BlockView(a, b, true, true);
+        CHECK(KeyHold::Judge(*w, KeyHold::IdOf(a), ComboId("E")).reason == KeyHold::Reason::Takeover);   // A's keys go to the editor
+        CHECK(KeyHold::Judge(*w, KeyHold::IdOf(a), ComboId("G")).held);
+        CHECK(!KeyHold::Judge(*w, KeyHold::IdOf(b), ComboId("E")).held);                                // the editor keeps its own
+    }
+
+    // ShouldBlock: A asks for K. Its owner string reads "<plugin>|<section>|<key>".
+    Hooks::Input::SetComboBlocking("A|Controls|Take", "K", true);
+    KeyHold::Publish(BlockView(a, b, true, false));
+    CHECK(InputKeyBlocked("K"));                                          // delivered, so the game does not get it
+    KeyHold::Publish(BlockView(a, b, false, false));
+    CHECK(!InputKeyBlocked("K"));                                         // held back from A: the game gets the key
+    CHECK(!Hooks::Input::ShouldBlock(EModKey::K, EModKeyMod_None, KeyHold::Current().get()));
+    Hooks::Input::SetComboBlocking("B|Controls|Take", "K", true);
+    CHECK(InputKeyBlocked("K"));                                          // B has no hold on it: still blocks
+    Hooks::Input::SetComboBlocking("B|Controls|Take", "K", false);
+    CHECK(!InputKeyBlocked("K"));
+    TestDoubles::holdKeysBack = false;
+    CHECK(InputKeyBlocked("K"));                                          // setting off: blocking as before
+    TestDoubles::holdKeysBack = true;
+    KeyHold::Publish(nullptr);
+    CHECK(InputKeyBlocked("K"));                                          // no view yet: deliver, so block
+    KeyHold::Publish(BlockView(a, b, true, true));
+    Hooks::Input::SetComboBlocking("A|Controls|Take", "K", false);
+    Hooks::Input::SetComboBlocking("C|Controls|Take", "K", true);        // a plugin the view does not name
+    CHECK(InputKeyBlocked("K"));
+    Hooks::Input::ForgetPluginBlocking("C");
+
+    // IsKeyHeldFor: true while delivered, false the moment a mode takes the key.
+    SetKeyDown('K', true);
+    KeyHold::Publish(BlockView(a, b, true, false));
+    CHECK(IsKeyHeldFor("K", a));
+    KeyHold::Publish(BlockView(a, b, false, false));
+    CHECK(!IsKeyHeldFor("K", a));                                        // follows the state at once
+    KeyHold::Publish(BlockView(a, b, true, false));
+    CHECK(IsKeyHeldFor("K", a));
+    KeyHold::Publish(BlockView(a, b, true, true));                       // B's takeover is on
+    CHECK(!IsKeyHeldFor("K", a));
+    CHECK(IsKeyHeldFor("K", b));                                         // B's own keys stay
+    CHECK(IsKeyHeldFor("K", c));                                         // a caller the view does not know
+    CHECK(IsKeyHeldFor("K", nullptr));                                   // no caller known
+    CHECK(IsKeyHeld("K"));
+    TestDoubles::holdKeysBack = false;
+    CHECK(IsKeyHeldFor("K", a));
+    TestDoubles::holdKeysBack = true;
+    SetKeyDown('K', false);
+    CHECK(!IsKeyHeldFor("K", b));                                        // physical state still decides first
+
+    // The wheel: sided modifiers fold together; the sideways wheel only yields to a full takeover.
+    {
+        const auto off = BlockView(a, b, false, false);
+        const uint32_t ctrlR = PluginWheelMod_RightCtrl;
+        CHECK(KeyHold::JudgeWheel(*off, KeyHold::IdOf(a), WheelComboId(EModKeyMod_Ctrl), false).held);
+        CHECK(KeyHold::FoldWheelMods(ctrlR) == EModKeyMod_Ctrl && KeyHold::FoldWheelMods(PluginWheelMod_LeftCtrl) == EModKeyMod_Ctrl);
+        CHECK(KeyHold::FoldWheelMods(PluginWheelMod_Alt | PluginWheelMod_LeftWin) == EModKeyMod_Alt);
+        KeyHold::Publish(off);
+        CHECK(KeyHold::JudgeWheelFor(off.get(), a, PluginWheelMod_RightCtrl, false).held);
+        CHECK(KeyHold::JudgeWheelFor(off.get(), a, PluginWheelMod_LeftCtrl, false).held);
+        CHECK(!KeyHold::JudgeWheelFor(off.get(), a, PluginWheelMod_LeftShift, false).held);   // another combination
+        CHECK(!KeyHold::JudgeWheelFor(off.get(), a, PluginWheelMod_LeftCtrl, true).held);     // sideways: own mode does not hold it
+        CHECK(!KeyHold::JudgeWheelFor(off.get(), c, PluginWheelMod_LeftCtrl, false).held);
+        const auto full = BlockView(a, b, true, true);
+        CHECK(KeyHold::JudgeWheelFor(full.get(), a, PluginWheelMod_LeftCtrl, true).held);     // a full takeover holds it
+        CHECK(KeyHold::JudgeWheelFor(full.get(), a, PluginWheelMod_None, false).held);
+        CHECK(!KeyHold::JudgeWheelFor(full.get(), b, PluginWheelMod_LeftCtrl, true).held);
+        TestDoubles::holdKeysBack = false;
+        CHECK(!KeyHold::JudgeWheelFor(off.get(), a, PluginWheelMod_LeftCtrl, false).held);   // setting off delivers
+        TestDoubles::holdKeysBack = true;
+    }
+
+    Hooks::Input::ForgetPluginBlocking("A");
+    Hooks::Input::ForgetPluginBlocking("B");
+    KeyHold::Publish(nullptr);
+    TestDoubles::holdKeysBack = settingBefore;
+}
+
 // Callbacks that act on the table from inside a delivery.
 struct ModeCtx { bool called = false; bool freed = false; };
 static void OnModeKillsB(const char*, bool, void* ctx)
@@ -2327,6 +2436,7 @@ int main()
     RunTest("KeyHold: full takeover, shared keys, reserved name, live input", KeyHoldDeclarations);
     RunTest("KeyHold: combination ids, the view is rebuilt only on a change", KeyHoldView);
     RunTest("KeyHold: the ledger pairs releases with presses, focus loss releases once", HoldPairing);
+    RunTest("KeyHold: blocking, polled keys and the wheel follow the verdict", HoldBlockingPollWheel);
     RunTest("KeyModes: a callback registered while its mode is on hears it once", KeyModeLateSubscriber);
     RunTest("KeyModes: a callback unregistered by an earlier one is not called", KeyModeUnregisterInsideCallback);
     RunTest("KeyModes: a callback may set, declare, unregister and tick", KeyModeReentrantCallback);

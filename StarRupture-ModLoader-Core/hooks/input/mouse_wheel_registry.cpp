@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "mouse_wheel_registry.h"
 #include "keybind_registry.h"
+#include "key_hold.h"
 #include "logging/logger.h"
 #include "plugins/plugin_call_gate.h"
 #include "plugins/plugin_guard.h"
@@ -155,6 +156,19 @@ namespace Hooks::MouseWheel
 		return m;
 	}
 
+	// "Ctrl+Alt+Wheel", the way a declaration writes it, for the held-back log line.
+	static void NoteWheelHeld(const Hooks::Input::KeyHold::View& view, HMODULE owner, uint32_t sidedMods,
+	                          const Hooks::Input::KeyHold::Verdict& verdict)
+	{
+		const uint32_t folded = Hooks::Input::KeyHold::FoldWheelMods(sidedMods);
+		char text[32] = "";
+		if (folded & EModKeyMod_Ctrl)  strcat_s(text, "Ctrl+");
+		if (folded & EModKeyMod_Shift) strcat_s(text, "Shift+");
+		if (folded & EModKeyMod_Alt)   strcat_s(text, "Alt+");
+		strcat_s(text, "Wheel");
+		Hooks::Input::KeyHold::NoteHeld(view, owner, Hooks::Input::WheelComboId(static_cast<EModKeyModifiers>(folded)), text, verdict);
+	}
+
 	bool Dispatch(UINT msg, WPARAM wParam, LPARAM lParam, bool uiCapturing)
 	{
 		if (msg != WM_MOUSEWHEEL && msg != WM_MOUSEHWHEEL) return false;
@@ -204,8 +218,22 @@ namespace Hooks::MouseWheel
 		ev.screenY     = GET_Y_LPARAM(lParam);
 		ev.uiCapturing = uiCapturing;
 
+		// One view for the whole notch. A handler a mode holds the wheel back from is
+		// skipped, the same as a key; there is no release to pair.
+		const std::shared_ptr<const Hooks::Input::KeyHold::View> view = Hooks::Input::KeyHold::Current();
+		const bool horizontal = msg == WM_MOUSEHWHEEL;
+
 		for (const Entry& e : toCall)
 		{
+			if (view)
+			{
+				const auto verdict = Hooks::Input::KeyHold::JudgeWheelFor(view.get(), e.owner, ev.modifiers, horizontal);
+				if (verdict.held)
+				{
+					NoteWheelHeld(*view, e.owner, ev.modifiers, verdict);
+					continue;
+				}
+			}
 			{
 				// An earlier handler, or an unload, may have removed this one.
 				std::lock_guard<std::mutex> lock(s_mutex);

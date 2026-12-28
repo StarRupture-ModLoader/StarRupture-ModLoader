@@ -2,6 +2,7 @@
 
 #include "../../plugins/plugin_interface.h"
 #include "key_modes_rules.h"
+#include "key_hold_rules.h"
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -69,6 +70,10 @@ namespace Hooks::Input
 	// exactly those modifiers, as its callbacks do. Any thread.
 	bool IsKeyHeld(const char* keyName);
 
+	// IsKeyHeld for a known caller (a tracked plugin's module): also reads false while the
+	// loader holds the key back from that plugin. A null caller reads as IsKeyHeld does.
+	bool IsKeyHeldFor(const char* keyName, HMODULE caller);
+
 	// True while key input can be read: the overlay host knows the game window, the same
 	// test IsKeyHeld makes. False with the overlay off and before its first frame. Any thread.
 	bool IsKeyInputLive();
@@ -102,6 +107,11 @@ namespace Hooks::Input
 	// Uses FormatComboString to produce the canonical key and looks it up in the map.
 	// Returns false (non-blocking) by default when no entry exists.
 	bool ShouldBlock(EModKey key, EModKeyModifiers mods);
+
+	// The same, judged against `view` (null = deliver everything): an owner whose
+	// verdict for the combination is Held does not count, so the game gets a key no
+	// mod is receiving. The no-view form reads the current view.
+	bool ShouldBlock(EModKey key, EModKeyModifiers mods, const KeyHold::View* view);
 
 	// --- Typing exemptions ---
 	// By default a keybind does not fire while a game or ImGui text field has

@@ -1270,10 +1270,10 @@ namespace ModLoaderLogger
 		}
 	}
 
-	// IsKeyHeld with the caller known, so a later stage can hold a key back from it. An unknown caller reads as before.
+	// IsKeyHeld with the caller known, so a key held back from it reads as released. An unknown caller reads as before.
 	static bool HooksIsKeyHeld(const char* keyName)
 	{
-		return Hooks::Input::IsKeyHeld(keyName);
+		return Hooks::Input::IsKeyHeldFor(keyName, CallerPluginModule(_ReturnAddress()));
 	}
 
 	// Input sub-interface struct (v15, extended v28/v29)

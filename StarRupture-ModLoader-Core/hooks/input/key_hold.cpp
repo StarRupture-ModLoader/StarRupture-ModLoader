@@ -50,6 +50,13 @@ namespace Hooks::Input::KeyHold
 		return Judge(*view, IdOf(owner), comboId);
 	}
 
+	Verdict JudgeWheelFor(const View* view, HMODULE owner, uint32_t sidedMods, bool horizontal)
+	{
+		if (!view || !owner || !UI::GlobalSettings::GetHoldKeysBack())
+			return {};
+		return JudgeWheel(*view, IdOf(owner), WheelComboId(static_cast<EModKeyModifiers>(FoldWheelMods(sidedMods))), horizontal);
+	}
+
 	static int ModeIndex(const std::vector<Mode>& modes, const std::string& name)
 	{
 		for (size_t i = 0; i < modes.size(); ++i)

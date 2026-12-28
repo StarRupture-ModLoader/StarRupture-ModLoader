@@ -39,6 +39,10 @@ namespace Hooks::Input::KeyHold
 	// Also delivers when the setting is off right now, even before the next Refresh.
 	Verdict JudgeFor(const View* view, HMODULE owner, uint32_t comboId);
 
+	// The same for a wheel notch: `sidedMods` are the wheel's own modifier bits (folded here),
+	// `horizontal` for the sideways wheel, which only a full takeover holds.
+	Verdict JudgeWheelFor(const View* view, HMODULE owner, uint32_t sidedMods, bool horizontal);
+
 	// A key was just held back: logs one line the first time this (owner, combo, mode,
 	// reason) is seen. `comboText` is how the combination reads ("F7", "Ctrl+G"). Any
 	// thread; take no lock of the registry's around it.

@@ -842,6 +842,11 @@ namespace Hooks::Input
 
 	bool IsKeyHeld(const char* keyName)
 	{
+		return IsKeyHeldFor(keyName, nullptr);
+	}
+
+	bool IsKeyHeldFor(const char* keyName, HMODULE caller)
+	{
 		EModKeyModifiers wanted = EModKeyMod_None;
 		const EModKey key = ParseComboString(keyName, wanted);
 		int vk = ModKeyToVK(key);
@@ -873,7 +878,25 @@ namespace Hooks::Input
 		if (!(GetAsyncKeyState(vk) & 0x8000))
 			return false;
 
-		return wanted == EModKeyMod_None || SampleCurrentModifiers() == wanted;
+		if (wanted != EModKeyMod_None && SampleCurrentModifiers() != wanted)
+			return false;
+
+		// The key is down; a mode that takes it from this caller makes it read as
+		// released at once, the way the callbacks stop getting it.
+		if (caller)
+		{
+			const std::shared_ptr<const KeyHold::View> view = KeyHold::Current();
+			const uint32_t id = ComboId(key, wanted);
+			const KeyHold::Verdict verdict = KeyHold::JudgeFor(view.get(), caller, id);
+			if (verdict.held)
+			{
+				char text[64];
+				FormatComboString(key, wanted, text, sizeof(text));
+				KeyHold::NoteHeld(*view, caller, id, text, verdict);
+				return false;
+			}
+		}
+		return true;
 	}
 
 	// -----------------------------------------------------------------------
@@ -980,21 +1003,51 @@ namespace Hooks::Input
 
 	bool ShouldBlock(EModKey key, EModKeyModifiers mods)
 	{
+		return ShouldBlock(key, mods, KeyHold::Current().get());
+	}
+
+	bool ShouldBlock(EModKey key, EModKeyModifiers mods, const KeyHold::View* view)
+	{
 		if (key == EModKey::Unknown) return false;
 
 		char canonical[64];
 		FormatComboString(key, mods, canonical, sizeof(canonical));
+		const uint32_t id = ComboId(key, mods);
 
-		std::lock_guard<std::mutex> lock(s_mutex);
-		auto it = s_blockingMap.find(canonical);
-		if (it == s_blockingMap.end()) return false;
-
-		// An owner is "<plugin>|<section>|<key>". A plugin the joined server
-		// denies takes no key from the game.
-		return std::any_of(it->second.begin(), it->second.end(), [](const std::string& owner)
+		struct HeldOwner { HMODULE owner; KeyHold::Verdict verdict; };
+		std::vector<HeldOwner> held;   // only filled when a mode holds a key back
+		bool blocks = false;
 		{
-			return !PluginGuard::IsDeniedName(std::string_view(owner).substr(0, owner.find('|')));
-		});
+			std::lock_guard<std::mutex> lock(s_mutex);
+			auto it = s_blockingMap.find(canonical);
+			if (it == s_blockingMap.end()) return false;
+
+			// An owner is "<plugin>|<section>|<key>". A plugin the joined server
+			// denies takes no key from the game, and neither does one whose mode
+			// holds the key back from it: the game keeps the key then.
+			for (const std::string& owner : it->second)
+			{
+				const std::string_view plugin = std::string_view(owner).substr(0, owner.find('|'));
+				if (PluginGuard::IsDeniedName(plugin))
+					continue;
+				if (view)
+				{
+					const HMODULE module = reinterpret_cast<HMODULE>(static_cast<uintptr_t>(KeyHold::IdOfName(*view, plugin)));
+					const KeyHold::Verdict verdict = KeyHold::JudgeFor(view, module, id);
+					if (verdict.held)
+					{
+						held.push_back({ module, verdict });
+						continue;
+					}
+				}
+				blocks = true;
+			}
+		}
+
+		// After the registry's lock: the log takes its own.
+		for (const HeldOwner& h : held)
+			KeyHold::NoteHeld(*view, h.owner, id, canonical, h.verdict);
+		return blocks;
 	}
 
 	// -----------------------------------------------------------------------
@@ -1511,12 +1564,9 @@ namespace Hooks::Input
 	// Judges every distinct (owner, modifiers) registered on `key` for any event,
 	// and returns the ones held back. The registry's lock is not held while judging
 	// or logging.
-	static std::vector<HeldPress> HoldVerdicts(EModKey key)
+	static std::vector<HeldPress> HoldVerdicts(EModKey key, const std::shared_ptr<const KeyHold::View>& view)
 	{
-		if (!UI::GlobalSettings::GetHoldKeysBack())
-			return {};
-		const std::shared_ptr<const KeyHold::View> view = KeyHold::Current();
-		if (!view)
+		if (!UI::GlobalSettings::GetHoldKeysBack() || !view)
 			return {};
 
 		struct Candidate { HMODULE owner; EModKeyModifiers mods; };
@@ -1628,6 +1678,7 @@ namespace Hooks::Input
 
 		const int vk = ModKeyToVK(mk);
 		const bool holdOn = UI::GlobalSettings::GetHoldKeysBack();
+		const std::shared_ptr<const KeyHold::View> view = KeyHold::Current();   // one view for the whole message
 
 		// The second click of a double click is not sent, as before. Its verdict
 		// still replaces the ledger, so the release that follows obeys the mode now.
@@ -1636,7 +1687,7 @@ namespace Hooks::Input
 			if (holdOn)
 			{
 				DropLedgerOf(mk);
-				StoreLedger(HoldVerdicts(mk));
+				StoreLedger(HoldVerdicts(mk, view));
 			}
 			return false;
 		}
@@ -1695,7 +1746,7 @@ namespace Hooks::Input
 
 		if (event == EModKeyEvent::Pressed && holdOn)
 		{
-			held = HoldVerdicts(mk);
+			held = HoldVerdicts(mk, view);
 			StoreLedger(held);
 			SetKeyBit(s_downKeys, vk, true);
 		}
@@ -1716,7 +1767,7 @@ namespace Hooks::Input
 		// which only ever reflects a combo's own blocking flag -- is ignored here.
 		if (isModifierKey) return false;
 
-		return ShouldBlock(mk, mods);
+		return ShouldBlock(mk, mods, view.get());
 	}
 } // namespace Hooks::Input
 
