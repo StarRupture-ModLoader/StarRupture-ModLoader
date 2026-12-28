@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../plugins/plugin_interface.h"
+#include "key_modes_rules.h"
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -191,7 +192,23 @@ namespace Hooks::Input
 		std::string ownerPlugin;
 		std::string combo;
 		std::string description;
+		std::string mode;          // the mode it works in, "" for always (it may not be declared)
 	};
+
+	// A key mode (v85) for the Keys page. ownerPlugin is "" for the loader's own.
+	struct ModeEntry
+	{
+		std::string name;
+		std::string label;
+		std::string labelChain;    // "Building > Replacing a rail piece"
+		std::string parent;
+		std::string ownerPlugin;
+		KeyModes::RootKind kind = KeyModes::RootKind::Mod;
+		bool        on = false;
+	};
+
+	// A copy of every declared mode with its state now. Any thread.
+	std::vector<ModeEntry> EnumerateModes();
 
 	// A copy of every declared key. Any thread.
 	std::vector<DeclaredKeyInfo> EnumerateDeclaredKeys();

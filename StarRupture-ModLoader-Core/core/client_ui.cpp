@@ -14,6 +14,7 @@
 #include "../hooks/game/game_menu/game_menu_registry.h"
 #include "../hooks/input/input_processor.h"
 #include "../hooks/input/input_hook.h"
+#include "../hooks/input/key_modes.h"
 #include "../hooks/input/keybind_registry.h"
 #include "../hooks/input/mouse_wheel_registry.h"
 #include "../plugins/reload_policy.h"
@@ -308,10 +309,14 @@ void InitClientUI()
         SDK::UWorld* currentWorld = SdkGlobals::GetWorld();
         SDK::APlayerController* pc = currentWorld
             ? SDK::UGameplayStatics::GetPlayerController(currentWorld, 0) : nullptr;
-        // The menu layer is read only while a plugin wants it.
+        // The menu layer is read only while a plugin wants it: a registration for a
+        // menu bit, or a key mode under menu that a plugin declared or asked about.
         bool     buildMenuActive = false;
         uint64_t menuBits        = 0;
-        if (pc && UIState::MenuReadWanted())
+        const bool menuReadWanted = UIState::MenuReadWanted()
+            || (!UIState::MenuReadDisabled() && Hooks::Input::KeyModes::MenuReadWanted());
+        const bool menuRead = pc && menuReadWanted;
+        if (menuRead)
             menuBits = Hooks::GameMenu::ReadMenuLayer(pc, &buildMenuActive);
 
         // Whether a game screen has the mouse cursor up, for the ImGui host's
@@ -337,6 +342,11 @@ void InitClientUI()
         if (Hooks::GameMenu::IsPauseMenuOpen())    uiState |= PLUGIN_UI_PAUSE_MENU;
         if (Hooks::GameMenu::IsGameCursorShown())  uiState |= PLUGIN_UI_CURSOR_UP;
         UIState::Publish(uiState);
+
+        // The key modes the loader owns, from the same bits, then the changes to the
+        // plugins that asked to hear of them.
+        Hooks::Input::KeyModes::FeedLoaderState(uiState, menuRead, ShouldCaptureInputNow());
+        Hooks::Input::KeyModes::Tick();
 
         // Whether a game menu widget is under the cursor, for the widgets that
         // take the mouse only where none is. Read only while one is on screen;

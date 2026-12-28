@@ -30,6 +30,7 @@ namespace Hooks::Input::DeclaredKeys
 		HMODULE     owner = nullptr;
 		std::string combo;         // as the plugin wrote it
 		std::string description;
+		std::string mode;          // key mode name, "" for always
 	};
 
 	enum class Result
@@ -42,7 +43,8 @@ namespace Hooks::Input::DeclaredKeys
 
 	// Two spellings of one combination ("Alt+Wheel", "alt + wheel") are one entry,
 	// the later text winning. Any thread.
-	Result Declare(HMODULE owner, const char* combo, const char* description);
+	// One entry is a combination in a mode: the same combination in two modes is two entries.
+	Result Declare(HMODULE owner, const char* combo, const char* description, const char* mode = nullptr);
 
 	// Drops every entry `owner` made.
 	void Clear(HMODULE owner);

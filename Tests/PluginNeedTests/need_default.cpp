@@ -19,6 +19,11 @@ template<class T> concept HasSendToServerPlugin = requires(T t) { t.SendPacketTo
 template<class T> concept HasSendToClientPlugin = requires(T t) { t.SendPacketToClientPlugin; };
 template<class T> concept HasDeclareKeyUse = requires(T t) { t.DeclareKeyUse; };
 template<class T> concept HasClearDeclaredKeyUse = requires(T t) { t.ClearDeclaredKeyUse; };
+template<class T> concept HasDeclareMode = requires(T t) { t.DeclareMode; };
+template<class T> concept HasSetMode = requires(T t) { t.SetMode; };
+template<class T> concept HasIsModeActive = requires(T t) { t.IsModeActive; };
+template<class T> concept HasRegisterOnModeChanged = requires(T t) { t.RegisterOnModeChanged; };
+template<class T> concept HasUnregisterOnModeChanged = requires(T t) { t.UnregisterOnModeChanged; };
 
 static_assert(!HasImages<IPluginHooks>,                 "Images (v77) is hidden at the default level");
 static_assert(!HasHostRules<IPluginHooks>,              "HostRules (v79) is hidden at the default level");
@@ -31,3 +36,8 @@ static_assert(!HasSendToServerPlugin<IPluginNetworkChannel>, "SendPacketToServer
 static_assert(!HasSendToClientPlugin<IPluginNetworkChannel>, "SendPacketToClientPlugin (v83) is hidden at the default level");
 static_assert(!HasDeclareKeyUse<IPluginInputEvents>,      "DeclareKeyUse (v85) is hidden at the default level");
 static_assert(!HasClearDeclaredKeyUse<IPluginInputEvents>, "ClearDeclaredKeyUse (v85) is hidden at the default level");
+static_assert(!HasDeclareMode<IPluginInputEvents>, "DeclareMode (v85) is hidden at the default level");
+static_assert(!HasSetMode<IPluginInputEvents>, "SetMode (v85) is hidden at the default level");
+static_assert(!HasIsModeActive<IPluginInputEvents>, "IsModeActive (v85) is hidden at the default level");
+static_assert(!HasRegisterOnModeChanged<IPluginInputEvents>, "RegisterOnModeChanged (v85) is hidden at the default level");
+static_assert(!HasUnregisterOnModeChanged<IPluginInputEvents>, "UnregisterOnModeChanged (v85) is hidden at the default level");

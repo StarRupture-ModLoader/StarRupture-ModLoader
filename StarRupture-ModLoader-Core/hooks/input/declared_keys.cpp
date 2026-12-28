@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "declared_keys.h"
 #include "keybind_registry.h"
+#include "key_modes.h"
 #include "UI/keys_page_model.h"
 
 #include <algorithm>
@@ -21,7 +22,7 @@ namespace Hooks::Input::DeclaredKeys
 		return s_warned.insert(owner).second ? Result::RejectedFirst : Result::Rejected;
 	}
 
-	Result Declare(HMODULE owner, const char* combo, const char* description)
+	Result Declare(HMODULE owner, const char* combo, const char* description, const char* mode)
 	{
 		std::lock_guard<std::mutex> lock(s_mutex);
 
@@ -39,13 +40,19 @@ namespace Hooks::Input::DeclaredKeys
 			return Reject(owner);
 		const std::string normalized = UI::KeysPageModel::NormalizeCombo(combo);
 
+		// A mode is a name from the mode table; an empty one means always. The name is
+		// kept as given: it need not be declared yet, and one that never is counts as always.
+		const std::string modeName = mode ? mode : "";
+		if (!modeName.empty() && !KeyModes::IsValidName(modeName))
+			return Reject(owner);
+
 		size_t owned = 0;
 		for (Entry& e : s_entries)
 		{
 			if (e.owner != owner)
 				continue;
 			++owned;
-			if (UI::KeysPageModel::NormalizeCombo(e.combo) == normalized)
+			if (UI::KeysPageModel::NormalizeCombo(e.combo) == normalized && e.mode == modeName)
 			{
 				e.combo       = combo;
 				e.description = description;
@@ -56,7 +63,9 @@ namespace Hooks::Input::DeclaredKeys
 		if (owned >= kMaxPerPlugin)
 			return Reject(owner);
 
-		s_entries.push_back({owner, combo, description});
+		s_entries.push_back({owner, combo, description, modeName});
+		if (KeyModes::IsMenuName(modeName))
+			KeyModes::NoteMenuUse(owner);   // a key under menu.* needs the menu layer read
 		++s_revision;
 		return Result::Added;
 	}

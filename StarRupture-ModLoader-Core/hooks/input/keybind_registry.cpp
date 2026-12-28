@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "keybind_registry.h"
 #include "declared_keys.h"
+#include "key_modes.h"
 #include "hooks/game/text_input_focus/text_input_focus.h"
 #include "UI/imgui_backend.h"
 #include "logging/logger.h"
@@ -269,6 +270,7 @@ namespace Hooks::Input
 			ModLoaderLogger::LogDebug(L"[KeybindRegistry] Dropped %zu keybind(s) of an unloading plugin", dropped);
 		}
 		DeclaredKeys::ForgetModule(module);   // v85: what it declared goes too
+		KeyModes::ForgetModule(module);       // v85: its modes go off, its mode callbacks go
 	}
 
 	// -----------------------------------------------------------------------
@@ -1276,7 +1278,17 @@ namespace Hooks::Input
 		const std::vector<PluginModuleName> plugins = GetPluginModuleNames();
 		std::vector<DeclaredKeyInfo> out;
 		for (DeclaredKeys::Entry& e : DeclaredKeys::Snapshot())
-			out.push_back({OwnerNameOfModule(e.owner, plugins), std::move(e.combo), std::move(e.description)});
+			out.push_back({OwnerNameOfModule(e.owner, plugins), std::move(e.combo), std::move(e.description), std::move(e.mode)});
+		return out;
+	}
+
+	std::vector<ModeEntry> EnumerateModes()
+	{
+		const std::vector<PluginModuleName> plugins = GetPluginModuleNames();
+		std::vector<ModeEntry> out;
+		for (KeyModes::ModeInfo& m : KeyModes::Snapshot())
+			out.push_back({std::move(m.name), std::move(m.label), std::move(m.labelChain), std::move(m.parent),
+			               m.owner ? OwnerNameOfModule(m.owner, plugins) : std::string(), m.kind, m.on});
 		return out;
 	}
 

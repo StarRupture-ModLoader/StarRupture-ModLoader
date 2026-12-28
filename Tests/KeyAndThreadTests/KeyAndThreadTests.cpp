@@ -9,6 +9,7 @@
 // ProcessWindowMessage, as the overlay's window procedure hands them over.
 #include "hooks/input/keybind_registry.h"
 #include "hooks/input/declared_keys.h"
+#include "hooks/input/key_modes.h"
 #include "plugins/plugin_guard.h"
 #include "utils/game_thread_dispatch.h"
 #include "plugins/plugin_timing.h"
@@ -1576,6 +1577,186 @@ static void RegistrationRevisionMoves()
     CHECK(Hooks::Input::GetRegistrationRevision() != quiet);
 }
 
+// ---------------------------------------------------------------------------
+// Key modes (v85): named on/off states a declared key is tied to.
+// ---------------------------------------------------------------------------
+static std::vector<std::string> g_modeCalls;
+static void OnMode(const char* mode, bool on, void*) { g_modeCalls.push_back(std::string(mode) + (on ? "+" : "-")); }
+static bool Heard(const char* call) { for (const auto& c : g_modeCalls) if (c == call) return true; return false; }
+
+static void KeyModeNames()
+{
+    using namespace Hooks::Input::KeyModes;
+    CHECK(IsValidName("camera.editor") && IsValidName("build-menu") && IsValidName("a_b.c1"));
+    CHECK(!IsValidName("") && !IsValidName("Editor") && !IsValidName("a..b") && !IsValidName(".a") && !IsValidName("a."));
+    CHECK(!IsValidName("a b") && !IsValidName(std::string(49, 'a')) && IsValidName(std::string(48, 'a')));
+    CHECK(ParentOf("building.replace.hold") == "building.replace" && ParentOf("world").empty());
+    CHECK(IsAncestor("building", "building.drag") && !IsAncestor("building", "buildings") && !IsAncestor("a", "a"));
+    CHECK(RootKindOf("menu.map") == RootKind::Loader && RootKindOf("drone.x") == RootKind::Shared && RootKindOf("editor") == RootKind::Mod);
+}
+
+static void KeyModeOwnership()
+{
+    using namespace Hooks::Input::KeyModes;
+    CHECK(Declare(kPluginA, "editor", "Editor") == Result::Ok);
+    CHECK(Declare(kPluginA, "editor", "The editor") == Result::Ok);            // same owner: the label changes
+    CHECK(Declare(kPluginB, "editor.child", "x") != Result::Ok);                // nobody declares under another's root
+    CHECK(Declare(kPluginB, "editor", "x") != Result::Ok);
+    CHECK(Declare(kPluginA, "world", "x") != Result::Ok);                       // the loader's names
+    CHECK(Declare(kPluginA, "menu.map", "x") != Result::Ok);
+    CHECK(Declare(kPluginA, "building", "x") != Result::Ok);                    // the shared roots exist already
+    CHECK(Declare(kPluginA, "Bad Name", "x") != Result::Ok);
+    CHECK(Declare(kPluginA, "building.hold", "Holding") == Result::Ok);         // any mod may declare children
+    CHECK(Declare(kPluginB, "building.drag", "Dragging") == Result::Ok);
+    CHECK(Declare(kPluginB, "building.hold", "x") != Result::Ok);               // but a child has one owner
+    CHECK(Set(kPluginB, "editor", true) != Result::Ok);                         // only the owner switches
+    CHECK(!IsActive("editor", nullptr));
+    CHECK(Set(kPluginA, "editor", true) == Result::Ok && IsActive("editor", nullptr));
+    CHECK(!IsActive("nothing.here", nullptr) && !IsActive("", nullptr) && !IsActive(nullptr, nullptr));
+    Hooks::Input::ForgetModule(kPluginA);
+    Hooks::Input::ForgetModule(kPluginB);
+    CHECK(!IsActive("editor", nullptr));
+    CHECK(Declare(kPluginB, "editor", "Now mine") == Result::Ok);               // freed with its owner
+    Hooks::Input::ForgetModule(kPluginB);
+}
+
+static void KeyModeParentsAndSiblings()
+{
+    using namespace Hooks::Input::KeyModes;
+    Declare(kPluginA, "cam.editor", "Editor");
+    Declare(kPluginA, "cam.playback", "Playback");
+    Declare(kPluginA, "other", "Other");
+    Declare(kPluginA, "second", "Second");
+    Set(kPluginA, "cam.editor", true);
+    CHECK(IsActive("cam", nullptr) && IsActive("cam.editor", nullptr));         // a mode on counts its parents on
+    Set(kPluginA, "cam.playback", true);
+    CHECK(IsActive("cam.playback", nullptr) && !IsActive("cam.editor", nullptr));   // siblings of one parent exclude
+    Set(kPluginA, "other", true);
+    Set(kPluginA, "second", true);
+    CHECK(IsActive("other", nullptr) && IsActive("second", nullptr) && IsActive("cam.playback", nullptr));   // root-level modes are not siblings
+    Set(kPluginA, "cam.playback", false);
+    CHECK(!IsActive("cam", nullptr));
+    Hooks::Input::ForgetModule(kPluginA);
+}
+
+static void KeyModeSharedRoots()
+{
+    using namespace Hooks::Input::KeyModes;
+    CHECK(!IsActive("building", nullptr) && !IsActive("drone", nullptr));
+    Set(kPluginA, "building", true);
+    Set(kPluginB, "building", true);
+    Set(kPluginA, "building", false);
+    CHECK(IsActive("building", nullptr));                                       // on while any reporter says on
+    Set(kPluginB, "building", false);
+    CHECK(!IsActive("building", nullptr));
+    Declare(kPluginA, "building.hold", "Holding");
+    Declare(kPluginA, "building.replace", "Replacing");
+    Set(kPluginA, "building.hold", true);
+    CHECK(IsActive("building", nullptr));                                       // or any child is
+    Set(kPluginA, "building.replace", true);
+    CHECK(!IsActive("building.hold", nullptr) && IsActive("building.replace", nullptr));
+    Hooks::Input::ForgetModule(kPluginA);
+    CHECK(!IsActive("building", nullptr));                                      // its vote and children go with it
+    Set(kPluginB, "drone", true);
+    Hooks::Input::ForgetModule(kPluginB);
+    CHECK(!IsActive("drone", nullptr));
+}
+
+static void KeyModeCallbacksAndUnload()
+{
+    using namespace Hooks::Input::KeyModes;
+    g_modeCalls.clear();
+    Declare(kPluginA, "ed", "Ed");
+    RegisterChanged("ed", OnMode, nullptr);
+    Tick();
+    CHECK(g_modeCalls.empty());
+    Set(kPluginA, "ed", true);
+    Set(kPluginA, "ed", false);
+    Set(kPluginA, "ed", true);
+    CHECK(g_modeCalls.empty());                                                 // nothing runs inside SetMode
+    Tick();
+    CHECK(g_modeCalls.size() == 1 && g_modeCalls[0] == "ed+");                  // the state the tick ended in, once
+    Tick();
+    CHECK(g_modeCalls.size() == 1);
+    Set(kPluginA, "ed", false);
+    Set(kPluginA, "ed", true);
+    Tick();
+    CHECK(g_modeCalls.size() == 1);                                             // flipped and back inside a tick: no change
+    Hooks::Input::ForgetModule(kPluginA);                                       // unload with the mode on
+    CHECK(!IsActive("ed", nullptr));
+    Tick();
+    CHECK(g_modeCalls.size() == 2 && g_modeCalls[1] == "ed-");                  // the "off" is delivered
+    UnregisterChanged(OnMode, nullptr);
+    g_modeCalls.clear();
+    RegisterChanged("*", OnMode, nullptr);
+    Declare(kPluginB, "x", "X");
+    Set(kPluginB, "x", true);
+    Tick();
+    CHECK(Heard("x+"));
+    UnregisterChanged(OnMode, nullptr);
+    Hooks::Input::ForgetModule(kPluginB);
+    Tick();
+}
+
+static void KeyModeLoaderState()
+{
+    using namespace Hooks::Input::KeyModes;
+    FeedLoaderState(PLUGIN_UI_IN_GAMEPLAY | PLUGIN_UI_MAP | PLUGIN_UI_ANY_MENU, false, false);
+    CHECK(IsActive("world", nullptr) && !IsActive("menu.map", nullptr) && !IsActive("menu", nullptr));   // no menu read: off
+    FeedLoaderState(PLUGIN_UI_IN_GAMEPLAY | PLUGIN_UI_MAP | PLUGIN_UI_ANY_MENU, true, true);
+    CHECK(IsActive("menu.map", nullptr) && IsActive("menu", nullptr) && IsActive("overlay", nullptr) && !IsActive("pause", nullptr));
+    FeedLoaderState(PLUGIN_UI_PAUSE_MENU | PLUGIN_UI_BUILD_MENU | PLUGIN_UI_ANY_MENU, true, false);
+    CHECK(!IsActive("world", nullptr) && IsActive("pause", nullptr) && IsActive("build-menu", nullptr) && !IsActive("menu.map", nullptr));
+    CHECK(Set(kPluginA, "world", true) != Result::Ok);                          // a plugin cannot set the loader's modes
+    FeedLoaderState(0, false, false);
+    CHECK(!IsActive("pause", nullptr));
+    // A menu name asked about, or used by a declared key, makes the loader read the menu layer.
+    CHECK(!MenuReadWanted());
+    IsActive("menu.map", kPluginA);
+    CHECK(MenuReadWanted());
+    Hooks::Input::ForgetModule(kPluginA);
+    CHECK(!MenuReadWanted());
+    CHECK(Hooks::Input::DeclaredKeys::Declare(kPluginB, "M", "Opens a thing.", "menu.map") == Hooks::Input::DeclaredKeys::Result::Added);
+    CHECK(MenuReadWanted());
+    Hooks::Input::ForgetModule(kPluginB);
+    CHECK(!MenuReadWanted());
+}
+
+static void KeyModeDeclaredUse()
+{
+    using namespace Hooks::Input::DeclaredKeys;
+    Clear(kPluginA);
+    CHECK(Declare(kPluginA, "Ctrl+Wheel", "Cycles.", "building.hold") == Result::Added);
+    CHECK(Declare(kPluginA, "Ctrl+Wheel", "Swaps.", "building.replace") == Result::Added);      // one entry per combo and mode
+    CHECK(Declare(kPluginA, "ctrl + wheel", "Cycles tools.", "building.hold") == Result::Replaced);
+    CHECK(Declare(kPluginA, "Ctrl+Wheel", "Zooms.") == Result::Added);                          // no mode: always
+    CHECK(DeclaredCount(kPluginA) == 3);
+    CHECK(Declare(kPluginA, "F7", "x", "Bad Name") != Result::Added);                           // a bad name is refused
+    CHECK(Declare(kPluginA, "F7", "x", "not.declared.yet") == Result::Added);                  // an undeclared one is kept by name
+    size_t withMode = 0;
+    for (const auto& e : Hooks::Input::EnumerateDeclaredKeys()) withMode += !e.mode.empty();
+    CHECK(withMode == 3);
+    Clear(kPluginA);
+}
+
+static void KeyModeRules()
+{
+    using namespace Hooks::Input::KeyModes;
+    const std::string a = "PluginA", b = "PluginB";
+    CHECK(Relate("world", "", "", a) == Overlap::Clash);                         // two plain keys: a clash
+    CHECK(Relate("camera.editor", a, "", b) == Overlap::AWins);                 // a takeover wins over an always key
+    CHECK(Relate("", b, "camera.editor", a) == Overlap::BWins);
+    CHECK(Relate("camera.editor", a, "world", "") == Overlap::AWins);
+    CHECK(Relate("camera.editor", a, "camera.playback", a) == Overlap::Never);  // siblings of one owner never overlap
+    CHECK(Relate("editor", a, "playback", a) == Overlap::Clash);                // root-level modes are not siblings
+    CHECK(Relate("building.hold", a, "building.hold", b) == Overlap::Clash);
+    CHECK(Relate("building.drag", a, "building.hold", b) == Overlap::Clash);    // another owner's: they can both be on
+    CHECK(Relate("building.hold", a, "building", b) == Overlap::AWins);         // the child applies, no clash
+    CHECK(Relate("building", a, "building.hold", b) == Overlap::BWins);
+    CHECK(Relate("building", a, "drone", b) == Overlap::Clash);                // two takeovers at once
+    CHECK(Relate("menu.map", "", "menu.inventory", "") == Overlap::Clash);
+}
+
 int main()
 {
     RunTest("IsGameThread: false on every thread before the first tick", GameThreadBeforeFirstTick);
@@ -1625,6 +1806,14 @@ int main()
     RunTest("DeclaredKeys: the owner is the tracked plugin the call came from", DeclareOwnerIsATrackedPlugin);
     RunTest("Keys listing: blocking by combination, unknown declared owner", ListingReadsBlockingAndOwners);
     RunTest("Keys listing: the revision moves on every change", RegistrationRevisionMoves);
+    RunTest("KeyModes: names, parents, root kinds", KeyModeNames);
+    RunTest("KeyModes: owners, shared and loader names", KeyModeOwnership);
+    RunTest("KeyModes: parents count on, siblings exclude", KeyModeParentsAndSiblings);
+    RunTest("KeyModes: shared roots are on while any reporter or child is", KeyModeSharedRoots);
+    RunTest("KeyModes: changes arrive on the tick, unload clears", KeyModeCallbacksAndUnload);
+    RunTest("KeyModes: the loader's own modes from the UI bits", KeyModeLoaderState);
+    RunTest("KeyModes: a declared use carries its mode", KeyModeDeclaredUse);
+    RunTest("KeyModes: which uses of one combo can overlap and who wins", KeyModeRules);
     RunTest("UIState: mask filter, once per change", UIStateMaskAndOncePerChange);
     RunTest("UIState: first comparison is against 0", UIStateFirstComparisonIsAgainstZero);
     RunTest("UIState: duplicate registration ignored", UIStateDuplicateIgnored);

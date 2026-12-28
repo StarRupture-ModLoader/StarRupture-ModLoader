@@ -36,6 +36,7 @@
 #ifdef MODLOADER_CLIENT_BUILD
 #include "hooks/input/keybind_registry.h"
 #include "hooks/input/declared_keys.h"
+#include "hooks/input/key_modes.h"
 #include "hooks/input/mouse_wheel_registry.h"
 #include "hooks/input/input_processor.h"
 #include "UI/plugin_panel_registry.h"
@@ -1185,7 +1186,7 @@ namespace ModLoaderLogger
 		return PluginGuard::TrackedModuleOf(caller);
 	}
 
-	static void HooksDeclareKeyUse(const char* combo, const char* description)
+	static void HooksDeclareKeyUse(const char* combo, const char* description, const char* mode)
 	{
 		const void* const caller = _ReturnAddress();
 		const HMODULE module = CallerPluginModule(caller);
@@ -1197,8 +1198,8 @@ namespace ModLoaderLogger
 				        Hooks::GetCallerModuleName(const_cast<void*>(caller)).c_str());
 			return;
 		}
-		if (Hooks::Input::DeclaredKeys::Declare(module, combo, description) == Hooks::Input::DeclaredKeys::Result::RejectedFirst)
-			LogWarn(L"[HooksInterface] DeclareKeyUse refused for %S: text empty, too long, not made of key names, or more than %zu keys (further refusals are not logged)",
+		if (Hooks::Input::DeclaredKeys::Declare(module, combo, description, mode) == Hooks::Input::DeclaredKeys::Result::RejectedFirst)
+			LogWarn(L"[HooksInterface] DeclareKeyUse refused for %S: text empty, too long, not made of key names, a bad mode name, or more than %zu keys (further refusals are not logged)",
 			        Hooks::GetCallerModuleName(const_cast<void*>(caller)).c_str(), Hooks::Input::DeclaredKeys::kMaxPerPlugin);
 	}
 
@@ -1206,6 +1207,48 @@ namespace ModLoaderLogger
 	{
 		if (const HMODULE module = CallerPluginModule(_ReturnAddress()))
 			Hooks::Input::DeclaredKeys::Clear(module);
+	}
+
+	// The v85 key mode calls. Where a call has an owner it is the plugin DLL the
+	// call came from, found as DeclareKeyUse finds it.
+	static void ModeRefused(const char* what, const char* name)
+	{
+		LogWarn(L"[HooksInterface] %S refused for mode '%S': not a valid name, not this plugin's, or too many modes (further refusals are not logged)",
+		        what, name ? name : "");
+	}
+
+	static void HooksDeclareMode(const char* name, const char* label)
+	{
+		if (const HMODULE module = CallerPluginModule(_ReturnAddress()))
+		{
+			if (Hooks::Input::KeyModes::Declare(module, name, label) == Hooks::Input::KeyModes::Result::RefusedFirst)
+				ModeRefused("DeclareMode", name);
+		}
+	}
+
+	static void HooksSetMode(const char* name, bool on)
+	{
+		if (const HMODULE module = CallerPluginModule(_ReturnAddress()))
+		{
+			if (Hooks::Input::KeyModes::Set(module, name, on) == Hooks::Input::KeyModes::Result::RefusedFirst)
+				ModeRefused("SetMode", name);
+		}
+	}
+
+	static bool HooksIsModeActive(const char* name)
+	{
+		return Hooks::Input::KeyModes::IsActive(name, name && Hooks::Input::KeyModes::IsMenuName(name)
+			? CallerPluginModule(_ReturnAddress()) : nullptr);
+	}
+
+	static void HooksRegisterOnModeChanged(const char* name, PluginModeChangedCallback callback, void* userData)
+	{
+		Hooks::Input::KeyModes::RegisterChanged(name, callback, userData);
+	}
+
+	static void HooksUnregisterOnModeChanged(PluginModeChangedCallback callback, void* userData)
+	{
+		Hooks::Input::KeyModes::UnregisterChanged(callback, userData);
 	}
 
 	// Input sub-interface struct (v15, extended v28/v29)
@@ -1220,7 +1263,12 @@ namespace ModLoaderLogger
 		Hooks::MouseWheel::Unregister, // v70
 		Hooks::Input::IsKeyHeld,       // v72
 		HooksDeclareKeyUse,            // v85
-		HooksClearDeclaredKeyUse       // v85
+		HooksClearDeclaredKeyUse,      // v85
+		HooksDeclareMode,              // v85
+		HooksSetMode,                  // v85
+		HooksIsModeActive,             // v85
+		HooksRegisterOnModeChanged,    // v85
+		HooksUnregisterOnModeChanged   // v85
 	};
 
 	// --- UI sub-interface wrappers (v15, client only) ---
