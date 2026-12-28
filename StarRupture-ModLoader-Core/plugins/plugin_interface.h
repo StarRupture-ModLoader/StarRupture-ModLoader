@@ -3667,10 +3667,15 @@ struct IPluginObjectWalker
 	int (*FindObjectsByClassNameInto)(const char* className, PluginObjectLookupMode mode,
 		PluginObjectInfo* outArray, int capacity);
 
-	// Exact FName string match (ignores instance number); returns first hit or null.
+	// Exact FName match on the object's own name, ignoring case, with its
+	// instance number as part of the name ("Foo_5"); returns first hit or null.
+	// Where the loader compares names (test builds for now) a package is not
+	// found by the last part of its path ("Foo" for "/Game/Maps/Foo"), only by
+	// its own name; a name with a '/', "None" or non-ASCII text, and any
+	// build without the game's name lookup, keep the string compare.
 	void* (*FindFirstObjectByName)(const char* objectName);
 
-	// Exact FName string match; matches all instances (handles Name_N collisions).
+	// Same match as FindFirstObjectByName; matches all instances (handles Name_N collisions).
 	int (*FindObjectsByNameInto)(const char* objectName, PluginObjectLookupMode mode,
 		PluginObjectInfo* outArray, int capacity);
 

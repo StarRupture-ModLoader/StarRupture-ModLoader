@@ -82,7 +82,7 @@ namespace Hooks::GObjectWalk
 	// strings; only the string compare finds a package by the last part of its
 	// path. A wanted name with a '/', "None" or non-ASCII text always compares strings.
 	int FindObjectsByClassNameInto(const char* className, LookupMode mode, ObjectInfo* outArray, int capacity);
-	SDK::UObject* FindFirstObjectByName(const char* objectName); // exact FName string match, first hit
+	SDK::UObject* FindFirstObjectByName(const char* objectName); // match on the object's own name, first hit
 	int FindObjectsByNameInto(const char* objectName, LookupMode mode, ObjectInfo* outArray, int capacity); // handles Name_N collisions
 
 	// Looks up className::funcName via UClass::GetFunction and calls

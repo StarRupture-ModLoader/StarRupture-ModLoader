@@ -860,7 +860,7 @@ namespace ScanPatterns
 	// the name pool and never adds one. Dev builds only: it lets the object
 	// lookups compare names instead of building a string per object. A version
 	// object map row for FName_FindByWide is tried first; this prologue is used
-	// only when the map has none, and it comes out once the rows are published.
+	// only when the version map has none, and it comes out once the rows are published.
 	// Signature: void __fastcall FName::FName(FName* this, const wchar_t* Name, int FindType)
 	inline constexpr auto FName_FindByWide =
 		"48 89 5C 24 08 57 48 83 EC 30 48 8B D9 41 8B F8 33 C9 4C 8B DA 44 8B D1 4C 8B CA 48 85 D2 74 23 0F B7 02 66 85 C0 74 1B";
