@@ -213,7 +213,7 @@ namespace UI::ConsoleWindow
         ModLoaderLogger::LogInfo(
             L"[Console] Developer console ready, open key '%S' (EModKey=%d, VK=0x%02X)",
             s_openKeyName,
-            static_cast<int>(s_openKey),
+            static_cast<int>(s_openKey.load()),
             Hooks::Input::ModKeyToVK(s_openKey));
 
         Hooks::ConsoleCommand::Resolve();
