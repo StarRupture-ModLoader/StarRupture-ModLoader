@@ -376,6 +376,23 @@ int main()
             Check(rows.size() == 1 && rows[0].fromSetting && rows[0].description == "Starts playback" && rows[0].modes.size() == 2,
                   "a registered key with a setting gets the modes and keeps its Rebind");
         }
+        // One mod and combo, the same text, a mode and no mode: one Always row in either order.
+        {
+            const auto first = build({ declare("PluginA", "Ctrl+Wheel", "Zoom", "editor"), declare("PluginA", "Ctrl+Wheel", "Zoom") });
+            const auto second = build({ declare("PluginA", "Ctrl+Wheel", "Zoom"), declare("PluginA", "Ctrl+Wheel", "Zoom", "editor") });
+            Check(first.size() == 1 && second.size() == 1, "a mode and no mode with one text are one row, in either order");
+            Check(first[0].modes.empty() && WhenText(first[0]) == "Always", "mode first, then always: the row reads Always");
+            Check(second[0].modes.empty() && WhenText(second[0]) == "Always", "always first, then a mode: the row reads Always");
+            const auto three = build({ declare("PluginA", "Ctrl+Wheel", "Zoom", "editor"), declare("PluginA", "Ctrl+Wheel", "Zoom", "playback"), declare("PluginA", "Ctrl+Wheel", "Zoom") });
+            Check(three.size() == 1 && three[0].modes.empty(), "two modes then always: one Always row");
+            const auto split1 = build({ declare("PluginA", "Ctrl+Wheel", "Zoom", "editor"), declare("PluginA", "Ctrl+Wheel", "Reset") });
+            const auto split2 = build({ declare("PluginA", "Ctrl+Wheel", "Reset"), declare("PluginA", "Ctrl+Wheel", "Zoom", "editor") });
+            Check(split1.size() == 2 && split2.size() == 2, "different texts stay two rows, in either order");
+            Check(clashes(split1) == clashes(split2), "and the clash count does not depend on the order");
+            // The merged Always row still clashes with another mod's Always key (the case that was hidden).
+            const auto vs = build({ declare("PluginA", "F6", "Zoom", "editor"), declare("PluginA", "F6", "Zoom"), declare("PluginB", "F6", "Timer") });
+            Check(clashes(vs) == 2, "the merged Always row clashes with another mod's Always key");
+        }
         // the dot: a mode that is on is on in the row.
         {
             const auto rows = build({ declare("PluginA", "F9", "Hide", "editor") });

@@ -1761,6 +1761,204 @@ static void KeyModeRules()
     CHECK(Relate("menu.map", "", "menu.inventory", "") == Overlap::Clash);
 }
 
+// Callbacks that act on the table from inside a delivery.
+struct ModeCtx { bool called = false; bool freed = false; };
+static void OnModeKillsB(const char*, bool, void* ctx)
+{
+    // Unregisters the other callback and frees what it would have been given.
+    ModeCtx* other = static_cast<ModeCtx*>(ctx);
+    Hooks::Input::KeyModes::UnregisterChanged(&OnMode, other);
+    other->freed = true;
+}
+static void OnModeProbe(const char*, bool, void* ctx)
+{
+    ModeCtx* c = static_cast<ModeCtx*>(ctx);
+    if (c->freed) ++g_failed;   // ran on a freed userData
+    c->called = true;
+}
+static void OnModeReenters(const char*, bool, void*)
+{
+    using namespace Hooks::Input::KeyModes;
+    Set(kPluginA, "re2", true);                   // queued for the next tick
+    Declare(kPluginA, "re3", "Third");
+    UnregisterChanged(&OnModeReenters, nullptr);  // itself
+    Tick();                                       // inside a delivery: does nothing
+    g_modeCalls.push_back("reentered");
+}
+static void OnModeThrows(const char*, bool, void*) { throw 1; }
+static std::vector<std::string> g_starCalls;
+static void OnModeStar(const char* mode, bool on, void*) { g_starCalls.push_back(std::string(mode) + (on ? "+" : "-")); }
+
+// A callback registered while its mode is already on hears it once, on the next tick.
+static void KeyModeLateSubscriber()
+{
+    using namespace Hooks::Input::KeyModes;
+    Declare(kPluginA, "late", "Late");
+    Declare(kPluginA, "late.off", "Off one");
+    Set(kPluginA, "late", true);
+    Tick();
+    g_modeCalls.clear();
+    g_starCalls.clear();
+    RegisterChanged("late", OnMode, nullptr);
+    RegisterChanged("late.off", OnMode, nullptr);       // not on: nothing to tell
+    RegisterChanged("*", OnModeStar, nullptr);          // "*" hears changes only
+    CHECK(g_modeCalls.empty());
+    Tick();
+    CHECK(g_modeCalls.size() == 1 && g_modeCalls[0] == "late+");
+    CHECK(g_starCalls.empty());
+    Tick();
+    CHECK(g_modeCalls.size() == 1);                     // once
+    Set(kPluginA, "late", false);
+    Tick();
+    CHECK(g_modeCalls.size() == 2 && g_modeCalls[1] == "late-" && Heard("late-"));
+    CHECK(g_starCalls.size() == 1 && g_starCalls[0] == "late-");
+    // Registered in the same tick the mode flips on: told once, not twice.
+    g_modeCalls.clear();
+    UnregisterChanged(&OnMode, nullptr);
+    RegisterChanged("late", OnMode, nullptr);
+    Set(kPluginA, "late", true);
+    Tick();
+    CHECK(g_modeCalls.size() == 1 && g_modeCalls[0] == "late+");
+    UnregisterChanged(&OnMode, nullptr);
+    UnregisterChanged(&OnModeStar, nullptr);
+    Hooks::Input::ForgetModule(kPluginA);
+    Tick();
+}
+
+// One callback unregisters another in the same batch and frees its data: the other is not called.
+static void KeyModeUnregisterInsideCallback()
+{
+    using namespace Hooks::Input::KeyModes;
+    Declare(kPluginA, "u1", "One");
+    Declare(kPluginA, "u2", "Two");
+    ModeCtx second;
+    RegisterChanged("u1", &OnModeKillsB, &second);      // runs first: modes go in name order
+    RegisterChanged("u2", &OnMode, &second);            // the one that is unregistered
+    ModeCtx probe;
+    RegisterChanged("u2", &OnModeProbe, &probe);        // still registered: runs
+    Set(kPluginA, "u1", true);
+    Set(kPluginA, "u2", true);
+    g_modeCalls.clear();
+    Tick();
+    CHECK(second.freed && g_modeCalls.empty());         // OnMode on u2 never ran
+    CHECK(probe.called);
+    UnregisterChanged(&OnModeKillsB, &second);
+    UnregisterChanged(&OnModeProbe, &probe);
+    Hooks::Input::ForgetModule(kPluginA);
+    Tick();
+}
+
+// A callback may set modes, declare, unregister itself and ask for a tick.
+static void KeyModeReentrantCallback()
+{
+    using namespace Hooks::Input::KeyModes;
+    Declare(kPluginA, "re1", "R1");
+    Declare(kPluginA, "re2", "R2");
+    RegisterChanged("re1", &OnModeReenters, nullptr);
+    g_modeCalls.clear();
+    Set(kPluginA, "re1", true);
+    Tick();
+    CHECK(g_modeCalls.size() == 1 && g_modeCalls[0] == "reentered");
+    CHECK(IsActive("re2", nullptr));                    // the Set inside the callback took
+    Tick();
+    CHECK(g_modeCalls.size() == 1);                     // and it unregistered itself
+    Set(kPluginA, "re1", false);
+    Tick();
+    CHECK(g_modeCalls.size() == 1);
+    Hooks::Input::ForgetModule(kPluginA);
+    Tick();
+}
+
+// A plugin's callbacks go when its module leaves; a menu callback stops asking for the menu read.
+static void KeyModeForgetModuleDropsCallbacks()
+{
+    using namespace Hooks::Input::KeyModes;
+    const HMODULE self = GetModuleHandleW(nullptr);       // OnMode lives in the test program
+    Declare(kPluginA, "fg", "Forgotten");
+    PluginGuard::Track(self, "T");
+    RegisterChanged("fg", &OnMode, nullptr);
+    RegisterChanged("menu.map", &OnMode, nullptr);
+    CHECK(MenuReadWanted());
+    g_modeCalls.clear();
+    Hooks::Input::ForgetModule(self);
+    CHECK(!MenuReadWanted());
+    Set(kPluginA, "fg", true);
+    Tick();
+    CHECK(g_modeCalls.empty());                            // the callback is gone
+    PluginGuard::Untrack(self);
+    Hooks::Input::ForgetModule(kPluginA);
+    Tick();
+}
+
+// A plugin switched off after a fault loses its modes on the next tick.
+static void KeyModeFaultedPluginDropped()
+{
+    using namespace Hooks::Input::KeyModes;
+    const HMODULE self = GetModuleHandleW(nullptr);
+    PluginGuard::Track(self, "T");
+    CHECK(Declare(self, "flt", "Faulty") == Result::Ok && Set(self, "flt", true) == Result::Ok);
+    RegisterChanged("flt", &OnModeThrows, nullptr);
+    Tick();                                                // delivers "on": the callback throws and the plugin is switched off
+    CHECK(PluginGuard::IsOff(self));
+    CHECK(IsActive("flt", nullptr));
+    Tick();                                                // the next tick drops its state
+    CHECK(!IsActive("flt", nullptr));
+    UnregisterChanged(&OnModeThrows, nullptr);
+    PluginGuard::Untrack(self);
+    Hooks::Input::ForgetModule(self);
+    Tick();
+}
+
+// Two threads switch a mode, readers ask and take snapshots, the game thread ticks:
+// nothing faults and the last state delivered is the one the table ends in.
+static void KeyModeAnyThread()
+{
+    using namespace Hooks::Input::KeyModes;
+    Declare(kPluginA, "th", "Threads");
+    g_modeCalls.clear();
+    RegisterChanged("th", &OnMode, nullptr);
+    std::atomic<bool> stop{ false };
+    std::atomic<long> reads{ 0 };
+    std::thread writer([&] { for (int i = 0; i < 4000; ++i) Set(kPluginA, "th", (i & 1) != 0); });
+    std::thread readers[2];
+    for (auto& t : readers)
+        t = std::thread([&] {
+            do { IsActive("th", nullptr); Snapshot(); Revision(); ++reads; } while (!stop.load());
+        });
+    for (int i = 0; i < 400; ++i) Tick();
+    writer.join();
+    stop = true;
+    for (auto& t : readers) t.join();
+    Set(kPluginA, "th", true);
+    Tick();
+    CHECK(reads.load() > 0);
+    CHECK(!g_modeCalls.empty() && g_modeCalls.back() == "th+" && IsActive("th", nullptr));
+    Set(kPluginA, "th", false);
+    Tick();
+    CHECK(g_modeCalls.back() == "th-");
+    UnregisterChanged(&OnMode, nullptr);
+    Hooks::Input::ForgetModule(kPluginA);
+    Tick();
+}
+
+// A bare re-declare keeps the label and does not move the revision; a changed label does.
+static void KeyModeRedeclare()
+{
+    using namespace Hooks::Input::KeyModes;
+    const auto label = [](const char* name) { for (const auto& m : Snapshot()) if (m.name == name) return m.label; return std::string("?"); };
+    Declare(kPluginA, "rd.child", "Child");
+    CHECK(label("rd") == "rd");                          // the implicit parent has no label
+    CHECK(Declare(kPluginA, "rd", "Parent") == Result::Ok && label("rd") == "Parent");
+    const uint32_t rev = Revision();
+    CHECK(Declare(kPluginA, "rd", nullptr) == Result::Ok && label("rd") == "Parent" && Revision() == rev);
+    CHECK(Declare(kPluginA, "rd", "Parent") == Result::Ok && Revision() == rev);
+    CHECK(Declare(kPluginA, "rd", "Renamed") == Result::Ok && label("rd") == "Renamed" && Revision() != rev);
+    Hooks::Input::ForgetModule(kPluginA);
+    // Another plugin that takes the same root name after the first left does not inherit its labels.
+    CHECK(Declare(kPluginB, "rd.child", "Mine") == Result::Ok && label("rd") == "rd");
+    Hooks::Input::ForgetModule(kPluginB);
+}
+
 int main()
 {
     RunTest("IsGameThread: false on every thread before the first tick", GameThreadBeforeFirstTick);
@@ -1818,6 +2016,13 @@ int main()
     RunTest("KeyModes: the loader's own modes from the UI bits", KeyModeLoaderState);
     RunTest("KeyModes: a declared use carries its mode", KeyModeDeclaredUse);
     RunTest("KeyModes: which uses of one combo can overlap and who wins", KeyModeRules);
+    RunTest("KeyModes: a callback registered while its mode is on hears it once", KeyModeLateSubscriber);
+    RunTest("KeyModes: a callback unregistered by an earlier one is not called", KeyModeUnregisterInsideCallback);
+    RunTest("KeyModes: a callback may set, declare, unregister and tick", KeyModeReentrantCallback);
+    RunTest("KeyModes: an unloading plugin's callbacks go", KeyModeForgetModuleDropsCallbacks);
+    RunTest("KeyModes: a faulted plugin loses its modes", KeyModeFaultedPluginDropped);
+    RunTest("KeyModes: any thread", KeyModeAnyThread);
+    RunTest("KeyModes: a bare re-declare keeps the label", KeyModeRedeclare);
     RunTest("UIState: mask filter, once per change", UIStateMaskAndOncePerChange);
     RunTest("UIState: first comparison is against 0", UIStateFirstComparisonIsAgainstZero);
     RunTest("UIState: duplicate registration ignored", UIStateDuplicateIgnored);
