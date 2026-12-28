@@ -94,6 +94,35 @@ int main()
         Check(!rows[4].fromSetting && rows[4].description.empty(), "a registration with no setting has no description");
     }
     {
+        // The loader's own keys: an owner of "" joined to a setting under the loader's name is rebindable like a mod's.
+        const std::vector<Registration> regs = { Reg("F2", "", 1), Reg("Tilde", "", 2), Reg("F9", "", 3) };
+        const std::vector<SettingRow> settings = {
+            Setting(kLoaderModName, "UI", "OpenKey", "F2", "Opens and closes this window."),
+            Setting(kLoaderModName, "Console", "OpenKey", "Tilde", "Opens and closes the console.") };
+        const std::vector<KeyRow> rows = BuildRows(regs, settings, {});
+        Check(rows[0].loaderOwned && rows[0].fromSetting && rows[0].settingSection == "UI" && rows[0].settingKey == "OpenKey", "the loader's F2 row joins its setting");
+        Check(rows[1].fromSetting && rows[1].settingSection == "Console", "the loader's Tilde row joins its setting");
+        Check(FixedReason(rows[0]).empty() && FixedReason(rows[1]).empty(), "both loader rows are rebindable");
+        Check(!rows[2].fromSetting && !FixedReason(rows[2]).empty(), "a loader key with no setting (config without the settings) stays fixed, with a reason");
+        const std::vector<KeyRow> bare = BuildRows(regs, {}, {});
+        Check(!bare[0].fromSetting && !FixedReason(bare[0]).empty(), "without the loader settings the rows are fixed as before");
+        // Moving F2 onto a key PluginA uses is a clash, and the page says who.
+        const std::vector<Registration> both = { Reg("F2", "", 1), Reg("F6", "PluginA", 2) };
+        const std::vector<KeyRow> two = BuildRows(both, { settings[0] }, {});
+        Check(!WouldClashWith(two, 0, "F6").empty() && WouldClashWith(two, 0, "F7").empty(), "rebinding the loader's F2 to F6 clashes with PluginA, F7 does not");
+        Check(!WouldClashWith(two, 0, "F2").empty() == false, "the loader's own key is not a clash with itself");
+    }
+    {
+        // A mouse button is a key name too: a registration joined to a Keybind setting of the same value is rebindable.
+        const std::vector<Registration> regs = { Reg("MiddleMouseButton", "PluginA", 1), Reg("RightMouseButton", "PluginA", 2) };
+        const std::vector<SettingRow> settings = {
+            Setting("PluginA", "Keys", "Pick", "MiddleMouseButton", "Picks the item."),
+            Setting("PluginA", "Keys", "Menu", "RightMouseButton", "Opens the menu.") };
+        const std::vector<KeyRow> rows = BuildRows(regs, settings, {});
+        Check(rows[0].fromSetting && FixedReason(rows[0]).empty(), "a MiddleMouseButton key joined to its setting is rebindable");
+        Check(rows[1].fromSetting && FixedReason(rows[1]).empty(), "a RightMouseButton key joined to its setting is rebindable");
+    }
+    {
         Registration other = Reg("F7", "PluginB", 9);
         const std::vector<SettingRow> settings = { Setting("PluginA", "S", "K", "F7", "A's key") };
         const std::vector<KeyRow> rows = BuildRows({ other }, settings, {});
@@ -719,7 +748,7 @@ int main()
             Check(!reasonOf("PluginB", "Ctrl+Wheel").empty() && reasonOf("PluginB", "Ctrl+Wheel") != "?", "a declared key is fixed, with a reason");
             bool allReasoned = true;
             for (const KeyRow& r : rows)
-                allReasoned = allReasoned && (FixedReason(r).empty() == (r.fromSetting && !r.loaderOwned && r.source == Source::Registered && !r.noClash));
+                allReasoned = allReasoned && (FixedReason(r).empty() == (r.fromSetting && r.source == Source::Registered && !r.noClash));
             Check(allReasoned, "a row is rebindable exactly when it is a registered key joined to a setting");
 
             // would clash with
