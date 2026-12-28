@@ -109,6 +109,7 @@ namespace UI::ModLoaderWindow
         char pluginName[64]   = {};
         bool waitingForRelease = false;
         int  heldModifierVk    = 0;   // sided VK of a modifier held alone, 0 if none
+        bool checkClash        = false; // started from the Keys tab: ask it about clashes before saving
     };
     static RebindState s_rebind;
 
@@ -1251,6 +1252,7 @@ namespace UI::ModLoaderWindow
                 s_rebind.active            = true;
                 s_rebind.pendingOpen       = true; // OpenPopup deferred — called from outside the table
                 s_rebind.heldModifierVk    = 0;
+                s_rebind.checkClash        = false;
             }
             widgetHovered = ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal);
 
@@ -1455,8 +1457,14 @@ namespace UI::ModLoaderWindow
     // below, so "Ctrl+F5" and a plain "LeftShift" commit through the same code.
     static void CommitRebindCombo(const char* comboStr)
     {
-        ConfigEdit::SetLive(s_rebind.pluginName, s_rebind.section, s_rebind.cfgKey, comboStr);
-        ConfigEdit::Commit(s_rebind.pluginName, s_rebind.section, s_rebind.cfgKey);
+        // From the Keys tab, a key that would clash is not saved here: the tab shows
+        // what it clashes with and asks first.
+        if (!s_rebind.checkClash ||
+            UI::KeysTab::OfferCombo(s_rebind.section, s_rebind.cfgKey, s_rebind.pluginName, comboStr))
+        {
+            ConfigEdit::SetLive(s_rebind.pluginName, s_rebind.section, s_rebind.cfgKey, comboStr);
+            ConfigEdit::Commit(s_rebind.pluginName, s_rebind.section, s_rebind.cfgKey);
+        }
 
         s_rebind.active        = false;
         s_rebind.heldModifierVk = 0;
@@ -2055,9 +2063,9 @@ namespace UI::ModLoaderWindow
         for (const Hooks::MouseWheel::WheelHandlerInfo& w : wheels)
         {
             Registration reg;
-            reg.combo       = "Wheel handler";
+            reg.combo       = "Wheel";
             reg.owner       = w.ownerPlugin;
-            reg.description = "Reacts to the mouse wheel. Which combinations it uses is not listed unless the mod declares them.";
+            reg.description = "Reacts to the mouse wheel (the mod does not say which keys).";
             reg.noClash     = true;
             out.registrations.push_back(std::move(reg));
             out.wheelOwners.push_back(w.ownerPlugin);
@@ -2139,11 +2147,19 @@ namespace UI::ModLoaderWindow
         s_rebind.active            = true;
         s_rebind.pendingOpen       = true;
         s_rebind.heldModifierVk    = 0;
+        s_rebind.checkClash        = true;
+    }
+
+    // "Use it anyway" on a rebind the Keys tab held back for a clash.
+    static void CommitKeyRebind(const UI::KeysPageModel::KeyRow& row, const char* combo)
+    {
+        ConfigEdit::SetLive(row.mod.c_str(), row.settingSection.c_str(), row.settingKey.c_str(), combo);
+        ConfigEdit::Commit(row.mod.c_str(), row.settingSection.c_str(), row.settingKey.c_str());
     }
 
     static void RenderKeysTab()
     {
-        UI::KeysTab::Render(KeysInputStamp(), &GatherKeysInput, &StartKeyRebind);
+        UI::KeysTab::Render(KeysInputStamp(), &GatherKeysInput, &StartKeyRebind, &CommitKeyRebind);
         RenderRebindModal();
     }
 

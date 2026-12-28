@@ -4,6 +4,7 @@
 #ifdef MODLOADER_CLIENT_BUILD
 
 #include "imgui/imgui.h"
+#include "theme.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -14,55 +15,140 @@ namespace UI::KeysTab
 {
     namespace
     {
+        using KeysPageModel::GroupBy;
+        using KeysPageModel::KeyGroup;
         using KeysPageModel::KeyRow;
         using KeysPageModel::SortBy;
-        using KeysPageModel::Source;
 
         // The amber the Plugins tab uses for "needs attention".
         constexpr ImVec4 kClashColor(1.0f, 0.5f, 0.1f, 1.0f);
 
+        // A rebind the player made that would clash; it waits for Use it anyway,
+        // Choose another key or Cancel.
+        struct Pending
+        {
+            bool                     active = false;
+            KeyRow                   row;
+            std::string              combo;
+            std::vector<std::string> lines;   // what the new key would clash with
+        };
+
         struct State
         {
-            std::vector<KeyRow> rows;      // sorted
-            KeysPageModel::Analysis analysis;   // clash count and the lines of the Clash column
-            std::string         wheelFooter;    // "" when nothing to say
-            std::vector<std::string> takeoverFooters;   // one line per mod with a full takeover mode
-            bool                holdsBack = true;
-            std::vector<size_t> shown;     // rows that pass the search and the toggle
-            int                 clashRows = 0;
+            std::vector<KeyRow>     rows;       // sorted for the current grouping
+            KeysPageModel::Analysis analysis;   // clash groups and the lines of the Clash column
+            KeysPageModel::PageSummary summary;
+            KeysPageModel::ModeTable   modes;
+            std::vector<KeysPageModel::SharedKey> shared;
+            std::string             wheelFooter;       // "" when nothing to say
+            std::vector<std::string> takeoverFooters;  // one line per mod with a full takeover mode
+            bool                    holdsBack = true;
+            std::vector<KeyGroup>   groups;     // what the page draws
 
             uint64_t stamp     = 0;
             bool     built     = false;
             bool     dirty     = true;     // rows must be rebuilt
-            bool     refilter  = true;     // `shown` must be rebuilt
-            SortBy   sortBy    = SortBy::Key;
+            bool     regroup   = true;     // `groups` must be rebuilt
+            GroupBy  groupBy   = GroupBy::Key;
             bool     ascending = true;
             char     query[128] = {};
-            bool     withNotes = false;
+            bool     clashesOnly = false;
+            Pending  pending;
         };
 
         State        s;
         const Input* s_preview = nullptr;
 
+        // The preview's rebind request, applied once the rows exist.
+        struct PreviewRebind
+        {
+            bool        wanted = false;
+            std::string section, key, mod, combo;
+        };
+        PreviewRebind s_previewRebind;
+
+        SortBy SortFor(GroupBy by)
+        {
+            return by == GroupBy::Mod ? SortBy::Mod : SortBy::Key;
+        }
+
         void Rebuild(const Input& in)
         {
             s.rows = KeysPageModel::BuildRows(in.registrations, in.settings, in.declared, in.modes);
-            KeysPageModel::SortRows(s.rows, s.sortBy, s.ascending);
+            KeysPageModel::SortRows(s.rows, SortFor(s.groupBy), s.ascending);
             s.holdsBack = in.holdsBack;
+            s.modes     = in.modes;
+            s.shared    = in.shared;
             s.analysis  = KeysPageModel::Analyze(s.rows, in.holdsBack, in.shared);
+            s.summary   = KeysPageModel::Summarize(s.rows, s.analysis);
             s.takeoverFooters = KeysPageModel::FullTakeoverFooters(in.modes, in.holdsBack);
             s.wheelFooter = KeysPageModel::WheelFooter(KeysPageModel::WheelSilentMods(in.wheelOwners, in.declared));
             s.dirty     = false;
-            s.refilter  = true;
+            s.regroup   = true;
         }
 
-        void Refilter()
+        void Regroup()
         {
-            s.shown.clear();
-            for (size_t i : KeysPageModel::FilterRows(s.rows, s.query))
-                if (!s.withNotes || !s.analysis.notes[i].empty())
-                    s.shown.push_back(i);
-            s.refilter = false;
+            s.groups  = KeysPageModel::GroupRows(s.rows, s.analysis, s.groupBy, s.clashesOnly, s.query);
+            s.regroup = false;
+        }
+
+        // The When dot: filled in the accent color when the action works now, an
+        // outline when it does not.
+        void DrawDot(bool filled)
+        {
+            const float  h = ImGui::GetTextLineHeight();
+            const ImVec2 p = ImGui::GetCursorScreenPos();
+            ImGui::Dummy(ImVec2(h, h));
+            const ImVec2 c(p.x + h * 0.5f, p.y + h * 0.5f);
+            ImDrawList*  draw = ImGui::GetWindowDrawList();
+            if (filled)
+                draw->AddCircleFilled(c, h * 0.2f, ImGui::GetColorU32(UI::Theme::AccentColor()));
+            else
+                draw->AddCircle(c, h * 0.2f, ImGui::GetColorU32(ImGuiCol_TextDisabled));
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip(filled ? "Works right now." : "Does not work right now.");
+        }
+
+        // A clickable column heading; the one the page is grouped by shows in the accent color.
+        bool Heading(const char* label, bool active)
+        {
+            if (active)
+                ImGui::PushStyleColor(ImGuiCol_Text, UI::Theme::AccentColorVec4());
+            ImGui::TableHeader(label);
+            if (active)
+                ImGui::PopStyleColor();
+            return ImGui::IsItemClicked();
+        }
+
+        // The panel above the table while a rebind waits for an answer.
+        void DrawPending(RebindFn rebind, CommitFn commit)
+        {
+            if (!s.pending.active)
+                return;
+            if (ImGui::BeginChild("##keys_pending", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY))
+            {
+                ImGui::TextWrapped("%s for %s would clash with:", s.pending.combo.c_str(), s.pending.row.mod.c_str());
+                ImGui::PushStyleColor(ImGuiCol_Text, kClashColor);
+                for (const std::string& line : s.pending.lines)
+                    ImGui::BulletText("%s", line.c_str());
+                ImGui::PopStyleColor();
+                if (ImGui::Button("Use it anyway"))
+                {
+                    commit(s.pending.row, s.pending.combo.c_str());
+                    s.pending.active = false;
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Choose another key"))
+                {
+                    s.pending.active = false;
+                    rebind(s.pending.row);
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Cancel"))
+                    s.pending.active = false;
+            }
+            ImGui::EndChild();
         }
     }
 
@@ -72,11 +158,44 @@ namespace UI::KeysTab
     void SetPreviewFilter(const char* query, bool clashesOnly)
     {
         strncpy_s(s.query, query ? query : "", _TRUNCATE);
-        s.withNotes   = clashesOnly;
-        s.refilter    = true;
+        s.clashesOnly = clashesOnly;
+        s.regroup     = true;
     }
 
-    void Render(uint64_t stamp, GatherFn gather, RebindFn rebind)
+    void SetPreviewGroup(KeysPageModel::GroupBy by, bool ascending)
+    {
+        s.groupBy   = by;
+        s.ascending = ascending;
+        s.dirty     = true;
+    }
+
+    void SetPreviewRebind(const char* section, const char* cfgKey, const char* mod, const char* combo)
+    {
+        s_previewRebind = { true, section, cfgKey, mod, combo };
+    }
+
+    bool OfferCombo(const char* section, const char* cfgKey, const char* mod, const char* combo)
+    {
+        if (!s.built || !section || !cfgKey || !mod || !combo)
+            return true;   // nothing to compare with: save as before
+        for (size_t i = 0; i < s.rows.size(); ++i)
+        {
+            const KeyRow& row = s.rows[i];
+            if (!row.fromSetting || row.settingSection != section || row.settingKey != cfgKey || row.mod != mod)
+                continue;
+            std::vector<std::string> lines = KeysPageModel::WouldClashWith(s.rows, i, combo, s.holdsBack, s.shared);
+            if (lines.empty())
+                return true;
+            s.pending.active = true;
+            s.pending.row    = row;
+            s.pending.combo  = combo;
+            s.pending.lines  = std::move(lines);
+            return false;
+        }
+        return true;
+    }
+
+    void Render(uint64_t stamp, GatherFn gather, RebindFn rebind, CommitFn commit)
     {
         if (!s.built || s.stamp != stamp)
             s.dirty = true;
@@ -93,9 +212,17 @@ namespace UI::KeysTab
             s.built = true;
             s.stamp = stamp;
         }
+        if (s.regroup)
+            Regroup();
+        if (s_previewRebind.wanted)
+        {
+            s_previewRebind.wanted = false;
+            OfferCombo(s_previewRebind.section.c_str(), s_previewRebind.key.c_str(), s_previewRebind.mod.c_str(), s_previewRebind.combo.c_str());
+        }
 
         ImGui::Spacing();
-        ImGui::Text("%d keys, %d in a clash", static_cast<int>(s.rows.size()), s.analysis.clashRows);
+        ImGui::Text("%d keys, %d actions, %d %s", s.summary.keys, s.summary.actions, s.summary.clashKeys,
+                    s.summary.clashKeys == 1 ? "clash" : "clashes");
         ImGui::SameLine();
         ImGui::TextDisabled("(?)");
         if (ImGui::IsItemHovered())
@@ -109,134 +236,190 @@ namespace UI::KeysTab
         if (!s.holdsBack)
             ImGui::TextDisabled("Hold keys back is off (Settings tab): every mod gets its keys at all times.");
 
-        ImGui::SetNextItemWidth(-FLT_MIN);
-        if (ImGui::InputTextWithHint("##keys_search", "Search by key, mod, description or when", s.query, sizeof(s.query)))
-            s.refilter = true;
-        if (ImGui::Checkbox("With notes", &s.withNotes))
-            s.refilter = true;
-        if (s.refilter)
-            Refilter();
+        // The search box takes the width the switch leaves.
+        if (ImGui::BeginTable("##keys_bar", 2))
+        {
+            ImGui::TableSetupColumn("##search", ImGuiTableColumnFlags_WidthStretch);
+            ImGui::TableSetupColumn("##only", ImGuiTableColumnFlags_WidthFixed);
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            if (ImGui::InputTextWithHint("##keys_search", "Search by key, mod, description or when", s.query, sizeof(s.query)))
+                s.regroup = true;
+            ImGui::TableNextColumn();
+            char onlyLabel[48];
+            snprintf(onlyLabel, sizeof(onlyLabel), "Clashes only (%d)##keys_only", s.summary.clashKeys);
+            if (UI::Theme::ToggleSwitch(onlyLabel, &s.clashesOnly))
+                s.regroup = true;
+            ImGui::EndTable();
+        }
 
-        const ImGuiTableFlags flags = ImGuiTableFlags_Sortable | ImGuiTableFlags_Resizable | ImGuiTableFlags_ScrollY |
-                                      ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_PadOuterX |
-                                      ImGuiTableFlags_SizingStretchProp;
-        // Leave one line under the table for the wheel footer, when there is one.
+        DrawPending(rebind, commit);
+
+        // Leave one line under the table for the footers, when there are any.
         const int footerLines = static_cast<int>(s.takeoverFooters.size()) + (s.wheelFooter.empty() ? 0 : 1);
         const float footerHeight = footerLines * ImGui::GetTextLineHeightWithSpacing();
-        if (!ImGui::BeginTable("##keys_table", 6, flags, ImVec2(0.0f, -footerHeight)))
-            return;
 
-        ImGui::TableSetupScrollFreeze(0, 1);
-        ImGui::TableSetupColumn("Key", ImGuiTableColumnFlags_DefaultSort | ImGuiTableColumnFlags_WidthFixed);
-        ImGui::TableSetupColumn("Mod", ImGuiTableColumnFlags_WidthFixed);
-        ImGui::TableSetupColumn("What it does", ImGuiTableColumnFlags_WidthStretch | ImGuiTableColumnFlags_NoSort, 2.0f);
-        ImGui::TableSetupColumn("When", ImGuiTableColumnFlags_WidthStretch | ImGuiTableColumnFlags_NoSort, 2.0f);
-        ImGui::TableSetupColumn("Clash", ImGuiTableColumnFlags_WidthStretch | ImGuiTableColumnFlags_NoSort, 3.0f);
-        ImGui::TableSetupColumn("##action", ImGuiTableColumnFlags_WidthFixed | ImGuiTableColumnFlags_NoSort | ImGuiTableColumnFlags_NoHeaderLabel);
-        ImGui::TableHeadersRow();
-
-        if (ImGuiTableSortSpecs* specs = ImGui::TableGetSortSpecs())
+        if (s.groups.empty())
         {
-            if (specs->SpecsDirty && specs->SpecsCount > 0)
-            {
-                const ImGuiTableColumnSortSpecs& spec = specs->Specs[0];
-                const SortBy by  = spec.ColumnIndex == 1 ? SortBy::Mod : SortBy::Key;
-                const bool   asc = spec.SortDirection != ImGuiSortDirection_Descending;
-                if (by != s.sortBy || asc != s.ascending)
-                {
-                    s.sortBy    = by;
-                    s.ascending = asc;
-                    s.dirty     = true; // rebuilt (and re-sorted) next frame
-                }
-                specs->SpecsDirty = false;
-            }
+            ImGui::TextDisabled("%s", s.clashesOnly ? "No clashes." : "Nothing found.");
         }
-
-        for (size_t index : s.shown)
+        else
         {
-            const KeyRow& row = s.rows[index];
-            ImGui::TableNextRow();
-            ImGui::PushID(static_cast<int>(index));
-            const bool canRebind = row.fromSetting && !row.loaderOwned && row.source == Source::Registered;
+            const ImGuiTableFlags flags = ImGuiTableFlags_Resizable | ImGuiTableFlags_ScrollY |
+                                          ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_PadOuterX |
+                                          ImGuiTableFlags_SizingStretchProp;
+            if (!ImGui::BeginTable("##keys_table", 6, flags, ImVec2(0.0f, -footerHeight)))
+                return;
 
-            ImGui::TableNextColumn();
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted(row.combo.c_str());
-            if (!canRebind && ImGui::IsItemHovered())
+            const bool byMod = s.groupBy == GroupBy::Mod;
+            ImGui::TableSetupScrollFreeze(0, 1);
+            ImGui::TableSetupColumn("##group", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+            ImGui::TableSetupColumn("##second", ImGuiTableColumnFlags_WidthStretch, 1.3f);
+            ImGui::TableSetupColumn("What it does", ImGuiTableColumnFlags_WidthStretch, 2.5f);
+            ImGui::TableSetupColumn("When", ImGuiTableColumnFlags_WidthStretch, 1.6f);
+            ImGui::TableSetupColumn("Clash", ImGuiTableColumnFlags_WidthStretch, 2.2f);
+            ImGui::TableSetupColumn("##action", ImGuiTableColumnFlags_WidthFixed | ImGuiTableColumnFlags_NoHeaderLabel);
+
+            // Clicking Key, Mod or Clash regroups the page; clicking the heading
+            // of the current grouping again turns it around (Clash: back to Key).
+            ImGui::TableNextRow(ImGuiTableRowFlags_Headers);
+            ImGui::TableSetColumnIndex(0);
+            if (Heading(byMod ? "Mod##head0" : "Key##head0", s.groupBy != GroupBy::Clash))
             {
-                if (row.loaderOwned)
-                    ImGui::SetTooltip("Set in the loader's own settings.");
-                else if (row.source == Source::Declared)
-                    ImGui::SetTooltip("Declared by the mod; change it in the mod's own settings.");
-                else if (row.noClash)
-                    ImGui::SetTooltip("Reacts to the mouse wheel. Which combinations it uses is not listed unless the mod declares them.");
+                if (s.groupBy == GroupBy::Clash)
+                    s.groupBy = GroupBy::Key;
                 else
-                    ImGui::SetTooltip("The mod sets this key in code; there is no setting to change.");
+                    s.ascending = !s.ascending;
+                s.dirty = true;
             }
-            if (row.blocksGame)
+            ImGui::TableSetColumnIndex(1);
+            if (Heading(byMod ? "Key##head1" : "Mod##head1", false))
             {
-                ImGui::SameLine();
-                ImGui::TextDisabled("Blocks game");
-                if (ImGui::IsItemHovered())
-                    ImGui::SetTooltip("The game does not see this key while it is pressed.");
+                s.groupBy   = byMod ? GroupBy::Key : GroupBy::Mod;
+                s.ascending = true;
+                s.dirty     = true;
             }
-
-            ImGui::TableNextColumn();
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted(row.mod.c_str());
-
-            ImGui::TableNextColumn();
-            if (row.description.empty())
-                ImGui::TextDisabled("No description declared");
-            else
-                ImGui::TextWrapped("%s", row.description.c_str());
-
-            ImGui::TableNextColumn();
-            ImGui::AlignTextToFramePadding();
-            if (row.modes.empty())
-                ImGui::TextDisabled("Always");
-            else
+            ImGui::TableSetColumnIndex(2);
+            ImGui::TableHeader("What it does");
+            ImGui::TableSetColumnIndex(3);
+            ImGui::TableHeader("When");
+            ImGui::TableSetColumnIndex(4);
+            if (Heading("Clash##head4", s.groupBy == GroupBy::Clash))
             {
-                const std::string heldNow = KeysPageModel::HeldBackNowText(row, s.rows, s.holdsBack);
-                for (size_t m = 0; m < row.modes.size(); ++m)
+                s.groupBy   = s.groupBy == GroupBy::Clash ? GroupBy::Key : GroupBy::Clash;
+                s.ascending = true;
+                s.dirty     = true;
+            }
+            ImGui::TableSetColumnIndex(5);
+            ImGui::TableHeader("##head5");
+
+            int groupNumber = 0;
+            for (const KeyGroup& group : s.groups)
+            {
+                const bool showClash = !byMod && group.clash;
+                for (size_t line = 0; line < group.rows.size(); ++line)
                 {
-                    if (m > 0)
+                    const size_t  index = group.rows[line];
+                    const KeyRow& row   = s.rows[index];
+                    ImGui::TableNextRow();
+                    if (groupNumber & 1)
+                        ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0, ImGui::GetColorU32(ImGuiCol_TableRowBgAlt));
+                    ImGui::PushID(static_cast<int>(index));
+
+                    // The group: the key (or mod) on its first line; "N actions" or
+                    // "Clash" under it.
+                    ImGui::TableNextColumn();
+                    if (line == 0)
                     {
-                        ImGui::SameLine();
-                        ImGui::TextDisabled("/");
-                        ImGui::SameLine();
+                        if (showClash)
+                            ImGui::TextColored(kClashColor, "%s", group.title.c_str());
+                        else
+                            ImGui::TextUnformatted(group.title.c_str());
                     }
-                    if (row.modes[m].on)
-                        ImGui::Bullet();
-                    ImGui::TextUnformatted(row.modes[m].label.c_str());
-                    if (ImGui::IsItemHovered())
+                    else if (line == 1)
                     {
-                        std::string tip = row.modes[m].path != row.modes[m].label ? row.modes[m].path : std::string();
-                        if (!heldNow.empty())
-                            tip += (tip.empty() ? "" : "\n") + heldNow;
-                        if (!tip.empty())
-                            ImGui::SetTooltip("%s", tip.c_str());
+                        if (showClash)
+                            ImGui::TextColored(kClashColor, "Clash");
+                        else
+                            ImGui::TextDisabled("%d %s", static_cast<int>(group.rows.size()), byMod ? "keys" : "actions");
                     }
+
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted(byMod ? row.combo.c_str() : row.mod.c_str());
+
+                    ImGui::TableNextColumn();
+                    if (row.description.empty())
+                        ImGui::TextDisabled("No description declared");
+                    else
+                        ImGui::TextWrapped("%s", row.description.c_str());
+                    if (row.blocksGame)
+                    {
+                        ImGui::TextDisabled("Blocks game");
+                        if (ImGui::IsItemHovered())
+                            ImGui::SetTooltip("The game does not see this key while it is pressed.");
+                    }
+
+                    // When: the dot says whether it works now; the text is the mode it needs.
+                    ImGui::TableNextColumn();
+                    const bool live = KeysPageModel::CanRunNow(row, s.modes, s.holdsBack);
+                    DrawDot(live);
+                    ImGui::SameLine();
+                    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(live ? ImGuiCol_Text : ImGuiCol_TextDisabled));
+                    if (row.modes.empty())
+                        ImGui::TextUnformatted("Always");
+                    else
+                    {
+                        const std::string heldNow = KeysPageModel::HeldBackNowText(row, s.rows, s.holdsBack);
+                        for (size_t m = 0; m < row.modes.size(); ++m)
+                        {
+                            if (m > 0)
+                            {
+                                ImGui::SameLine();
+                                ImGui::TextUnformatted("/");
+                                ImGui::SameLine();
+                            }
+                            ImGui::TextUnformatted(row.modes[m].label.c_str());
+                            if (ImGui::IsItemHovered())
+                            {
+                                std::string tip = row.modes[m].path != row.modes[m].label ? row.modes[m].path : std::string();
+                                if (!heldNow.empty())
+                                    tip += (tip.empty() ? "" : "\n") + heldNow;
+                                if (!tip.empty())
+                                    ImGui::SetTooltip("%s", tip.c_str());
+                            }
+                        }
+                    }
+                    ImGui::PopStyleColor();
+
+                    ImGui::TableNextColumn();
+                    for (const KeysPageModel::RowNote& note : s.analysis.notes[index])
+                    {
+                        ImGui::PushStyleColor(ImGuiCol_Text, note.clash ? kClashColor : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+                        ImGui::TextWrapped("%s", note.text.c_str());
+                        ImGui::PopStyleColor();
+                    }
+
+                    // Rebind, or Fixed with the reason on hover: never an empty cell.
+                    ImGui::TableNextColumn();
+                    const std::string fixed = KeysPageModel::FixedReason(row);
+                    if (fixed.empty())
+                    {
+                        if (ImGui::SmallButton("Rebind"))
+                            rebind(row);
+                    }
+                    else
+                    {
+                        ImGui::TextDisabled("Fixed");
+                        if (ImGui::IsItemHovered())
+                            ImGui::SetTooltip("%s", fixed.c_str());
+                    }
+                    ImGui::PopID();
                 }
+                ++groupNumber;
             }
-
-            ImGui::TableNextColumn();
-            for (const KeysPageModel::RowNote& note : s.analysis.notes[index])
-            {
-                if (note.clash)
-                    ImGui::PushStyleColor(ImGuiCol_Text, kClashColor);
-                else
-                    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-                ImGui::TextWrapped("%s", note.text.c_str());
-                ImGui::PopStyleColor();
-            }
-
-            ImGui::TableNextColumn();
-            if (canRebind && ImGui::SmallButton("Rebind"))
-                rebind(row);
-            ImGui::PopID();
+            ImGui::EndTable();
         }
-        ImGui::EndTable();
         for (const std::string& line : s.takeoverFooters)
             ImGui::TextDisabled("%s", line.c_str());
         if (!s.wheelFooter.empty())
