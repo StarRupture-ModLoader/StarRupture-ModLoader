@@ -39,12 +39,6 @@ namespace UI::KeysPageModel
     inline constexpr const char* kLoaderModName  = "ModLoader";
     inline constexpr const char* kUnknownModName = "Unknown";
 
-    // Step 1 of key modes shows what a mod says and holds nothing back. Step 2
-    // makes the loader hold a key back while a takeover mode that uses it is on;
-    // that one change flips this and the page then says "Takes this key" and
-    // "Held back" instead of the neutral "Also used by".
-    inline constexpr bool kModesHoldKeysBack = false;
-
     enum class Source { Registered, Declared };
     enum class SortBy { Key, Mod };
 
@@ -96,7 +90,9 @@ namespace UI::KeysPageModel
         std::string label;
         std::string path;
         std::string owner;
-        bool        on = false;
+        bool        on    = false;
+        bool        known = false;   // the loader has been told this mode's state at least once
+        bool        full  = false;   // a full takeover: no other mod's key works while it is on
     };
     using ModeTable = std::vector<ModeInfo>;
 
@@ -107,7 +103,19 @@ namespace UI::KeysPageModel
         std::string label;
         std::string path;
         std::string owner;
-        bool        on = false;
+        bool        on    = false;
+        bool        known = false;
+        bool        full  = false;
+    };
+
+    // A key two mods share on purpose: `mod` declared that it shares `combo` with
+    // `otherMod`. Both mods' rows on that combination read "Shared with ..." and
+    // are no clash. The note goes when either mod's key moves off the combination.
+    struct SharedKey
+    {
+        std::string mod;
+        std::string combo;
+        std::string otherMod;
     };
 
     // --- Output ---
@@ -467,7 +475,7 @@ namespace UI::KeysPageModel
             if (!d.mode.empty())
                 for (const ModeInfo& m : modes)
                     if (m.id == d.mode) { mode = &m; break; }
-            const RowMode rowMode = mode ? RowMode{ mode->id, mode->label, mode->path.empty() ? mode->label : mode->path, mode->owner, mode->on } : RowMode();
+            const RowMode rowMode = mode ? RowMode{ mode->id, mode->label, mode->path.empty() ? mode->label : mode->path, mode->owner, mode->on, mode->known, mode->full } : RowMode();
 
             bool joined = false;
             for (size_t r = 0; r < rows.size(); ++r)
@@ -536,13 +544,15 @@ namespace UI::KeysPageModel
         return out;
     }
 
-    enum class Rel { None, Clash, AWins, BWins };
+    // None: the two rows are never on together. Clash: both can be on and neither
+    // wins. AWins / BWins: that row takes the key from the other while its mode
+    // is on. Both: each takes it from the other in some mode. Shared: the mods
+    // declared the key as shared on purpose.
+    enum class Rel { None, Clash, AWins, BWins, Both, Shared };
 
     // How two rows on one slot (same combination, both press or both release)
-    // relate through their modes. Every pair of modes is looked at, an always
-    // row counting as the mode "": a clash anywhere is a clash; one side taking
-    // the key everywhere is a win; no pair that can be on together is none.
-    // aLabels / bLabels are the labels of the modes that take the key.
+    // relate through their modes. aLabels / bLabels are the labels of the modes
+    // that take the key.
     struct RowRelation
     {
         Rel                      rel = Rel::None;
@@ -556,7 +566,39 @@ namespace UI::KeysPageModel
             v.push_back(s);
     }
 
-    inline RowRelation RelateRows(const KeyRow& a, const KeyRow& b)
+    // Whether either mod declared the rows' combination as shared with the other.
+    inline bool IsSharedPair(const KeyRow& a, const KeyRow& b, const std::vector<SharedKey>& shared)
+    {
+        for (const SharedKey& s : shared)
+        {
+            if (NormalizeCombo(s.combo) != a.normalized)
+                continue;
+            if ((Detail::EqualNoCase(s.mod, a.mod) && Detail::EqualNoCase(s.otherMod, b.mod)) ||
+                (Detail::EqualNoCase(s.mod, b.mod) && Detail::EqualNoCase(s.otherMod, a.mod)))
+                return true;
+        }
+        return false;
+    }
+
+    // The loader's own keys and keys of a callback in no loaded plugin are never
+    // held back, so a mod's mode cannot take them: that is a clash.
+    inline bool NeverHeldBack(const KeyRow& r)
+    {
+        return r.loaderOwned || r.mod == kUnknownModName;
+    }
+
+    // In this order:
+    //  1. No pair of modes can be on together: none.
+    //  2. Shared by either side: Shared.
+    //  3. One row is the loader's or Unknown (another mod): a clash.
+    //  4. Different mods, per pair of modes: both full is a clash; one full wins;
+    //     else Relate as for any two modes.
+    //  5. Any clashing pair is a clash. Wins on both sides, no clash: Both.
+    // With holdsBack false the loader holds nothing back: 3 and the full marks
+    // are skipped and a win reads as "Also used by".
+    inline RowRelation RelateRows(const KeyRow& a, const KeyRow& b,
+                                  const std::vector<SharedKey>& shared = std::vector<SharedKey>(),
+                                  bool holdsBack = true)
     {
         using Hooks::Input::KeyModes::Overlap;
         RowRelation out;
@@ -565,31 +607,63 @@ namespace UI::KeysPageModel
         const std::vector<RowMode> always{ RowMode() };
         const std::vector<RowMode>& ma = a.modes.empty() ? always : a.modes;
         const std::vector<RowMode>& mb = b.modes.empty() ? always : b.modes;
+
+        bool together = false;
+        for (const RowMode& x : ma)
+            for (const RowMode& y : mb)
+                if (Hooks::Input::KeyModes::Relate(x.id, x.owner, y.id, y.owner) != Overlap::Never)
+                    together = true;
+        if (!together)
+            return out;
+
+        if (IsSharedPair(a, b, shared))
+        {
+            out.rel = Rel::Shared;
+            return out;
+        }
+
+        const bool differentMods = !Detail::EqualNoCase(a.mod, b.mod);
+        if (holdsBack && differentMods && (NeverHeldBack(a) || NeverHeldBack(b)))
+        {
+            out.rel = Rel::Clash;
+            return out;
+        }
+
         bool clash = false, aWins = false, bWins = false;
         for (const RowMode& x : ma)
             for (const RowMode& y : mb)
-                switch (Hooks::Input::KeyModes::Relate(x.id, x.owner, y.id, y.owner))
+            {
+                Overlap ov = Hooks::Input::KeyModes::Relate(x.id, x.owner, y.id, y.owner);
+                if (ov == Overlap::Never)
+                    continue;
+                if (holdsBack && differentMods && (x.full || y.full))
+                    ov = x.full && y.full ? Overlap::Clash : (x.full ? Overlap::AWins : Overlap::BWins);
+                switch (ov)
                 {
                 case Overlap::Never: break;
                 case Overlap::Clash: clash = true; break;
                 case Overlap::AWins: aWins = true; AddOnce(out.aLabels, x.label); break;
                 case Overlap::BWins: bWins = true; AddOnce(out.bLabels, y.label); break;
                 }
-        if (clash || (aWins && bWins)) out.rel = Rel::Clash;
-        else if (aWins)                out.rel = Rel::AWins;
-        else if (bWins)                out.rel = Rel::BWins;
+            }
+        if (clash)               out.rel = Rel::Clash;
+        else if (aWins && bWins) out.rel = Rel::Both;
+        else if (aWins)          out.rel = Rel::AWins;
+        else if (bWins)          out.rel = Rel::BWins;
         return out;
     }
 
-    // What the dim note says. partners: every other mod that shares the key
-    // without a clash. beaten: mods whose rows this one takes the key from;
-    // beatenBy: mods whose rows hold this one back, while beatenByWhile.
+    // What the dim note says. partners: every other mod whose key wins or loses
+    // against this one without a clash. beaten: mods whose rows this one takes
+    // the key from; beatenBy: mods whose rows hold this one back, while
+    // beatenByWhile. shared: mods that share this key on purpose.
     struct NoteParts
     {
         std::vector<std::string> partners;
         std::vector<std::string> beaten;
         std::vector<std::string> beatenBy;
         std::vector<std::string> beatenByWhile;
+        std::vector<std::string> shared;
     };
 
     inline std::string JoinWith(const std::vector<std::string>& v, const char* sep)
@@ -600,21 +674,25 @@ namespace UI::KeysPageModel
         return out;
     }
 
-    // The note lines. With holdsBack false (step 1) nothing is held back, so
-    // every partner reads the same: "Also used by A, B".
-    inline std::vector<std::string> NoteLines(const NoteParts& p, bool holdsBack = kModesHoldKeysBack)
+    // The note lines. With holdsBack false nothing is held back, so every partner
+    // reads the same: "Also used by A, B". Shared keys read the same either way.
+    inline std::vector<std::string> NoteLines(const NoteParts& p, bool holdsBack = true)
     {
         std::vector<std::string> lines;
         if (!holdsBack)
         {
             if (!p.partners.empty())
                 lines.push_back("Also used by " + JoinWith(p.partners, ", "));
-            return lines;
         }
-        if (!p.beaten.empty())
-            lines.push_back("Takes this key from " + JoinWith(p.beaten, ", "));
-        if (!p.beatenBy.empty())
-            lines.push_back("Held back while " + JoinWith(p.beatenByWhile, " / ") + " (" + JoinWith(p.beatenBy, ", ") + ")");
+        else
+        {
+            if (!p.beaten.empty())
+                lines.push_back("Takes this key from " + JoinWith(p.beaten, ", "));
+            if (!p.beatenBy.empty())
+                lines.push_back("Held back while " + JoinWith(p.beatenByWhile, " / ") + " (" + JoinWith(p.beatenBy, ", ") + ")");
+        }
+        if (!p.shared.empty())
+            lines.push_back("Shared with " + JoinWith(p.shared, ", "));
         return lines;
     }
 
@@ -633,7 +711,8 @@ namespace UI::KeysPageModel
 
     // Clashes and notes for every row, from RowRelation. Rows with the same
     // non-zero regId are one key. Quadratic, fine for the few hundred rows a page holds.
-    inline Analysis Analyze(const std::vector<KeyRow>& rows, bool holdsBack = kModesHoldKeysBack)
+    inline Analysis Analyze(const std::vector<KeyRow>& rows, bool holdsBack = true,
+                            const std::vector<SharedKey>& shared = std::vector<SharedKey>())
     {
         const size_t n = rows.size();
         Analysis out;
@@ -651,7 +730,7 @@ namespace UI::KeysPageModel
             {
                 if (i == j || (rows[i].regId != 0 && rows[i].regId == rows[j].regId))
                     continue;
-                const RowRelation r = RelateRows(rows[i], rows[j]);
+                const RowRelation r = RelateRows(rows[i], rows[j], shared, holdsBack);
                 if (r.rel == Rel::None)
                     continue;
                 if (r.rel == Rel::Clash)
@@ -664,11 +743,17 @@ namespace UI::KeysPageModel
                         out.notes[i].push_back({ true, text });
                     continue;
                 }
-                if (rows[j].mod == rows[i].mod)
+                if (Detail::EqualNoCase(rows[j].mod, rows[i].mod))
                     continue;
+                if (r.rel == Rel::Shared)
+                {
+                    AddOnce(parts.shared, rows[j].mod);
+                    continue;
+                }
                 AddOnce(parts.partners, rows[j].mod);
-                if (r.rel == Rel::AWins) AddOnce(parts.beaten, rows[j].mod);
-                else
+                if (r.rel == Rel::AWins || r.rel == Rel::Both)
+                    AddOnce(parts.beaten, rows[j].mod);
+                if (r.rel == Rel::BWins || r.rel == Rel::Both)
                 {
                     AddOnce(parts.beatenBy, rows[j].mod);
                     for (const std::string& l : r.bLabels) AddOnce(parts.beatenByWhile, l);
@@ -693,9 +778,64 @@ namespace UI::KeysPageModel
 
     // For each row, a clash group number from 1 or 0 for none: two rows on one
     // combination whose modes can be on together with neither taking the key.
-    inline std::vector<int> MarkClashes(const std::vector<KeyRow>& rows)
+    inline std::vector<int> MarkClashes(const std::vector<KeyRow>& rows, bool holdsBack = true,
+                                        const std::vector<SharedKey>& shared = std::vector<SharedKey>())
     {
-        return Analyze(rows).groups;
+        return Analyze(rows, holdsBack, shared).groups;
+    }
+
+    // The When cell's tooltip line for a row the loader holds back right now:
+    // every mode it works in is known to be off. "" when the key is not held back
+    // (an always row, a mode that is on or whose state the loader has not been
+    // told, the loader's own keys, or hold-back switched off).
+    inline std::string HeldBackNowText(const KeyRow& row, bool holdsBack)
+    {
+        if (!holdsBack || row.modes.empty() || NeverHeldBack(row))
+            return std::string();
+        std::vector<std::string> labels;
+        for (const RowMode& m : row.modes)
+        {
+            if (!m.known || m.on)
+                return std::string();
+            labels.push_back(m.label);
+        }
+        return "Held back now: " + JoinWith(labels, " and ") + (labels.size() == 1 ? " is off." : " are off.");
+    }
+
+    // One footer line per mod that declared a full takeover, naming its modes:
+    // "While Camera editor or Camera playback is on, only CameraControls keys work."
+    // A mode under a full mode is covered by its parent and not listed again.
+    // Empty when nothing is held back or no mode is a full takeover.
+    inline std::vector<std::string> FullTakeoverFooters(const ModeTable& modes, bool holdsBack)
+    {
+        std::vector<std::string> out;
+        if (!holdsBack)
+            return out;
+        std::vector<std::string> owners;
+        for (const ModeInfo& m : modes)
+            if (m.full && !m.owner.empty())
+                AddOnce(owners, m.owner);
+        for (const std::string& owner : owners)
+        {
+            std::vector<std::string> labels;
+            for (const ModeInfo& m : modes)
+            {
+                if (!m.full || m.owner != owner)
+                    continue;
+                const std::string parentId = Hooks::Input::KeyModes::ParentOf(m.id);
+                const bool covered = std::any_of(modes.begin(), modes.end(),
+                    [&](const ModeInfo& p) { return p.full && !parentId.empty() && p.id == parentId; });
+                if (!covered)
+                    AddOnce(labels, m.label);
+            }
+            if (labels.empty())
+                continue;
+            std::string list;
+            for (size_t i = 0; i < labels.size(); ++i)
+                list += (i == 0 ? "" : (i + 1 == labels.size() ? " or " : ", ")) + labels[i];
+            out.push_back("While " + list + " is on, only " + owner + " keys work.");
+        }
+        return out;
     }
 
     // The mod names that have a handler on the mouse wheel and declared no use

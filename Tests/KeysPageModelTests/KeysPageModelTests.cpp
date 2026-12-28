@@ -328,7 +328,7 @@ int main()
             Check(rows.size() == 2, "one mod and combo in two modes with one description is one row");
             const KeyRow* a = find(rows, "PluginA", "F8");
             Check(a && WhenText(*a) == "Camera editor / Camera playback", "the merged row lists both modes");
-            const Analysis an = Analyze(rows);
+            const Analysis an = Analyze(rows, false);
             Check(an.clashRows == 0, "a takeover against always is no clash");
             Check(hasText(an, 0, false, "Also used by PluginB") && hasText(an, 1, false, "Also used by PluginA"), "both rows get the neutral note");
             Check(!an.notes[0][0].clash, "the note is not a clash");
@@ -336,7 +336,7 @@ int main()
         // F9: editor against two world keys: notes for the editor, a clash for the two.
         {
             const auto rows = build({ declare("PluginA", "F9", "Hide", "editor"), declare("PluginB", "F9", "No clip", "world"), declare("PluginC", "F9", "Fly", "world") });
-            const Analysis an = Analyze(rows);
+            const Analysis an = Analyze(rows, false);
             Check(an.clashRows == 2 && an.groups[0] == 0 && an.groups[1] != 0 && an.groups[1] == an.groups[2], "the two world keys clash, the editor does not");
             Check(hasText(an, 0, false, "Also used by PluginB, PluginC"), "the editor row names both partners on one line");
             Check(hasText(an, 1, false, "Also used by PluginA"), "a world row notes the editor");
@@ -411,8 +411,165 @@ int main()
             const auto held = NoteLines(p, true);
             Check(held.size() == 2 && held[0] == "Takes this key from PluginB" && held[1] == "Held back while Camera editor / Camera playback (PluginC)",
                   "hold back: Takes this key and Held back");
-            Check(NoteLines(p) == (kModesHoldKeysBack ? held : neutral), "the named constant picks the wording");
-            Check(!kModesHoldKeysBack, "step 1 holds nothing back");
+            Check(NoteLines(p) == held, "hold-back wording is the default");
+        }
+
+        // Step 2: the loader holds keys back. PluginA's camera modes are full takeovers.
+        {
+            const ModeTable kmodes = {
+                { "world",            "In a world",        "In a world",         "",        false, true,  false },
+                { "editor",           "Camera editor",     "Camera editor",      "PluginA", true,  true,  true  },
+                { "playback",         "Camera playback",   "Camera playback",    "PluginA", false, true,  true  },
+                { "editor.tool",      "Camera tool",       "Camera editor > Camera tool", "PluginA", true, true, true },
+                { "building",         "Building",          "Building",           "PluginB", false, true,  false },
+                { "drone",            "Drone out",         "Drone out",          "PluginC", false, true,  false },
+                { "panel",            "Drone menu",        "Drone menu",         "PluginC", false, false, false },
+            };
+            const auto kbuild = [&](std::vector<Declared> decl, std::vector<Registration> regs = {})
+            {
+                return BuildRows(regs, {}, decl, kmodes);
+            };
+            const auto count = [](const Analysis& a, size_t row) { return a.notes[row].size(); };
+
+            // E and G: the camera editor (full) against the drone (ordinary): the camera wins, no clash.
+            {
+                const auto rows = kbuild({ declare("PluginA", "E", "Fly up", "editor"), declare("PluginC", "E", "Interact", "drone") });
+                const Analysis an = Analyze(rows);
+                Check(an.clashRows == 0, "a full takeover against another mod's takeover is no clash");
+                Check(hasText(an, 0, false, "Takes this key from PluginC") && count(an, 0) == 1, "the full takeover side says it takes the key");
+                Check(hasText(an, 1, false, "Held back while Camera editor (PluginA)") && count(an, 1) == 1, "the other side says it is held back while the editor is on");
+            }
+            // F8: the editor and playback against an always key: the exact wording on both sides.
+            {
+                const auto rows = kbuild({ declare("PluginA", "F8", "Play", "editor"), declare("PluginA", "F8", "Play", "playback"), declare("PluginB", "F8", "Open the window") });
+                const Analysis an = Analyze(rows);
+                Check(an.clashRows == 0, "a full takeover against an always key is no clash");
+                Check(hasText(an, 0, false, "Takes this key from PluginB"), "takeover row: Takes this key from <mod>");
+                Check(hasText(an, 1, false, "Held back while Camera editor / Camera playback (PluginA)"), "other row: Held back while <modes> (<mod>)");
+            }
+            // F9: the editor against two world keys: the two clash, the editor does not.
+            {
+                const auto rows = kbuild({ declare("PluginA", "F9", "Hide", "editor"), declare("PluginB", "F9", "No clip", "world"), declare("PluginC", "F9", "Fly", "world") });
+                const Analysis an = Analyze(rows);
+                Check(an.clashRows == 2 && an.groups[0] == 0 && an.groups[1] != 0 && an.groups[1] == an.groups[2], "the camera key takes F9 from two world keys that still clash with each other");
+                Check(hasText(an, 0, false, "Takes this key from PluginB, PluginC"), "the takeover row names both mods");
+                Check(hasText(an, 1, true, "Clash with PluginC: Fly (In a world)") && hasText(an, 1, false, "Held back while Camera editor (PluginA)"),
+                      "a world row has its clash and its hold-back note");
+            }
+            // A mode under a full mode is full too (the loader marks it): the child wins likewise.
+            {
+                const auto rows = kbuild({ declare("PluginA", "H", "Tool key", "editor.tool"), declare("PluginC", "H", "Do", "drone") });
+                Check(Analyze(rows).clashRows == 0, "a full descendant mode takes the key as well");
+            }
+            // F7: both always or world: still a clash, whatever the camera does.
+            {
+                const auto rows = kbuild({ declare("PluginA", "F7", "Open the editor", "world"), declare("PluginB", "F7", "Show the timer") });
+                const Analysis an = Analyze(rows);
+                Check(an.clashRows == 2 && hasText(an, 0, true, "Clash with PluginB: Show the timer (Always)"), "F7 in a world against always is an orange clash");
+            }
+            // Two takeover modes, neither full: still a clash.
+            {
+                const auto rows = kbuild({ declare("PluginB", "G", "Grab", "building"), declare("PluginC", "G", "Mine", "drone") });
+                Check(Analyze(rows).clashRows == 2, "two takeover modes that are not full still clash");
+            }
+            // Two full takeovers of two mods clash (neither wins).
+            {
+                ModeTable two = kmodes;
+                two.push_back({ "sweep", "Sweep", "Sweep", "PluginC", false, true, true });
+                const auto rows = BuildRows({}, {}, { declare("PluginA", "J", "Do", "editor"), declare("PluginC", "J", "Do", "sweep") }, two);
+                Check(Analyze(rows).clashRows == 2, "two full takeovers of different mods clash");
+            }
+            // One row takes from one mod and is held back by another: both notes, no clash.
+            {
+                const auto rows = kbuild({ declare("PluginA", "K", "Do", "editor"), declare("PluginA", "K", "Do", "world"), declare("PluginC", "K", "Mine", "drone") });
+                const Analysis an = Analyze(rows);
+                Check(rows.size() == 2 && an.clashRows == 0, "wins on both sides without a clash pair is no clash");
+                Check(hasText(an, 0, false, "Takes this key from PluginC") && hasText(an, 0, false, "Held back while Drone out (PluginC)") && count(an, 0) == 2,
+                      "and the row gets both notes");
+            }
+            // The loader's own key and an Unknown owner are never held back: a clash.
+            {
+                const auto rows = kbuild({ declare("PluginA", "F2", "Fly", "editor") }, { Reg("F2", "", 1), Reg("F2", "unknown", 2) });
+                const Analysis an = Analyze(rows);
+                Check(rows.size() == 3 && an.clashRows == 3, "the loader's key and an unknown owner's key clash with a mode key");
+                Check(Analyze(rows, false).clashRows == 2, "with hold-back off the mode key is only noted: just the loader and unknown keys clash");
+            }
+            // Shared keys, both orders.
+            {
+                const std::vector<SharedKey> byC = { { "PluginC", "F10", "PluginB" } };
+                const std::vector<SharedKey> byB = { { "PluginB", "F10", "PluginC" } };
+                const auto rows = kbuild({ declare("PluginB", "F10", "Open the menu"), declare("PluginC", "F10", "Toggle the window") });
+                const Analysis none = Analyze(rows, true, {});
+                Check(none.clashRows == 2, "without a shared declaration the two F10 keys clash");
+                for (const auto* s : { &byC, &byB })
+                {
+                    const Analysis an = Analyze(rows, true, *s);
+                    Check(an.clashRows == 0 && !an.notes[0][0].clash, s == &byC ? "shared by one side: no clash" : "shared by the other side: no clash");
+                    Check(hasText(an, 0, false, "Shared with PluginC") && hasText(an, 1, false, "Shared with PluginB") && count(an, 0) == 1 && count(an, 1) == 1,
+                          "both rows say Shared with the other mod");
+                }
+                const auto spelled = Analyze(rows, true, { { "pluginc", "f10", "PLUGINB" } });
+                Check(spelled.clashRows == 0 && hasText(spelled, 0, false, "Shared with PluginC"), "mod names and the combination are compared without case");
+                Check(Analyze(rows, false, byC).clashRows == 0 && hasText(Analyze(rows, false, byC), 1, false, "Shared with PluginB"),
+                      "shared keys read the same with hold-back off");
+                // Another mod on F10 still clashes with both.
+                const auto three = kbuild({ declare("PluginB", "F10", "Open the menu"), declare("PluginC", "F10", "Toggle the window"), declare("PluginD", "F10", "Other") });
+                const Analysis a3 = Analyze(three, true, byC);
+                Check(a3.clashRows == 3 && hasText(a3, 0, true, "Clash with PluginD: Other (Always)") && hasText(a3, 1, true, "Clash with PluginD: Other (Always)"),
+                      "a third mod on the shared key clashes with both");
+                Check(!hasText(a3, 0, true, "Clash with PluginC: Toggle the window (Always)"), "and the shared pair does not clash with each other");
+                // The player rebinds one side: the note and the sharing go.
+                const auto moved = kbuild({ declare("PluginB", "F10", "Open the menu"), declare("PluginC", "F11", "Toggle the window") });
+                const Analysis am = Analyze(moved, true, byC);
+                Check(am.clashRows == 0 && count(am, 0) == 0 && count(am, 1) == 0, "after a rebind of one side there is no shared note and no clash");
+                // Both rebind to the same new key: it is a clash until the mod declares again.
+                const auto both = kbuild({ declare("PluginB", "F11", "Open the menu"), declare("PluginC", "F11", "Toggle the window") });
+                Check(Analyze(both, true, byC).clashRows == 2, "both moved to one new key: a clash again");
+            }
+            // The setting off: dev.2 wording, nothing is held back.
+            {
+                const auto rows = kbuild({ declare("PluginA", "F8", "Play", "editor"), declare("PluginA", "F8", "Play", "playback"), declare("PluginB", "F8", "Open the window") });
+                const Analysis off = Analyze(rows, false);
+                Check(off.clashRows == 0 && hasText(off, 0, false, "Also used by PluginB") && hasText(off, 1, false, "Also used by PluginA"), "hold-back off: Also used by on both rows");
+                const auto e = kbuild({ declare("PluginA", "E", "Fly up", "editor"), declare("PluginC", "E", "Interact", "drone") });
+                Check(Analyze(e, false).clashRows == 2, "hold-back off: a full mark means nothing, two takeover modes clash");
+                Check(RelateRows(rows[0], rows[1], {}, false).rel == Rel::AWins && RelateRows(rows[0], rows[1]).rel == Rel::AWins, "the relation of a takeover row to an always row is a win either way");
+            }
+            // The tooltip line for a key the loader holds back now.
+            {
+                ModeTable t = kmodes;
+                const auto rows = BuildRows({}, {}, { declare("PluginC", "M", "Open the map", "drone"), declare("PluginC", "N", "Next", "drone"), declare("PluginA", "Q", "Fly", "editor"),
+                                                      declare("PluginA", "Q", "Fly", "playback"), declare("PluginB", "Y", "Always key") }, t);
+                const auto text = [&](const char* mod, const char* combo, bool on)
+                {
+                    for (const KeyRow& r : rows)
+                        if (r.mod == mod && r.normalized == NormalizeCombo(combo))
+                            return HeldBackNowText(r, on);
+                    return std::string("?");
+                };
+                Check(text("PluginC", "M", true) == "Held back now: Drone out is off.", "a known off mode: Held back now: <mode> is off.");
+                Check(text("PluginC", "M", false).empty(), "hold-back off: no line");
+                Check(text("PluginA", "Q", true).empty(), "a row with one mode on says nothing");
+                Check(text("PluginB", "Y", true).empty(), "an always key says nothing");
+                t[1].on = false;
+                const auto rows2 = BuildRows({}, {}, { declare("PluginA", "Q", "Fly", "editor"), declare("PluginA", "Q", "Fly", "playback") }, t);
+                Check(HeldBackNowText(rows2[0], true) == "Held back now: Camera editor and Camera playback are off.", "two known off modes are named together");
+                t[6].known = false;
+                const auto rows3 = BuildRows({}, {}, { declare("PluginC", "Z", "Do", "panel") }, t);
+                Check(HeldBackNowText(rows3[0], true).empty(), "a mode the loader has not been told about is not held back");
+            }
+            // The footer for full takeovers.
+            {
+                const auto f = FullTakeoverFooters(kmodes, true);
+                Check(f.size() == 1 && f[0] == "While Camera editor or Camera playback is on, only PluginA keys work.", "footer: both modes of the mod, a child mode is not listed again");
+                ModeTable one = kmodes;
+                one[2].full = false;
+                one[3].full = false;
+                const auto f1 = FullTakeoverFooters(one, true);
+                Check(f1.size() == 1 && f1[0] == "While Camera editor is on, only PluginA keys work.", "footer: one mode");
+                Check(FullTakeoverFooters(kmodes, false).empty(), "footer: hidden with hold-back off");
+                Check(FullTakeoverFooters({ { "drone", "Drone out", "Drone out", "PluginC", false, true, false } }, true).empty(), "footer: none without a full takeover");
+            }
         }
 
         // the footer
