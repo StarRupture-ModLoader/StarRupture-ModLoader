@@ -310,26 +310,60 @@ static void Test_KeybindRebindOnCommit()
     }
 }
 
-// A plugin's own IPluginConfig::Write* shows up through Get and Snapshot, bumps
-// the change counter, and does not fire OnConfigChanged.
-// When the registry moves nothing (two of the plugin's keys share the old
-// combo, or no registration matches), the blocking claim stays on the old combo:
-// moving it would block the new combo with no handler on it.
-static void Test_KeybindNotMovedKeepsBlocking()
+// Commits Boost F5 -> Ctrl+F6 with the registry answering `result`, and checks
+// where the blocking claim ends up. The INI had Block on.
+static void CommitBoostWith(Hooks::Input::KeybindUpdate result, bool claimMoves)
 {
     FreshPluginA();
     TestDoubles::ResetRecordedCalls();
-    TestDoubles::rebindResult = false;
+    TestDoubles::rebindResult = result;
 
     ConfigEdit::SetLive(kPluginA, "Input", "Boost", "Ctrl+F6");
     ConfigEdit::Commit(kPluginA, "Input", "Boost");
 
     CHECK_STR(DiskValue(kPluginA, "Input", "Boost"), "Ctrl+F6");
     CHECK(TestDoubles::rebindCalls.size() == 1);
-    CHECK(TestDoubles::blockingCalls.empty());
+    if (claimMoves)
+    {
+        CHECK(TestDoubles::blockingCalls.size() == 2);
+        if (TestDoubles::blockingCalls.size() == 2)
+        {
+            CHECK_STR(TestDoubles::blockingCalls[0].combo, "F5");
+            CHECK(!TestDoubles::blockingCalls[0].blocking);
+            CHECK_STR(TestDoubles::blockingCalls[1].combo, "Ctrl+F6");
+            CHECK(TestDoubles::blockingCalls[1].blocking);
+        }
+    }
+    else
+    {
+        // Still on F5: no withdraw, no claim on the new combo.
+        CHECK(TestDoubles::blockingCalls.empty());
+    }
     TestDoubles::ResetRecordedCalls();
 }
 
+// A registration moved: its blocking claim follows it to the new combo.
+static void Test_KeybindMovedMovesBlocking()
+{
+    CommitBoostWith(Hooks::Input::KeybindUpdate::Moved, true);
+}
+
+// No registration matched (a key the plugin reads some other way): the claim
+// still follows the setting, as it did before the registry reported anything.
+static void Test_KeybindNoMatchMovesBlocking()
+{
+    CommitBoostWith(Hooks::Input::KeybindUpdate::NoMatch, true);
+}
+
+// Two keys of the plugin share the old combo and none moved: the claim stays
+// on the old combo, as moving it would block the new one with no handler.
+static void Test_KeybindAmbiguousKeepsBlocking()
+{
+    CommitBoostWith(Hooks::Input::KeybindUpdate::Ambiguous, false);
+}
+
+// A plugin's own IPluginConfig::Write* shows up through Get and Snapshot, bumps
+// the change counter, and does not fire OnConfigChanged.
 static void Test_PluginWriteVisibleThroughGet()
 {
     FreshPluginA();
@@ -601,7 +635,9 @@ int main()
     RunTest("LiveCommitAndNoopWrite",       Test_LiveCommitAndNoopWrite);
     RunTest("HandlerMayCallBack",           Test_HandlerMayCallBack);
     RunTest("KeybindRebindOnCommit",        Test_KeybindRebindOnCommit);
-    RunTest("KeybindNotMovedKeepsBlocking", Test_KeybindNotMovedKeepsBlocking);
+    RunTest("KeybindMovedMovesBlocking",    Test_KeybindMovedMovesBlocking);
+    RunTest("KeybindNoMatchMovesBlocking",  Test_KeybindNoMatchMovesBlocking);
+    RunTest("KeybindAmbiguousKeepsBlocking", Test_KeybindAmbiguousKeepsBlocking);
     RunTest("PluginWriteVisibleThroughGet", Test_PluginWriteVisibleThroughGet);
     RunTest("ClampedValueIsPersisted",      Test_ClampedValueIsPersisted);
     RunTest("BlockStateIgnoresCase",        Test_BlockStateIgnoresCase);

@@ -714,16 +714,16 @@ namespace Hooks::Input
 		}
 	}
 
-	bool UpdateKeybindByName(const char* pluginName, const char* oldCombo, const char* newCombo)
+	KeybindUpdate UpdateKeybindByName(const char* pluginName, const char* oldCombo, const char* newCombo)
 	{
-		if (!oldCombo || !newCombo || !*newCombo) return false;
+		if (!oldCombo || !newCombo || !*newCombo) return KeybindUpdate::NoMatch;
 
 		EModKeyModifiers newMods = EModKeyMod_None;
 		EModKey newKey = ParseComboString(newCombo, newMods);
 		if (newKey == EModKey::Unknown)
 		{
 			ModLoaderLogger::LogWarn(L"[KeybindRegistry] UpdateKeybindByName: could not parse new combo '%S'", newCombo);
-			return false;
+			return KeybindUpdate::NoMatch;
 		}
 
 		// Only rebind registrations whose callback lives in this plugin's DLL.
@@ -739,7 +739,7 @@ namespace Hooks::Input
 		{
 			ModLoaderLogger::LogWarn(L"[KeybindRegistry] UpdateKeybindByName: no loaded plugin '%S' -- "
 			                         L"not rebinding %S -> %S", pluginName ? pluginName : "?", oldCombo, newCombo);
-			return false;
+			return KeybindUpdate::NoMatch;
 		}
 		const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(owner);
 		const auto* nt  = reinterpret_cast<const IMAGE_NT_HEADERS*>(
@@ -775,7 +775,7 @@ namespace Hooks::Input
 			ModLoaderLogger::LogWarn(L"[KeybindRegistry] Plugin '%S' has %d keys on %S, so the loader cannot tell "
 			                         L"which one moved to %S; it left them as they are. Reload the plugin to apply it.",
 			                         pluginName ? pluginName : "?", callbacks, oldCombo, newCombo);
-			return false;
+			return KeybindUpdate::Ambiguous;
 		}
 
 		int updated = 0;
@@ -794,7 +794,7 @@ namespace Hooks::Input
 			ModLoaderLogger::LogDebug(L"[KeybindRegistry] Live-rebound %d registration(s) for plugin=%S: %S -> %S",
 			                          updated, pluginName ? pluginName : "?", oldCombo, newCombo);
 		}
-		return updated > 0;
+		return updated > 0 ? KeybindUpdate::Moved : KeybindUpdate::NoMatch;
 	}
 
 	// -----------------------------------------------------------------------

@@ -342,7 +342,7 @@ namespace ConfigEdit
         WritePrivateProfileStringW(wsec, wkey, wval, iniPath);
 
         // A Keybind whose value changed: live-rebind any active keybind
-        // registrations for this plugin and, when they moved, transfer blocking state.
+        // registrations for this plugin and transfer blocking state.
         const ConfigEntry* entry = FindSchemaEntry(ModLoaderLogger::GetPluginSchema(pluginName), section, key);
         if (entry && entry->type == ConfigValueType::Keybind)
         {
@@ -351,11 +351,13 @@ namespace ConfigEdit
                 snprintf(oldValue, sizeof(oldValue), "%ls", onDisk);
 
             // Rebind first: the blocking claim follows the registration. When
-            // nothing moved (no match, or two keys of the plugin share the old
-            // combo) the registration still sits on the old combo, so its claim
-            // stays there too; moving it would block the new combo with no
-            // handler on it until a reload.
-            if (Hooks::Input::UpdateKeybindByName(pluginName, oldValue, value))
+            // two keys of the plugin share the old combo nothing moved and the
+            // registration still sits on the old combo, so its claim stays
+            // there too; moving it would block the new combo with no handler
+            // on it until a reload. With no match at all the setting is read
+            // some other way (IsKeyHeld, say), so its claim follows the setting.
+            if (Hooks::Input::UpdateKeybindByName(pluginName, oldValue, value)
+                != Hooks::Input::KeybindUpdate::Ambiguous)
             {
                 // Read from INI (the ground truth) rather than the runtime map so this
                 // works correctly even if the map entry was never explicitly set.
