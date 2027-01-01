@@ -126,7 +126,7 @@ or its update box, and in the log:
 
 ## The Mod Loader Window (client)
 
-- **F2** (rebindable: `OpenKey` under `[UI]` in `modloader.ini`) opens it. So does **MOD LOADER** in the game's main and pause menus, below OPTIONS.
+- **F2** (rebindable on the Keys tab and in Settings; saved as `OpenKey` under `[UI]` in `modloader.ini`) opens it. So does **MOD LOADER** in the game's main and pause menus, below OPTIONS.
 - **Esc** closes it. <sup>[✦](#msantoro12)</sup>
 - **1** to **5** open Plugins, Config, Settings, Logging and Theme while the window has the focus. They
   do nothing while a text box, a slider drag or a keybind capture is taking keys. <sup>[✦](#msantoro12)</sup>
@@ -139,7 +139,7 @@ or its update box, and in the log:
 
 <img src="images/pause-menu.png" width="360" alt="The pause menu with the MOD LOADER, BETTER CHEATS and BETTER DRONE rows">
 
-The tabs down the left are **Plugins**, **Config**, **Browse**, **Settings**, **Logging**, **Theme** and **About**
+The tabs down the left are **Plugins**, **Config**, **Keys**, **Browse**, **Settings**, **Logging**, **Theme** and **About**
 (the build tag and the plugins currently loaded). The menu row is set in
 [`modloader.ini`](#modloaderini). A splash window shows startup progress. In the main menu a
 bottom-left banner shows the build tag, plugin count and open key, plus a red note when an update
@@ -266,6 +266,111 @@ splash have none. How a plugin declares these is in the SDK's `PluginDevelopment
   or confirm a value. A value a plugin writes to its own `.ini` shows at once, and Reload picks up
   settings the new build added.
 
+### Keys tab <sup>[✦](#msantoro12)</sup>
+
+One list of every key the loader knows about: its own and the ones mods register. There is one row per
+key. When a key does more than one thing, the row says "N actions" (or an orange "Clash") under the key and has
+a line for each action with its mod, what it does, when it works and any clash note. A dot in the When column
+is filled when the action works right now and empty when it does not. Type in the search box to filter by key,
+mod, description or when, and turn on **Clashes only** (it shows how many keys clash) to see just those.
+Click **Mod** to group the page by mod, **Key** to go back (click it again to turn the order around), or
+**Clash** to put the clashing keys first.
+
+Where a key can be changed from here, its line has **Rebind**. Before it saves, the page tells you what the new
+key would clash with and lets you use it anyway, choose another key or cancel. Where a key cannot be changed
+here, the line says **Fixed**, and hovering it says why.
+
+The loader's own two keys can be rebound the same way: the one that opens this window (F2 unless you change it)
+and the one that opens the console (Tilde). Use **Rebind** on their lines here, or the two lines under
+**Keyboard** on the Settings tab. The new key works at once and is saved in `modloader.ini` (`OpenKey` under
+`[UI]` and under `[Console]`). If you pick a key a mod already uses, the page says so first, like it does for a mod's key.
+
+- A **clash** is two or more keys on the same combination, such as two mods that both use F7. Both rows are
+  marked in orange and name the other mod. F7 and Ctrl+F7 are different combinations and do not clash. Two keys on one
+  combination only clash when they can be on at the same time.
+- **When** says in which state of the mod the key works ("Camera editor"), or "Always". A dot before it means that
+  state is on now. Hover it for the path of a state that sits under another ("Building > Replacing a rail piece").
+- A **note** is dim text, not a clash. "Also used by ..." names other mods that use the same key, such as a key that
+  only works in an editor next to one that always works, or a key a mod never declared next to another mod's mode (both mods get the key). "Held back while ..." says when the loader keeps the key
+  from this mod. "Takes this key from ..." names the mod whose full takeover holds it. A grey "Shared with PluginB"
+  marks a key two mods share on purpose, so it is not a clash.
+- The line under the list counts keys, such as "40 keys, 2 in a clash". It counts real clashes only.
+- A line under the list names mods that react to the mouse wheel without saying how.
+- **Blocks game** means the game does not see the key while it is pressed.
+- **Rebind** opens the same key picker as the Config tab, and works on keys a mod keeps in a setting. A key a mod
+  sets in its own code, a key a mod only describes and the loader's own keys cannot be changed here.
+- A mod can declare keys the loader cannot see, such as mouse wheel combinations, so they show up here and
+  are checked for clashes. A key that is only declared has no **Rebind** button. Without a declaration the
+  list shows that a mod reacts to the wheel, but not which combinations it uses.
+
+A plugin declares a key with `hooks->Input->DeclareKeyUse(combo, description, mode)` (interface 85). The loader
+only lists it and never calls anything for it. Declaring the same combination again replaces its description,
+`ClearDeclaredKeyUse()` removes everything the plugin declared, and the entries go when the plugin unloads.
+A plugin that must also run on an older loader asks for the functions and gets null there:
+
+```cpp
+if (auto declare = PluginOptDeclareKeyUse(self->hooks->Input))          // null before interface 85
+{
+    if (auto clear = PluginOptClearDeclaredKeyUse(self->hooks->Input)) clear();
+    declare("Alt+Wheel", "Zooms the minimap.", nullptr);   // call again after a setting changes the combo
+}
+```
+
+This needs `PLUGIN_OPTIONAL_INTERFACE 85` and `PLUGIN_EXPORT_HOST_INFO();`. With `PLUGIN_NEEDS_INTERFACE 85`
+call `hooks->Input->DeclareKeyUse` directly. Make the call before the end of `PluginInit`, not as its very last statement.
+
+#### Key modes <sup>[✦](#msantoro12)</sup>
+
+Some keys only work in one state of a mod: an editor, a playback, the full map. A key mode is a name for such a state. Tell the loader which mode each key works in and it knows when the key is in use. The loader uses them to hold a key back from a mod, and the Keys tab shows what it holds.
+
+**What the loader holds back.** A key is held back from a mod while the key's mode is off, so two mods can use the same key in different states. It is also held back from every other mod while one mod's full takeover mode is on, such as a camera editor that wants every key. The loader never holds back:
+
+- its own keys,
+- a key that ends a takeover,
+- a key a mod never declared, unless a full takeover is on (a mode such as a drone mode holds a key only from a mod that declared that same key),
+- a key whose mode it cannot tell. Older mods send no modes, so their keys go through.
+
+A press that was delivered always gets its release. If the game loses focus, each delivered press gets one release. The player can turn all of this off with **Hold keys back** on the Settings tab, under Keyboard. It is on by default. When it is off, keys behave as before.
+
+For authors: three calls, `DeclareFullTakeover`, `DeclareSharedKey` and `IsKeyInputLive`, are added to interface 85 and are append-only. A mod that shares a key on purpose says so, for example PluginA shares F10 with PluginB, and neither holds the other's key back. See "Key modes" in the SDK's `PluginDevelopment.md` for the calls and how to use them.
+
+1. **Declare a mode** once, in `PluginInit` or later: `PluginDeclareMode(input, "editor", "Editor")`. A name is lowercase letters, digits, `_`, `-` and dots, 1 to 48 characters. A dot makes a child: `editor.selecting` is inside `editor`, and a mode that is on counts its parents as on. Two modes of one plugin under the same parent switch each other off.
+2. **Switch it** from the game thread whenever your own state changes: `PluginSetMode(input, "editor", true)`. A mode still on when the plugin unloads, reloads or is switched off is cleared.
+3. **Declare key uses with the mode**: `PluginDeclareKeyUse(input, combo, description, mode)`. One declaration is one combination in one mode, so a combination that does different things in two modes is declared twice. A null mode means always. The key that starts a mode belongs to the state around it (`world`), not to the mode it starts.
+
+```cpp
+// PluginA has an editor and a playback of its own.
+const IPluginInputEvents* input = hooks->Input;
+
+PluginDeclareMode(input, "editor",   "Editor");          // step 1, in PluginInit
+PluginDeclareMode(input, "playback", "Playback");
+
+PluginSetMode(input, "editor", g_editorOpen);            // step 2, when your own state changes
+
+PluginDeclareKeyUse(input, "F7",         "Opens the editor.",        "world");     // step 3
+PluginDeclareKeyUse(input, "Ctrl+Wheel", "Moves the editor camera.", "editor");
+PluginDeclareKeyUse(input, "Ctrl+Wheel", "Changes playback speed.",  "playback");
+```
+
+The loader sets these states itself, and any plugin can use them as a mode name:
+
+| Name | On while |
+|---|---|
+| `world` | the player is in a world |
+| `pause` | the pause menu is open |
+| `menu` | any game menu is open |
+| `menu.map`, `menu.inventory`, `menu.station` | the full map, the inventory or a station screen is open |
+| `build-menu` | the build menu is open |
+| `overlay` | the loader window is open |
+| `building` | any plugin that can tell says the player is building, or a child of it is on |
+| `drone` | any plugin that can tell says a drone is out, or a child of it is on |
+
+- `building` and `drone` are shared. Any plugin may switch them with `PluginSetMode` and may declare children of them, such as `building.drag`. Any other first name belongs to the plugin that declares it first, and another plugin's name is refused (the log says so once).
+- The loader reads the game's menus only while some plugin asks about one: a key declared under `menu`, a `menu.` name or `build-menu`, `PluginIsModeActive` on one, or a change callback for one. Until then those names read as off. `"*"` does not count as asking.
+- `PluginIsModeActive(input, name)` is true while the mode is on, parents counted, from any thread. `PluginRegisterOnModeChanged(input, name, callback, userData)` calls you on the game thread, once per tick, when the named mode (or `"*"`, every mode) changed, with the state it ended the tick in. A named mode that is already on when you register is reported once, on the next tick. `PluginUnregisterOnModeChanged` takes the same callback and `userData`.
+- On a loader older than interface 85 every one of these does nothing (`PluginIsModeActive` returns false). Keep your own checks of your own state. Needs `PLUGIN_OPTIONAL_INTERFACE 85` and `PLUGIN_EXPORT_HOST_INFO();`. With `PLUGIN_NEEDS_INTERFACE 85` call the functions on `hooks->Input` directly, and never as the last statement of a function.
+- **After a rebind, declare again.** When the player rebinds a key on the Config tab or the Keys tab, the loader moves your registration to the new combination but not your declaration. Your `hooks->UI->RegisterOnConfigChanged` callback runs for the change. Take the new key from the callback's `newValue`: reading the setting inside the callback still gives the previous key. Then call `ClearDeclaredKeyUse` and declare your keys again.
+
 ### Settings tab
 
 <img src="images/settings-tab.png" width="480" alt="Settings tab">
@@ -277,6 +382,9 @@ splash have none. How a plugin declares these is in the SDK's `PluginDevelopment
   window is open you can drag the bar to move it, and **Reset position** puts it back.
 - **Keyboard navigation** (on by default) lets Tab, the arrow keys and Space or Enter drive the loader
   and plugin windows while they are open. <sup>[✦](#msantoro12)</sup>
+- **Hold keys back** (under Keyboard, on by default) lets the loader keep a key from a mod when that key is
+  not in use there. Turn it off and every key reaches every mod, as before. See [Key modes](#key-modes).
+  <sup>[✦](#msantoro12)</sup>
 - **Restart crashed plugins automatically** (on by default) reloads a [crashed](#plugins-tab) plugin
   a few seconds after its crash toast. Turn it off to restart them yourself with **RELOAD**.
   <sup>[✦](#msantoro12)</sup>
@@ -1136,7 +1244,7 @@ these for you.
 | | `GameLogCategories` | `LogTemp Error,LogSkinnedMeshComp Error` | Servers only. `<category> <verbosity>` pairs, comma separated. Empty leaves the game log alone |
 | `[UI]` | `Enabled` | `1` | `0` turns the overlay off |
 | | `OffAfterDeviceLoss` | none | The loader sets it to `1` after the GPU device is lost: the overlay stays off for the next launch only, and the loader removes the key then. Don't set it yourself. Older loader versions set `Enabled=0` instead, which stays off until you set `Enabled=1` |
-| | `OpenKey` | `F2` | |
+| | `OpenKey` | `F2` | Opens this window. Set by **Rebind** on the Keys tab or in Settings, which writes it. Any key name, with Ctrl, Shift or Alt in front if you like. Anything else is ignored and F2 is used |
 | | `GameMenuEntry` | `1` | `0` removes the **MOD LOADER** menu row |
 | | `FontScale` | `1.00` | 0.75 to 5.00. Set by **Text Size** |
 | | `FontFamily` | `Arial` | `Default` if Arial is not installed. Set by **Font Family** |
@@ -1146,7 +1254,7 @@ these for you.
 | | `Disabled` | empty | Client only. Comma-separated plugin DLL names the loader does not load. Written by **Disable** and **Enable** on the [Browse tab](#browse-tab-) |
 | `[Images]` | `Preload` | `0` | `1` reads the picture sets that mods list in the background. Set by **Preload images from the game** |
 | `[Input]` | `SuppressKeybindsWhileTyping` | `1` | Keybinds ignore keys typed into a game text box |
-| `[Console]` | `OpenKey` | `Tilde` | |
+| `[Console]` | `OpenKey` | `Tilde` | Opens the console. Set by **Rebind** on the Keys tab or in Settings, like `[UI]` `OpenKey` |
 | | `ShowConsole` | `0` | `1` opens the [console window](#the-server-console-dedicated-server) at start, on a client or a server, like `-console`. Not written to a fresh file |
 | `[HUD]` | `ShowFPS`, `ShowWorldName`, `ShowPlayerPosition`, `ShowDebugValues` | `0` | The Settings toggles |
 | | `ShowLoaderBar` | `1` | `0` hides the loader bar. Set by **Show Loader Bar** |

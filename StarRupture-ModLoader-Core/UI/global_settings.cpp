@@ -30,6 +30,7 @@ namespace UI::GlobalSettings
     static float s_loaderBarFx        = 0.0f;
     static float s_loaderBarFy        = 1.0f;
     static bool  s_keyboardNavigation = true;
+    static std::atomic<bool> s_holdKeysBack{ true };   // read by the key dispatcher on any thread
     static bool  s_restartCrashedPlugins = true;
     static std::atomic<bool> s_preloadImages{ false };   // written by the UI, read on the game thread
     static float s_fontScale          = 1.0f;
@@ -117,6 +118,7 @@ namespace UI::GlobalSettings
             s_loaderBarFy = UI::HudBarLayout::ClampFraction(fy);
         }
         s_keyboardNavigation = ReadBool(L"UI", L"KeyboardNavigation", true);
+        s_holdKeysBack = ReadBool(L"UI", L"HoldKeysBack", true);
         s_restartCrashedPlugins = ReadBool(L"Plugins", L"RestartCrashed", true);
         s_preloadImages = ReadBool(L"Images", L"Preload", false);
 
@@ -180,6 +182,7 @@ namespace UI::GlobalSettings
             WritePrivateProfileStringW(L"HUD", L"LoaderBarY", nullptr, s_iniPath);
         }
         WriteBool(L"UI", L"KeyboardNavigation", s_keyboardNavigation);
+        WriteBool(L"UI", L"HoldKeysBack", s_holdKeysBack);
         WriteBool(L"Plugins", L"RestartCrashed", s_restartCrashedPlugins);
         WriteBool(L"Images", L"Preload", s_preloadImages);
 
@@ -290,6 +293,14 @@ namespace UI::GlobalSettings
     void SetKeyboardNavigation(bool v)
     {
         s_keyboardNavigation = v;
+        Save(nullptr);
+    }
+
+    bool GetHoldKeysBack() { return s_holdKeysBack.load(std::memory_order_relaxed); }
+
+    void SetHoldKeysBack(bool v)
+    {
+        s_holdKeysBack = v;
         Save(nullptr);
     }
 

@@ -23,8 +23,13 @@
 #include "plugin_scan_window.h"
 #include "hook_failure_window.h"
 #include "hooks/input/keybind_registry.h"
+#include "hooks/input/loader_keys.h"
+#include "hooks/input/key_modes.h"
+#include "hooks/input/declared_keys.h"
+#include "hooks/input/mouse_wheel_registry.h"
 #include "console_window.h"
 #include "logging_tab.h"
+#include "keys_tab.h"
 #include "tick_profiler_window.h"
 #include "wheel_test.h"
 #include "network_channel/net_timeout.h"
@@ -67,6 +72,7 @@ namespace UI::ModLoaderWindow
         kTabPlugins = 0,
         kTabConfig,
         kTabBrowse,
+        kTabKeys,
         kTabSettings,
         kTabLogging,
         kTabTheme,
@@ -104,6 +110,7 @@ namespace UI::ModLoaderWindow
         char pluginName[64]   = {};
         bool waitingForRelease = false;
         int  heldModifierVk    = 0;   // sided VK of a modifier held alone, 0 if none
+        bool checkClash        = false; // started from the Keys tab: ask it about clashes before saving
     };
     static RebindState s_rebind;
 
@@ -1246,6 +1253,7 @@ namespace UI::ModLoaderWindow
                 s_rebind.active            = true;
                 s_rebind.pendingOpen       = true; // OpenPopup deferred — called from outside the table
                 s_rebind.heldModifierVk    = 0;
+                s_rebind.checkClash        = false;
             }
             widgetHovered = ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal);
 
@@ -1445,13 +1453,45 @@ namespace UI::ModLoaderWindow
                vk == VK_LMENU    || vk == VK_RMENU;
     }
 
+    static void GatherKeysInput(UI::KeysTab::Input& out);
+    static uint64_t KeysInputStamp();
+
+    // The loader's own keys (the window and the console) are saved in the loader's
+    // settings; every other key is a plugin's setting. One place decides which.
+    static bool LoaderKeyTarget(const char* plugin, const char* section, const char* key,
+                                Hooks::Input::LoaderKeys::Which* which)
+    {
+        return plugin && strcmp(plugin, UI::KeysPageModel::kLoaderModName) == 0 &&
+               Hooks::Input::LoaderKeys::Find(section, key, which);
+    }
+
+    // Saves a key picked for a setting, by the one route for every rebind.
+    static void ApplyKeyChoice(const char* plugin, const char* section, const char* key, const char* combo)
+    {
+        Hooks::Input::LoaderKeys::Which which;
+        if (LoaderKeyTarget(plugin, section, key, &which))
+        {
+            Hooks::Input::LoaderKeys::Rebind(which, combo);
+            return;
+        }
+        ConfigEdit::SetLive(plugin, section, key, combo);
+        ConfigEdit::Commit(plugin, section, key);
+    }
+
     // Writes comboStr as the new bind for the entry being captured and closes
     // the popup. Shared by the non-modifier scan and the bare-modifier path
     // below, so "Ctrl+F5" and a plain "LeftShift" commit through the same code.
     static void CommitRebindCombo(const char* comboStr)
     {
-        ConfigEdit::SetLive(s_rebind.pluginName, s_rebind.section, s_rebind.cfgKey, comboStr);
-        ConfigEdit::Commit(s_rebind.pluginName, s_rebind.section, s_rebind.cfgKey);
+        // From the Keys tab or the Settings tab, a key that would clash is not
+        // saved here: the Keys tab shows what it clashes with and asks first.
+        if (s_rebind.checkClash)
+            UI::KeysTab::Refresh(KeysInputStamp(), &GatherKeysInput);
+        if (!s_rebind.checkClash ||
+            UI::KeysTab::OfferCombo(s_rebind.section, s_rebind.cfgKey, s_rebind.pluginName, comboStr))
+            ApplyKeyChoice(s_rebind.pluginName, s_rebind.section, s_rebind.cfgKey, comboStr);
+        else
+            s_activeTab = kTabKeys;
 
         s_rebind.active        = false;
         s_rebind.heldModifierVk = 0;
@@ -1485,7 +1525,12 @@ namespace UI::ModLoaderWindow
         {
             ImGui::TextUnformatted("Press a key (with optional Ctrl/Shift/Alt), or ESC to cancel.");
             ImGui::Spacing();
-            ImGui::TextDisabled("Binding: %s / %s", s_rebind.section, s_rebind.cfgKey);
+            Hooks::Input::LoaderKeys::Which loaderKey;
+            if (LoaderKeyTarget(s_rebind.pluginName, s_rebind.section, s_rebind.cfgKey, &loaderKey))
+                ImGui::TextDisabled("Binding: %s", loaderKey == Hooks::Input::LoaderKeys::Which::Overlay
+                                                       ? "opens and closes the loader window" : "opens and closes the console");
+            else
+                ImGui::TextDisabled("Binding: %s / %s", s_rebind.section, s_rebind.cfgKey);
             ImGui::Spacing();
 
             // Phase 1: wait for all keys to be released so the button click doesn't register.
@@ -2023,8 +2068,164 @@ namespace UI::ModLoaderWindow
         ImGui::EndChild();
     }
 
+    // --- Keys tab -----------------------------------------------------------
+
+    // What the Keys tab lists: every registered key and wheel handler, plus each
+    // loaded plugin's Keybind settings with their current values. Copies only;
+    // nothing here touches a game object.
+    static void GatherKeysInput(UI::KeysTab::Input& out)
+    {
+        using namespace UI::KeysPageModel;
+
+        std::vector<Hooks::Input::RegistrationInfo> registered;
+        Hooks::Input::EnumerateRegistrations(registered);
+        for (const Hooks::Input::RegistrationInfo& r : registered)
+        {
+            Registration reg;
+            reg.combo     = r.combo;
+            reg.owner     = r.ownerPlugin;
+            reg.onRelease = r.event == EModKeyEvent::Released;
+            reg.blocking  = r.blocking;
+            reg.id        = static_cast<uint64_t>(r.callbackId);
+            out.registrations.push_back(std::move(reg));
+        }
+
+        std::vector<Hooks::MouseWheel::WheelHandlerInfo> wheels;
+        Hooks::MouseWheel::EnumerateWheelHandlers(wheels);
+        for (const Hooks::MouseWheel::WheelHandlerInfo& w : wheels)
+        {
+            Registration reg;
+            reg.combo       = "Wheel";
+            reg.owner       = w.ownerPlugin;
+            reg.description = "Reacts to the mouse wheel (the mod does not say which keys).";
+            reg.noClash     = true;
+            out.registrations.push_back(std::move(reg));
+            out.wheelOwners.push_back(w.ownerPlugin);
+        }
+
+        for (Hooks::Input::DeclaredKeyInfo& d : Hooks::Input::EnumerateDeclaredKeys())
+            out.declared.push_back({std::move(d.ownerPlugin), std::move(d.combo), std::move(d.description), std::move(d.mode)});
+
+        for (Hooks::Input::ModeEntry& m : Hooks::Input::EnumerateModes())
+            out.modes.push_back({std::move(m.name), std::move(m.label), std::move(m.labelChain), std::move(m.ownerPlugin), m.on, m.known, m.full});
+
+        for (Hooks::Input::SharedKeyInfo& s : Hooks::Input::EnumerateSharedKeys())
+            out.shared.push_back({std::move(s.ownerPlugin), std::move(s.combo), std::move(s.otherMod)});
+        out.holdsBack = UI::GlobalSettings::GetHoldKeysBack();
+
+        static const PluginInfo* infos[64];
+        const int total = PluginManager::GetLoadedPluginInfos(infos, 64);
+        const int count = total < 64 ? total : 64;
+        for (int i = 0; i < count; ++i)
+        {
+            const char* name = infos[i]->name ? infos[i]->name : "";
+            const ConfigSchema* schema = ModLoaderLogger::GetPluginSchema(name);
+            if (!schema)
+                continue;
+            std::vector<ConfigEdit::Entry> values;
+            ConfigEdit::Snapshot(name, values);
+            for (int e = 0; e < schema->entryCount; ++e)
+            {
+                const ConfigEntry& entry = schema->entries[e];
+                if (entry.type != ConfigValueType::Keybind)
+                    continue;
+                SettingRow row;
+                row.mod         = name;
+                row.section     = entry.section;
+                row.key         = entry.key;
+                row.value       = entry.defaultValue ? entry.defaultValue : "";
+                row.description = entry.description ? entry.description : "";
+                for (const ConfigEdit::Entry& v : values)
+                {
+                    if (strcmp(v.section, entry.section) == 0 && strcmp(v.key, entry.key) == 0)
+                    {
+                        row.value = v.value;
+                        break;
+                    }
+                }
+                out.settings.push_back(std::move(row));
+            }
+        }
+
+        // The loader's own two keys, saved in its own settings.
+        for (int i = 0; i < Hooks::Input::LoaderKeys::kCount; ++i)
+        {
+            const auto which = static_cast<Hooks::Input::LoaderKeys::Which>(i);
+            const Hooks::Input::LoaderKeys::Def& def = Hooks::Input::LoaderKeys::GetDef(which);
+            SettingRow row;
+            row.mod         = kLoaderModName;
+            row.section     = def.section;
+            row.key         = def.key;
+            row.value       = Hooks::Input::LoaderKeys::Current(which);
+            row.description = def.description;
+            out.settings.push_back(std::move(row));
+        }
+    }
+
+    // Changes whenever a plugin's settings, a registration or a declared key do.
+    static uint64_t KeysInputStamp()
+    {
+        uint64_t h = 1469598103934665603ull;
+        auto mix = [&h](uint64_t v) { h = (h ^ v) * 1099511628211ull; };
+
+        mix(Hooks::Input::GetRegistrationRevision());
+        mix(Hooks::MouseWheel::GetRevision());
+        mix(Hooks::Input::DeclaredKeys::Revision());
+        mix(Hooks::Input::KeyModes::Revision());
+        mix(UI::GlobalSettings::GetHoldKeysBack() ? 1u : 2u);
+
+        static const PluginInfo* infos[64];
+        const int total = PluginManager::GetLoadedPluginInfos(infos, 64);
+        const int count = total < 64 ? total : 64;
+        mix(static_cast<uint64_t>(count));
+        for (int i = 0; i < count; ++i)
+            mix(ConfigEdit::ChangeCount(infos[i] && infos[i]->name ? infos[i]->name : ""));
+        return h;
+    }
+
+    // Same hand-off as the Rebind button on the Config tab.
+    static void StartKeyRebind(const UI::KeysPageModel::KeyRow& row)
+    {
+        strncpy_s(s_rebind.section,    row.settingSection.c_str(), _TRUNCATE);
+        strncpy_s(s_rebind.cfgKey,     row.settingKey.c_str(),     _TRUNCATE);
+        strncpy_s(s_rebind.pluginName, row.mod.c_str(),            _TRUNCATE);
+        s_rebind.waitingForRelease = true;
+        s_rebind.active            = true;
+        s_rebind.pendingOpen       = true;
+        s_rebind.heldModifierVk    = 0;
+        s_rebind.checkClash        = true;
+    }
+
+    // "Use it anyway" on a rebind the Keys tab held back for a clash.
+    static void CommitKeyRebind(const UI::KeysPageModel::KeyRow& row, const char* combo)
+    {
+        ApplyKeyChoice(row.mod.c_str(), row.settingSection.c_str(), row.settingKey.c_str(), combo);
+    }
+
+    // Rebind for one of the loader's own keys from the Settings tab: the same
+    // picker and the same clash check as a row of the Keys tab.
+    static void StartLoaderKeyRebind(Hooks::Input::LoaderKeys::Which which)
+    {
+        const Hooks::Input::LoaderKeys::Def& def = Hooks::Input::LoaderKeys::GetDef(which);
+        strncpy_s(s_rebind.section,    def.section, _TRUNCATE);
+        strncpy_s(s_rebind.cfgKey,     def.key,     _TRUNCATE);
+        strncpy_s(s_rebind.pluginName, UI::KeysPageModel::kLoaderModName, _TRUNCATE);
+        s_rebind.waitingForRelease = true;
+        s_rebind.active            = true;
+        s_rebind.pendingOpen       = true;
+        s_rebind.heldModifierVk    = 0;
+        s_rebind.checkClash        = true;
+    }
+
+    static void RenderKeysTab()
+    {
+        UI::KeysTab::Render(KeysInputStamp(), &GatherKeysInput, &StartKeyRebind, &CommitKeyRebind);
+        RenderRebindModal();
+    }
+
     static void RenderGlobalSettingsTab()
     {
+        RenderRebindModal();
         ImGui::Spacing();
         ImGui::SeparatorText("HUD Overlays");
         ImGui::TextDisabled("The HUD box shows the lines below. Drag it to move it while this window is open.");
@@ -2087,6 +2288,33 @@ namespace UI::ModLoaderWindow
                 "Move around the loader and plugin windows without the mouse: Tab and\n"
                 "Shift+Tab or the arrow keys pick a widget, and Space or Enter uses it.\n"
                 "Only while a window is open.");
+        }
+
+        bool holdKeysBack = UI::GlobalSettings::GetHoldKeysBack();
+        if (UI::Theme::ToggleSwitch("Hold keys back", &holdKeysBack))
+            UI::GlobalSettings::SetHoldKeysBack(holdKeysBack);
+        ImGui::SameLine();
+        ImGui::TextDisabled("(?)");
+        if (ImGui::IsItemHovered())
+        {
+            ImGui::SetTooltip(
+                "Keys that only work in one mode, such as the camera editor, reach their mod only in that mode.\n"
+                "Turn this off if a key you need stops working.");
+        }
+
+        static constexpr const char* kLoaderKeyLabels[Hooks::Input::LoaderKeys::kCount] = { "Open the loader window", "Open the console" };
+        for (int i = 0; i < Hooks::Input::LoaderKeys::kCount; ++i)
+        {
+            const auto which = static_cast<Hooks::Input::LoaderKeys::Which>(i);
+            ImGui::PushID(i);
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(kLoaderKeyLabels[i]);
+            ImGui::SameLine();
+            ImGui::TextDisabled("%s", Hooks::Input::LoaderKeys::Current(which).c_str());
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Rebind##loader_key"))
+                StartLoaderKeyRebind(which);
+            ImGui::PopID();
         }
 
         ImGui::Spacing();
@@ -3266,7 +3494,7 @@ namespace UI::ModLoaderWindow
         }
 
         ImGuiIO& io = ImGui::GetIO();
-        ImGui::SetNextWindowSize(ImVec2(860, 640), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowSize(ImVec2(860, 680), ImGuiCond_FirstUseEver);
         ImGui::SetNextWindowPos(
             ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f),
             ImGuiCond_FirstUseEver,
@@ -3297,6 +3525,7 @@ namespace UI::ModLoaderWindow
             UI::Theme::Icons::Plugins,
             UI::Theme::Icons::Config,
             UI::Theme::Icons::Browse,
+            UI::Theme::Icons::Keys,
             UI::Theme::Icons::Settings,
             UI::Theme::Icons::Logging,
             UI::Theme::Icons::Theme,
@@ -3311,6 +3540,7 @@ namespace UI::ModLoaderWindow
             "Plugins",
             "Config",
             "Browse",
+            "Keys",
             "Settings",
             "Logging",
             "Theme",
@@ -3321,6 +3551,7 @@ namespace UI::ModLoaderWindow
             "Plugins (1) -- load, unload and reload installed plugins",
             "Plugin Config (2) -- edit each plugin's own settings and keybinds",
             "Browse -- plugins that work with the ModLoader, and where to get them",
+            "Keys -- every key the mods use, who uses it, and which ones clash",
             "Settings (3) -- HUD overlays, auto-update and diagnostics",
             "Logging (4) -- log levels for the loader, the game and each plugin",
             "Theme (5) -- font, text size and every UI color",
@@ -3356,6 +3587,7 @@ namespace UI::ModLoaderWindow
         {
         case kTabPlugins:  RenderPluginsTab();        break;
         case kTabConfig:   RenderConfigTab(imgui);    break;
+        case kTabKeys:     RenderKeysTab();           break;
         case kTabSettings: RenderGlobalSettingsTab(); break;
         case kTabLogging:  UI::LoggingTab::Render();  break;
         case kTabTheme:    RenderThemeTab();          break;

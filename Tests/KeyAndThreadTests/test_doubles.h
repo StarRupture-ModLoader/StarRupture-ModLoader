@@ -26,4 +26,11 @@ namespace TestDoubles
     extern std::atomic<bool> gameTextFocused;
     extern std::atomic<bool> imguiTextActive;
     extern std::atomic<long> gameTextChecks;
+
+    // PluginManager::GetPluginGeneration, and the "Hold keys back" setting.
+    extern std::atomic<unsigned> pluginGeneration;
+    extern std::atomic<bool> holdKeysBack;
+
+    // How many times ModLoaderLogger::LogWarn was called.
+    extern std::atomic<int> warnCount;
 }

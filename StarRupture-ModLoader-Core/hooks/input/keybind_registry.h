@@ -1,6 +1,10 @@
 #pragma once
 
 #include "../../plugins/plugin_interface.h"
+#include "key_modes_rules.h"
+#include "key_hold_rules.h"
+#include <cstdint>
+#include <string>
 #include <vector>
 #include <utility>
 
@@ -66,6 +70,25 @@ namespace Hooks::Input
 	// exactly those modifiers, as its callbacks do. Any thread.
 	bool IsKeyHeld(const char* keyName);
 
+	// IsKeyHeld for a known caller (a tracked plugin's module): also reads false while the
+	// loader holds the key back from that plugin. A null caller reads as IsKeyHeld does.
+	bool IsKeyHeldFor(const char* keyName, HMODULE caller);
+
+	// True while key input can be read: the overlay host knows the game window, the same
+	// test IsKeyHeld makes. False with the overlay off and before its first frame. Any thread.
+	bool IsKeyInputLive();
+
+	// A number for a key combination, equal for equal combinations however they were
+	// written (the registry's key and modifiers, or the text a plugin declared, read as
+	// the Keys page reads it). 0 = not a combination. The wheel has a key part of its own.
+	uint32_t ComboId(EModKey key, EModKeyModifiers mods);
+	uint32_t WheelComboId(EModKeyModifiers mods);
+	uint32_t ComboId(const char* combo);
+
+	// Reads "Ctrl+Shift+F5" into its key and modifiers, as RegisterKeybindByName does.
+	// EModKey::Unknown (and no modifiers) when the text names no key.
+	EModKey ParseComboKey(const char* combo, EModKeyModifiers& outMods);
+
 	// Formats a combo string into outBuf (e.g. "Ctrl+F5"). Returns outBuf.
 	// mods == EModKeyMod_None produces just the key name.
 	const char* FormatComboString(EModKey key, EModKeyModifiers mods, char* outBuf, size_t outLen);
@@ -88,6 +111,11 @@ namespace Hooks::Input
 	// Uses FormatComboString to produce the canonical key and looks it up in the map.
 	// Returns false (non-blocking) by default when no entry exists.
 	bool ShouldBlock(EModKey key, EModKeyModifiers mods);
+
+	// The same, judged against `view` (null = deliver everything): an owner whose
+	// verdict for the combination is Held does not count, so the game gets a key no
+	// mod is receiving. The no-view form reads the current view.
+	bool ShouldBlock(EModKey key, EModKeyModifiers mods, const KeyHold::View* view);
 
 	// --- Typing exemptions ---
 	// By default a keybind does not fire while a game or ImGui text field has
@@ -128,6 +156,11 @@ namespace Hooks::Input
 	void GetRegistrationCounts(int* outSimple, int* outNamedCombos,
 	                           int* outAdvancedCombos, int* outBlocking);
 
+	// Changes whenever a registration or the blocking map does, including a live
+	// rebind, so a page that lists them can tell when to look again. The counts
+	// above stay equal when one key is swapped for another; this does not.
+	uint32_t GetRegistrationRevision();
+
 	// The combos currently set to blocking, comma-separated, into a caller buffer.
 	//
 	// The count alone is not actionable: a blocking entry swallows its key before
@@ -136,6 +169,87 @@ namespace Hooks::Input
 	// blocked" in one glance, which is the difference between a readout and a
 	// diagnosis.
 	void GetBlockedCombos(char* out, int outSize);
+
+	// --- Listing (read-only) ---
+	// For a page that shows every registered key. Nothing here changes the
+	// registry and no callback is ever called: a callback is only read as an
+	// address, to find the DLL it lives in.
+
+	// A loaded plugin and the DLL it runs from.
+	struct PluginModuleName
+	{
+		HMODULE     module = nullptr;
+		std::string name;
+	};
+
+	// The plugins that have finished initialising. Take it once per listing and
+	// pass it to OwnerNameOfModule for every entry.
+	std::vector<PluginModuleName> GetPluginModuleNames();
+
+	// Who a module belongs to, in the words the listings use: the plugin's name,
+	// "" for the loader's own image, "unknown" for any other module or none.
+	std::string OwnerNameOfModule(HMODULE module, const std::vector<PluginModuleName>& plugins);
+
+	// One registered key. `combo` is the canonical text ("F7", "Ctrl+Shift+F7")
+	// built from key and mods as the registry holds them now, so a live rebind
+	// shows the new key. `blocking` is true when that combination is set to be
+	// kept from the game. `callbackId` is the callback's address, an identity
+	// to tell registrations apart and never to be called.
+	struct RegistrationInfo
+	{
+		std::string      combo;
+		EModKey          key = EModKey::Unknown;
+		EModKeyModifiers mods = EModKeyMod_None;
+		EModKeyEvent     event = EModKeyEvent::Pressed;
+		std::string      ownerPlugin;
+		bool             blocking = false;
+		uintptr_t        callbackId = 0;
+	};
+
+	// Replaces `out` with a copy of the simple, named and advanced-combo
+	// registrations, taken under the registry lock. Any thread.
+	void EnumerateRegistrations(std::vector<RegistrationInfo>& out);
+
+	// A key a plugin declared with DeclareKeyUse (v85): the plugin's name and its
+	// own words for the combination and what it does. Display only.
+	struct DeclaredKeyInfo
+	{
+		std::string ownerPlugin;
+		std::string combo;
+		std::string description;
+		std::string mode;          // the mode it works in, "" for always (it may not be declared)
+	};
+
+	// A key mode (v85) for the Keys page. ownerPlugin is "" for the loader's own.
+	struct ModeEntry
+	{
+		std::string name;
+		std::string label;
+		std::string labelChain;    // "Building > Replacing a rail piece"
+		std::string parent;
+		std::string ownerPlugin;
+		KeyModes::RootKind kind = KeyModes::RootKind::Mod;
+		bool        on = false;
+		bool        known = false;   // the loader has been told its state at least once
+		bool        full = false;    // a full takeover (own or an ancestor's)
+	};
+
+	// A key a plugin says it shares on purpose with another plugin (DeclareSharedKey).
+	struct SharedKeyInfo
+	{
+		std::string ownerPlugin;
+		std::string combo;         // normalized
+		std::string otherMod;
+	};
+
+	// A copy of every shared key. Any thread.
+	std::vector<SharedKeyInfo> EnumerateSharedKeys();
+
+	// A copy of every declared mode with its state now. Any thread.
+	std::vector<ModeEntry> EnumerateModes();
+
+	// A copy of every declared key. Any thread.
+	std::vector<DeclaredKeyInfo> EnumerateDeclaredKeys();
 
 	// Process a WM_KEY*/WM_MOUSE* window message: translate it to an EModKey,
 	// fire all registered keybind callbacks (simple + combo), and return true if

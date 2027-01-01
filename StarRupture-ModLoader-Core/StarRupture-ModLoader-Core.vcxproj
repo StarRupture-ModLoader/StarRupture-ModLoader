@@ -481,7 +481,13 @@
     <ClInclude Include="hooks\hooks_interface.h" />
     <ClInclude Include="hooks\http\http_server_hook.h" />
     <ClInclude Include="hooks\input\keybind_registry.h" />
+    <ClInclude Include="hooks\input\loader_keys.h" />
     <ClInclude Include="hooks\input\mouse_wheel_registry.h" />
+    <ClInclude Include="hooks\input\declared_keys.h" />
+    <ClInclude Include="hooks\input\key_modes.h" />
+    <ClInclude Include="hooks\input\key_modes_rules.h" />
+    <ClInclude Include="hooks\input\key_hold.h" />
+    <ClInclude Include="hooks\input\key_hold_rules.h" />
     <ClInclude Include="hooks\input\input_processor.h" />
     <ClInclude Include="hooks\input\input_hook.h" />
     <ClInclude Include="logging\logger_interface.h" />
@@ -500,8 +506,10 @@
     <ClInclude Include="UI\global_settings.h" />
     <ClInclude Include="UI\config_presets.h" />
     <ClInclude Include="UI\hud_bar_layout.h" />
+    <ClInclude Include="UI\keys_page_model.h" />
     <ClInclude Include="UI\theme.h" />
     <ClInclude Include="UI\named_entry_utils.h" />
+    <ClInclude Include="UI\keys_tab.h" />
     <ClInclude Include="UI\logging_tab.h" />
     <ClInclude Include="UI\modloader_window.h" />
     <ClInclude Include="UI\overlay.h" />
@@ -724,7 +732,19 @@
     <ClCompile Include="hooks\input\keybind_registry.cpp">
       <ExcludedFromBuild Condition="'$(Configuration)' != 'Client Debug' And '$(Configuration)' != 'Client Release' And '$(Configuration)' != 'Local SDK Client Debug' And '$(Configuration)' != 'Local SDK Client Release'">true</ExcludedFromBuild>
     </ClCompile>
+    <ClCompile Include="hooks\input\loader_keys.cpp">
+      <ExcludedFromBuild Condition="'$(Configuration)' != 'Client Debug' And '$(Configuration)' != 'Client Release' And '$(Configuration)' != 'Local SDK Client Debug' And '$(Configuration)' != 'Local SDK Client Release'">true</ExcludedFromBuild>
+    </ClCompile>
     <ClCompile Include="hooks\input\mouse_wheel_registry.cpp">
+      <ExcludedFromBuild Condition="'$(Configuration)' != 'Client Debug' And '$(Configuration)' != 'Client Release' And '$(Configuration)' != 'Local SDK Client Debug' And '$(Configuration)' != 'Local SDK Client Release'">true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="hooks\input\declared_keys.cpp">
+      <ExcludedFromBuild Condition="'$(Configuration)' != 'Client Debug' And '$(Configuration)' != 'Client Release' And '$(Configuration)' != 'Local SDK Client Debug' And '$(Configuration)' != 'Local SDK Client Release'">true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="hooks\input\key_hold.cpp">
+      <ExcludedFromBuild Condition="'$(Configuration)' != 'Client Debug' And '$(Configuration)' != 'Client Release' And '$(Configuration)' != 'Local SDK Client Debug' And '$(Configuration)' != 'Local SDK Client Release'">true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="hooks\input\key_modes.cpp">
       <ExcludedFromBuild Condition="'$(Configuration)' != 'Client Debug' And '$(Configuration)' != 'Client Release' And '$(Configuration)' != 'Local SDK Client Debug' And '$(Configuration)' != 'Local SDK Client Release'">true</ExcludedFromBuild>
     </ClCompile>
     <ClCompile Include="hooks\input\input_processor.cpp">
@@ -749,6 +769,9 @@
       <ExcludedFromBuild Condition="'$(Configuration)' != 'Client Debug' And '$(Configuration)' != 'Client Release' And '$(Configuration)' != 'Local SDK Client Debug' And '$(Configuration)' != 'Local SDK Client Release'">true</ExcludedFromBuild>
     </ClCompile>
     <ClCompile Include="UI\modloader_window.cpp">
+      <ExcludedFromBuild Condition="'$(Configuration)' != 'Client Debug' And '$(Configuration)' != 'Client Release' And '$(Configuration)' != 'Local SDK Client Debug' And '$(Configuration)' != 'Local SDK Client Release'">true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="UI\keys_tab.cpp">
       <ExcludedFromBuild Condition="'$(Configuration)' != 'Client Debug' And '$(Configuration)' != 'Client Release' And '$(Configuration)' != 'Local SDK Client Debug' And '$(Configuration)' != 'Local SDK Client Release'">true</ExcludedFromBuild>
     </ClCompile>
     <ClCompile Include="UI\logging_tab.cpp">

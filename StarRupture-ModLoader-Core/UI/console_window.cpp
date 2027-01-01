@@ -9,6 +9,8 @@
 #include "console/console_commands.h"
 #include "hooks/game/console_command/console_command.h"
 #include "hooks/input/keybind_registry.h"
+#include "hooks/input/loader_keys.h"
+#include <atomic>
 #include <cstring>
 #include <memory>
 #include <mutex>
@@ -30,7 +32,7 @@ namespace UI::ConsoleWindow
 
     static bool        s_isOpen      = false;
     static bool        s_focusInput  = false;   // grab focus on the frame after opening
-    static EModKey     s_openKey     = EModKey::Tilde;
+    static std::atomic<EModKey> s_openKey{ EModKey::Tilde };   // the key part of the open key, for the typing exemption
     static char        s_openKeyName[32] = "Tilde";
     static wchar_t     s_iniPath[MAX_PATH] = {};
 
@@ -182,35 +184,36 @@ namespace UI::ConsoleWindow
         else          Open();
     }
 
+    // The open key was set or rebound. While the console is open the typing
+    // exemption moves with it, so the new key closes the console from the prompt.
+    static void OpenKeyChanged(const char* combo)
+    {
+        const EModKey key = Hooks::Input::LoaderKeys::CurrentKey(Hooks::Input::LoaderKeys::Which::Console);
+        const EModKey old = s_openKey.exchange(key);
+        if (s_isOpen)
+        {
+            Hooks::Input::SetTypingExempt(old, false);
+            Hooks::Input::SetTypingExempt(key, true);
+        }
+        strncpy_s(s_openKeyName, combo, _TRUNCATE);
+    }
+
     void Load(const wchar_t* iniPath)
     {
         if (iniPath)
             wcsncpy_s(s_iniPath, iniPath, _TRUNCATE);
 
-        wchar_t keyW[32] = {};
-        GetPrivateProfileStringW(L"Console", L"OpenKey", L"Tilde", keyW, 32, s_iniPath);
-        char keyBuf[32] = {};
-        for (int i = 0; i < 31 && keyW[i]; ++i)
-            keyBuf[i] = static_cast<char>(keyW[i]);
-
-        EModKey key = Hooks::Input::NameToModKey(keyBuf);
-        if (key == EModKey::Unknown)
-        {
-            key = EModKey::Tilde;
-            strcpy_s(keyBuf, "Tilde");
-        }
-        s_openKey = key;
-        strncpy_s(s_openKeyName, keyBuf, _TRUNCATE);
-
         // Registered unconditionally; the callback is inert while disabled, so
-        // toggling the setting takes effect without re-registering.
-        Hooks::Input::RegisterKeybind(s_openKey, EModKeyEvent::Pressed,
-            [](EModKey, EModKeyEvent) { UI::ConsoleWindow::Toggle(); });
+        // toggling the setting takes effect without re-registering. The key
+        // is [Console] OpenKey, Tilde unless set, and can be rebound live.
+        Hooks::Input::LoaderKeys::Init(Hooks::Input::LoaderKeys::Which::Console, s_iniPath,
+            [](EModKey, EModKeyEvent) { UI::ConsoleWindow::Toggle(); },
+            &OpenKeyChanged);
 
         ModLoaderLogger::LogInfo(
             L"[Console] Developer console ready, open key '%S' (EModKey=%d, VK=0x%02X)",
             s_openKeyName,
-            static_cast<int>(s_openKey),
+            static_cast<int>(s_openKey.load()),
             Hooks::Input::ModKeyToVK(s_openKey));
 
         Hooks::ConsoleCommand::Resolve();

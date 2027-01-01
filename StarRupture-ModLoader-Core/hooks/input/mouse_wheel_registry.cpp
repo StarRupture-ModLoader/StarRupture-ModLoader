@@ -1,11 +1,14 @@
 #include "pch.h"
 #include "mouse_wheel_registry.h"
+#include "keybind_registry.h"
+#include "key_hold.h"
 #include "logging/logger.h"
 #include "plugins/plugin_call_gate.h"
 #include "plugins/plugin_guard.h"
 
 #include <windows.h>
 #include <windowsx.h>
+#include <atomic>
 #include <mutex>
 #include <algorithm>
 #include <vector>
@@ -24,6 +27,7 @@ namespace Hooks::MouseWheel
 
 	static std::mutex         s_mutex;
 	static std::vector<Entry> s_entries;
+	static std::atomic<uint32_t> s_revision{0};   // bumped by every change to s_entries
 
 	static HMODULE ModuleOf(const void* address)
 	{
@@ -58,6 +62,7 @@ namespace Hooks::MouseWheel
 			}
 		}
 		s_entries.push_back({ callback, userData, owner });
+		++s_revision;
 		ModLoaderLogger::LogDebug(L"[MouseWheel] Registered callback %p (%zu total)",
 		                          reinterpret_cast<const void*>(callback), s_entries.size());
 	}
@@ -72,6 +77,7 @@ namespace Hooks::MouseWheel
 			if (it->callback == callback && it->userData == userData)
 			{
 				s_entries.erase(it);
+				++s_revision;
 				ModLoaderLogger::LogDebug(L"[MouseWheel] Unregistered callback %p (%zu left)",
 				                          reinterpret_cast<const void*>(callback), s_entries.size());
 				return;
@@ -94,19 +100,41 @@ namespace Hooks::MouseWheel
 			else ++it;
 		}
 		if (dropped)
+		{
+			++s_revision;
 			ModLoaderLogger::LogDebug(L"[MouseWheel] Dropped %zu wheel handler(s) of an unloading plugin", dropped);
+		}
 	}
 
 	void Shutdown()
 	{
 		std::lock_guard<std::mutex> lock(s_mutex);
 		s_entries.clear();
+		++s_revision;
+	}
+
+	uint32_t GetRevision()
+	{
+		return s_revision.load();
 	}
 
 	int GetRegistrationCount()
 	{
 		std::lock_guard<std::mutex> lock(s_mutex);
 		return static_cast<int>(s_entries.size());
+	}
+
+	void EnumerateWheelHandlers(std::vector<WheelHandlerInfo>& out)
+	{
+		out.clear();
+
+		// Before s_mutex: it locks the plugin list.
+		const std::vector<Hooks::Input::PluginModuleName> plugins = Hooks::Input::GetPluginModuleNames();
+
+		std::lock_guard<std::mutex> lock(s_mutex);
+		out.reserve(s_entries.size());
+		for (const Entry& e : s_entries)
+			out.push_back({ Hooks::Input::OwnerNameOfModule(e.owner, plugins) });
 	}
 
 	// GetKeyState, not GetAsyncKeyState: it is the state as of the message being
@@ -126,6 +154,19 @@ namespace Hooks::MouseWheel
 		if (down(VK_LWIN))     m |= PluginWheelMod_LeftWin;
 		if (down(VK_RWIN))     m |= PluginWheelMod_RightWin;
 		return m;
+	}
+
+	// "Ctrl+Alt+Wheel", the way a declaration writes it, for the held-back log line.
+	static void NoteWheelHeld(const Hooks::Input::KeyHold::View& view, HMODULE owner, uint32_t sidedMods,
+	                          const Hooks::Input::KeyHold::Verdict& verdict)
+	{
+		const uint32_t folded = Hooks::Input::KeyHold::FoldWheelMods(sidedMods);
+		char text[32] = "";
+		if (folded & EModKeyMod_Ctrl)  strcat_s(text, "Ctrl+");
+		if (folded & EModKeyMod_Shift) strcat_s(text, "Shift+");
+		if (folded & EModKeyMod_Alt)   strcat_s(text, "Alt+");
+		strcat_s(text, "Wheel");
+		Hooks::Input::KeyHold::NoteHeld(view, owner, Hooks::Input::WheelComboId(static_cast<EModKeyModifiers>(folded)), text, verdict);
 	}
 
 	bool Dispatch(UINT msg, WPARAM wParam, LPARAM lParam, bool uiCapturing)
@@ -177,8 +218,22 @@ namespace Hooks::MouseWheel
 		ev.screenY     = GET_Y_LPARAM(lParam);
 		ev.uiCapturing = uiCapturing;
 
+		// One view for the whole notch. A handler a mode holds the wheel back from is
+		// skipped, the same as a key; there is no release to pair.
+		const std::shared_ptr<const Hooks::Input::KeyHold::View> view = Hooks::Input::KeyHold::Current();
+		const bool horizontal = msg == WM_MOUSEHWHEEL;
+
 		for (const Entry& e : toCall)
 		{
+			if (view)
+			{
+				const auto verdict = Hooks::Input::KeyHold::JudgeWheelFor(view.get(), e.owner, ev.modifiers, horizontal);
+				if (verdict.held)
+				{
+					NoteWheelHeld(*view, e.owner, ev.modifiers, verdict);
+					continue;
+				}
+			}
 			{
 				// An earlier handler, or an unload, may have removed this one.
 				std::lock_guard<std::mutex> lock(s_mutex);

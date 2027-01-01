@@ -3,6 +3,8 @@
 #include "../../plugins/plugin_interface.h"
 
 #include <windows.h>
+#include <string>
+#include <vector>
 
 // ---------------------------------------------------------------------------
 // Mouse wheel registry (v70, client builds only)
@@ -35,4 +37,19 @@ namespace Hooks::MouseWheel
 
 	// For the debug HUD.
 	int GetRegistrationCount();
+
+	// Changes whenever a handler is added or removed, so a page that lists them
+	// can tell when to look again even when the count stays equal.
+	uint32_t GetRevision();
+
+	// One registered wheel handler, for a page that lists the keys. A handler
+	// carries no key and no text, only the plugin it belongs to (see
+	// Hooks::Input::OwnerNameOfModule for "" and "unknown").
+	struct WheelHandlerInfo
+	{
+		std::string ownerPlugin;
+	};
+
+	// Replaces `out` with one entry per registered handler. Never calls one.
+	void EnumerateWheelHandlers(std::vector<WheelHandlerInfo>& out);
 }

@@ -4,6 +4,7 @@
 #include "plugins/plugin_manager.h"
 #include "logging/logger.h"
 #include "hooks/hook_broker.h"
+#include "UI/global_settings.h"
 
 namespace TestDoubles
 {
@@ -18,6 +19,9 @@ namespace TestDoubles
     std::atomic<bool> gameTextFocused{ false };
     std::atomic<bool> imguiTextActive{ false };
     std::atomic<long> gameTextChecks{ 0 };
+    std::atomic<unsigned> pluginGeneration{ 0 };
+    std::atomic<bool> holdKeysBack{ true };
+    std::atomic<int> warnCount{ 0 };
 
     void SetKeyDown(int vk, bool down)
     {
@@ -67,13 +71,21 @@ namespace Hooks::TextInputFocus
 namespace PluginManager
 {
     HMODULE GetPluginModule(const char*) { return nullptr; }
+    int GetLoadedPluginInfos(const PluginInfo**, int) { return 0; }
+    unsigned GetPluginGeneration() { return TestDoubles::pluginGeneration.load(); }
+}
+
+// The "Hold keys back" setting; tests switch it with TestDoubles::holdKeysBack.
+namespace UI::GlobalSettings
+{
+    bool GetHoldKeysBack() { return TestDoubles::holdKeysBack.load(); }
 }
 
 namespace ModLoaderLogger
 {
     void LogDebug(const wchar_t*, ...) {}
     void LogInfo(const wchar_t*, ...)  {}
-    void LogWarn(const wchar_t*, ...)  {}
+    void LogWarn(const wchar_t*, ...)  { ++TestDoubles::warnCount; }
     void LogError(const wchar_t*, ...) {}
 }
 

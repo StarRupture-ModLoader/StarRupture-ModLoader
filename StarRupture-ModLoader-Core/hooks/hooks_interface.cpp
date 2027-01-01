@@ -35,6 +35,8 @@
 #endif
 #ifdef MODLOADER_CLIENT_BUILD
 #include "hooks/input/keybind_registry.h"
+#include "hooks/input/declared_keys.h"
+#include "hooks/input/key_modes.h"
 #include "hooks/input/mouse_wheel_registry.h"
 #include "hooks/input/input_processor.h"
 #include "UI/plugin_panel_registry.h"
@@ -1175,6 +1177,105 @@ namespace ModLoaderLogger
 		         static_cast<unsigned>(key), static_cast<unsigned>(mods), static_cast<unsigned>(event));
 	}
 
+	// v85. The owner is the plugin DLL the call came from. This interface carries no
+	// plugin context, so the return address is the only identity (see HooksInstallHook);
+	// read here, in the frame the plugin called into. A call from no tracked plugin,
+	// which a tail call can cause by hiding the plugin, is ignored.
+	static HMODULE CallerPluginModule(const void* caller)
+	{
+		return PluginGuard::TrackedModuleOf(caller);
+	}
+
+	static void HooksDeclareKeyUse(const char* combo, const char* description, const char* mode)
+	{
+		const void* const caller = _ReturnAddress();
+		const HMODULE module = CallerPluginModule(caller);
+		if (!module)
+		{
+			static std::atomic<bool> warned{false};
+			if (!warned.exchange(true))
+				LogWarn(L"[HooksInterface] DeclareKeyUse ignored: the call did not come from a loaded plugin (called from %S)",
+				        Hooks::GetCallerModuleName(const_cast<void*>(caller)).c_str());
+			return;
+		}
+		if (Hooks::Input::DeclaredKeys::Declare(module, combo, description, mode) == Hooks::Input::DeclaredKeys::Result::RejectedFirst)
+			LogWarn(L"[HooksInterface] DeclareKeyUse refused for %S: text empty, too long, not made of key names, a bad mode name, or more than %zu keys (further refusals are not logged)",
+			        Hooks::GetCallerModuleName(const_cast<void*>(caller)).c_str(), Hooks::Input::DeclaredKeys::kMaxPerPlugin);
+	}
+
+	static void HooksClearDeclaredKeyUse()
+	{
+		if (const HMODULE module = CallerPluginModule(_ReturnAddress()))
+			Hooks::Input::DeclaredKeys::Clear(module);
+	}
+
+	// The v85 key mode calls. Where a call has an owner it is the plugin DLL the
+	// call came from, found as DeclareKeyUse finds it.
+	static void ModeRefused(const char* what, const char* name)
+	{
+		LogWarn(L"[HooksInterface] %S refused for mode '%S': not a valid name, not this plugin's, or too many modes (further refusals are not logged)",
+		        what, name ? name : "");
+	}
+
+	static void HooksDeclareMode(const char* name, const char* label)
+	{
+		if (const HMODULE module = CallerPluginModule(_ReturnAddress()))
+		{
+			if (Hooks::Input::KeyModes::Declare(module, name, label) == Hooks::Input::KeyModes::Result::RefusedFirst)
+				ModeRefused("DeclareMode", name);
+		}
+	}
+
+	static void HooksSetMode(const char* name, bool on)
+	{
+		if (const HMODULE module = CallerPluginModule(_ReturnAddress()))
+		{
+			if (Hooks::Input::KeyModes::Set(module, name, on) == Hooks::Input::KeyModes::Result::RefusedFirst)
+				ModeRefused("SetMode", name);
+		}
+	}
+
+	static bool HooksIsModeActive(const char* name)
+	{
+		return Hooks::Input::KeyModes::IsActive(name, name && Hooks::Input::KeyModes::IsMenuName(name)
+			? CallerPluginModule(_ReturnAddress()) : nullptr);
+	}
+
+	static void HooksRegisterOnModeChanged(const char* name, PluginModeChangedCallback callback, void* userData)
+	{
+		Hooks::Input::KeyModes::RegisterChanged(name, callback, userData);
+	}
+
+	static void HooksUnregisterOnModeChanged(PluginModeChangedCallback callback, void* userData)
+	{
+		Hooks::Input::KeyModes::UnregisterChanged(callback, userData);
+	}
+
+	// v85 hold-back slots. A declaration that is refused is logged once per plugin by the callee.
+	static void HooksDeclareFullTakeover(const char* mode)
+	{
+		if (const HMODULE module = CallerPluginModule(_ReturnAddress()))
+		{
+			if (Hooks::Input::KeyModes::DeclareFull(module, mode) == Hooks::Input::KeyModes::Result::RefusedFirst)
+				ModeRefused("DeclareFullTakeover", mode);
+		}
+	}
+
+	static void HooksDeclareSharedKey(const char* combo, const char* otherMod)
+	{
+		if (const HMODULE module = CallerPluginModule(_ReturnAddress()))
+		{
+			if (Hooks::Input::DeclaredKeys::DeclareShared(module, combo, otherMod) == Hooks::Input::DeclaredKeys::Result::RejectedFirst)
+				LogWarn(L"[HooksInterface] DeclareSharedKey refused: text empty, too long, not made of key names, or too many (further refusals are not logged)");
+		}
+	}
+
+	// IsKeyHeld with the caller known, so a key held back from it reads as released. An unknown caller reads as before.
+	static bool HooksIsKeyHeld(const char* keyName)
+	{
+		return Hooks::Input::IsKeyHeldFor(keyName, CallerPluginModule(_ReturnAddress()));
+	}
+
 	// Input sub-interface struct (v15, extended v28/v29)
 	static IPluginInputEvents g_inputEvents = {
 		HooksRegisterKeybind,
@@ -1185,7 +1286,17 @@ namespace ModLoaderLogger
 		HooksUnregisterKeybindCombo,  // v28
 		Hooks::MouseWheel::Register,  // v70
 		Hooks::MouseWheel::Unregister, // v70
-		Hooks::Input::IsKeyHeld        // v72
+		HooksIsKeyHeld,                // v72
+		HooksDeclareKeyUse,            // v85
+		HooksClearDeclaredKeyUse,      // v85
+		HooksDeclareMode,              // v85
+		HooksSetMode,                  // v85
+		HooksIsModeActive,             // v85
+		HooksRegisterOnModeChanged,    // v85
+		HooksUnregisterOnModeChanged,  // v85
+		HooksDeclareFullTakeover,      // v85, offset 128
+		HooksDeclareSharedKey,         // v85, offset 136
+		Hooks::Input::IsKeyInputLive   // v85, offset 144
 	};
 
 	// --- UI sub-interface wrappers (v15, client only) ---

@@ -15,5 +15,15 @@ static_assert(PLUGIN_OPT_OFFSET_HOST_DENIED == offsetof(IPluginNetworkChannel, I
 static_assert(PLUGIN_OPT_OFFSET_SEND_TO_SERVER_PLUGIN == offsetof(IPluginNetworkChannel, SendPacketToServerPlugin), "SendPacketToServerPlugin offset");
 static_assert(PLUGIN_OPT_OFFSET_SEND_TO_CLIENT_PLUGIN == offsetof(IPluginNetworkChannel, SendPacketToClientPlugin), "SendPacketToClientPlugin offset");
 static_assert(PLUGIN_OPT_OFFSET_PARAM_BLOCKS == offsetof(IPluginHooks, ParamBlocks), "ParamBlocks offset");
+static_assert(PLUGIN_OPT_OFFSET_DECLARE_KEY_USE == offsetof(IPluginInputEvents, DeclareKeyUse), "DeclareKeyUse offset");
+static_assert(PLUGIN_OPT_OFFSET_CLEAR_DECLARED_KEY_USE == offsetof(IPluginInputEvents, ClearDeclaredKeyUse), "ClearDeclaredKeyUse offset");
+static_assert(PLUGIN_OPT_OFFSET_DECLARE_MODE == offsetof(IPluginInputEvents, DeclareMode), "DeclareMode offset");
+static_assert(PLUGIN_OPT_OFFSET_SET_MODE == offsetof(IPluginInputEvents, SetMode), "SetMode offset");
+static_assert(PLUGIN_OPT_OFFSET_IS_MODE_ACTIVE == offsetof(IPluginInputEvents, IsModeActive), "IsModeActive offset");
+static_assert(PLUGIN_OPT_OFFSET_REGISTER_MODE_CHANGED == offsetof(IPluginInputEvents, RegisterOnModeChanged), "RegisterOnModeChanged offset");
+static_assert(PLUGIN_OPT_OFFSET_UNREGISTER_MODE_CHANGED == offsetof(IPluginInputEvents, UnregisterOnModeChanged), "UnregisterOnModeChanged offset");
+static_assert(PLUGIN_OPT_OFFSET_DECLARE_FULL_TAKEOVER == offsetof(IPluginInputEvents, DeclareFullTakeover), "DeclareFullTakeover offset");
+static_assert(PLUGIN_OPT_OFFSET_DECLARE_SHARED_KEY == offsetof(IPluginInputEvents, DeclareSharedKey), "DeclareSharedKey offset");
+static_assert(PLUGIN_OPT_OFFSET_IS_KEY_INPUT_LIVE == offsetof(IPluginInputEvents, IsKeyInputLive), "IsKeyInputLive offset");
 static_assert(PLUGIN_OPTIONAL_INTERFACE == PLUGIN_INTERFACE_VERSION_MAX, "the host build has every accessor");
 #include "opt_checks.h"

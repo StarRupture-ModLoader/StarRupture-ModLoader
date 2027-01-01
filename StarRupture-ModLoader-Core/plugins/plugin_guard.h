@@ -100,6 +100,10 @@ namespace PluginGuard
 	// The module an address lives in, or null when it is in none.
 	HMODULE ModuleOf(const void* address);
 
+	// The module of a tracked plugin that `address` lives in; null for the loader
+	// itself, any other module, or none.
+	HMODULE TrackedModuleOf(const void* address);
+
 	// Denied = the joined server's host turned the plugin off as a whole: the
 	// loader skips its draws and presses; it still ticks. IsOff, Invoke and
 	// Call take no notice, so ticks, key releases and other callbacks run. Only
@@ -113,6 +117,10 @@ namespace PluginGuard
 	// is listed. Returns the modules that were not denied before and are now;
 	// *switched is true when any tracked plugin went either way. Any thread.
 	std::vector<HMODULE> SetDenied(const std::vector<std::string>& names, bool* switched = nullptr);
+
+	// Changes whenever a plugin is tracked or untracked or the denied names change, so a
+	// cache built from them can tell when to look again. Any thread.
+	uint32_t Revision();
 
 	// What the player reads where a denied plugin is turned away.
 	inline constexpr const char* kDeniedReason =

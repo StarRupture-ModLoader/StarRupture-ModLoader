@@ -979,6 +979,7 @@ static void RebuildFontAtlas(bool initialSetup)
 			static const ImWchar s_iconRange[] =
 			{
 				0xE429, 0xE429, // tune                     (Config)
+				0xE312, 0xE312, // keyboard                 (Keys)
 				0xE40A, 0xE40A, // palette                  (Theme)
 				0xE88E, 0xE88E, // info                     (About)
 				0xE87B, 0xE87B, // extension                (Plugins)

@@ -14,7 +14,10 @@
 #include "../hooks/game/game_menu/game_menu_registry.h"
 #include "../hooks/input/input_processor.h"
 #include "../hooks/input/input_hook.h"
+#include "../hooks/input/key_modes.h"
+#include "../hooks/input/key_hold.h"
 #include "../hooks/input/keybind_registry.h"
+#include "../hooks/input/loader_keys.h"
 #include "../hooks/input/mouse_wheel_registry.h"
 #include "../plugins/reload_policy.h"
 #include "../UI/admin_prompt_window.h"
@@ -38,7 +41,6 @@
 #include "../memory_scanner/version_map.h"
 
 static bool         s_imguiEnabled = true;
-static EModKey      s_openKey      = EModKey::F2;
 
 // The PAUSE_MENU and CURSOR_UP UI-state bits, read from the atomics the tick
 // publishes them through (UIState::Publish is composed from the same two).
@@ -123,18 +125,11 @@ void InitClientUI()
     {
         UI::GlobalSettings::Load(iniPath.c_str());
 
-        // Read open-key; default F2. Key names are ASCII so wchar cast is safe.
-        wchar_t openKeyW[32] = L"F2";
-        GetPrivateProfileStringW(L"UI", L"OpenKey", L"F2", openKeyW, 32, iniPath.c_str());
-        char openKeyBuf[32] = {};
-        for (int i = 0; i < 31 && openKeyW[i]; ++i)
-            openKeyBuf[i] = static_cast<char>(openKeyW[i]);
-
-        s_openKey = Hooks::Input::NameToModKey(openKeyBuf);
-        if (s_openKey == EModKey::Unknown) s_openKey = EModKey::F2;
-        UI::Overlay::SetOpenKeyName(openKeyBuf);
-        Hooks::Input::RegisterKeybind(s_openKey, EModKeyEvent::Pressed,
-            [](EModKey, EModKeyEvent) { UI::ModLoaderWindow::Toggle(); });
+        // The key that opens this window: [UI] OpenKey, F2 unless set. It can be
+        // rebound while the game runs; the bar's hint follows it.
+        Hooks::Input::LoaderKeys::Init(Hooks::Input::LoaderKeys::Which::Overlay, iniPath.c_str(),
+            [](EModKey, EModKeyEvent) { UI::ModLoaderWindow::Toggle(); },
+            &UI::Overlay::SetOpenKeyName);
 
         // A row in the game's own main menu and pause menu, sitting between
         // OPTIONS and CREDITS. The open key above is the fast way in once you
@@ -308,10 +303,14 @@ void InitClientUI()
         SDK::UWorld* currentWorld = SdkGlobals::GetWorld();
         SDK::APlayerController* pc = currentWorld
             ? SDK::UGameplayStatics::GetPlayerController(currentWorld, 0) : nullptr;
-        // The menu layer is read only while a plugin wants it.
+        // The menu layer is read only while a plugin wants it: a registration for a
+        // menu bit, or a key mode under menu that a plugin declared or asked about.
         bool     buildMenuActive = false;
         uint64_t menuBits        = 0;
-        if (pc && UIState::MenuReadWanted())
+        const bool menuReadWanted = UIState::MenuReadWanted()
+            || (!UIState::MenuReadDisabled() && Hooks::Input::KeyModes::MenuReadWanted());
+        const bool menuRead = pc && menuReadWanted;
+        if (menuRead)
             menuBits = Hooks::GameMenu::ReadMenuLayer(pc, &buildMenuActive);
 
         // Whether a game screen has the mouse cursor up, for the ImGui host's
@@ -337,6 +336,12 @@ void InitClientUI()
         if (Hooks::GameMenu::IsPauseMenuOpen())    uiState |= PLUGIN_UI_PAUSE_MENU;
         if (Hooks::GameMenu::IsGameCursorShown())  uiState |= PLUGIN_UI_CURSOR_UP;
         UIState::Publish(uiState);
+
+        // The key modes the loader owns, from the same bits, then the changes to the
+        // plugins that asked to hear of them.
+        Hooks::Input::KeyModes::FeedLoaderState(uiState, menuRead, ShouldCaptureInputNow());
+        Hooks::Input::KeyModes::Tick();
+        Hooks::Input::KeyHold::Refresh();   // the view the key dispatcher judges by, when anything it reads changed
 
         // Whether a game menu widget is under the cursor, for the widgets that
         // take the mouse only where none is. Read only while one is on screen;

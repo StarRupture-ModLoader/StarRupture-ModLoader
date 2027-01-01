@@ -8,6 +8,11 @@
 // touching the real desktop. Key messages go straight to the registry's
 // ProcessWindowMessage, as the overlay's window procedure hands them over.
 #include "hooks/input/keybind_registry.h"
+#include "hooks/input/loader_keys.h"
+#include "hooks/input/declared_keys.h"
+#include "hooks/input/key_modes.h"
+#include "hooks/input/key_hold_rules.h"
+#include "hooks/input/key_hold.h"
 #include "plugins/plugin_guard.h"
 #include "utils/game_thread_dispatch.h"
 #include "plugins/plugin_timing.h"
@@ -59,6 +64,7 @@ void operator delete(void* p) noexcept { std::free(p); }
 void operator delete(void* p, size_t) noexcept { std::free(p); }
 
 using Hooks::Input::IsKeyHeld;
+using Hooks::Input::IsKeyHeldFor;
 using Hooks::Input::ProcessWindowMessage;
 using TestDoubles::SetKeyDown;
 
@@ -1379,6 +1385,1337 @@ static void PluginTimingMath()
     PluginGuard::Untrack(self);
 }
 
+// ---------------------------------------------------------------------------
+// DeclaredKeys (v85): keys a plugin says it reads itself. The owner is only a
+// module handle here, so two made-up ones stand for two plugins.
+// ---------------------------------------------------------------------------
+static const HMODULE kPluginA = reinterpret_cast<HMODULE>(0x1000);
+static const HMODULE kPluginB = reinterpret_cast<HMODULE>(0x2000);
+
+static size_t DeclaredCount(HMODULE owner)
+{
+    size_t n = 0;
+    for (const auto& e : Hooks::Input::DeclaredKeys::Snapshot())
+        n += e.owner == owner;
+    return n;
+}
+
+static void DeclaredKeysCollapse()
+{
+    using namespace Hooks::Input::DeclaredKeys;
+    Clear(kPluginA);
+    const uint32_t rev = Revision();
+    CHECK(Declare(kPluginA, "Alt+Wheel", "Zooms.") == Result::Added);
+    CHECK(Revision() != rev);
+    CHECK(Declare(kPluginA, "alt + wheel", "Zooms the minimap.") == Result::Replaced);
+    CHECK(Declare(kPluginA, "ALT+MouseWheel", "Zooms it.") == Result::Replaced);
+    CHECK(DeclaredCount(kPluginA) == 1);
+    const auto all = Snapshot();
+    CHECK(!all.empty() && all.back().description == "Zooms it.");
+    CHECK(!all.empty() && all.back().combo == "ALT+MouseWheel");   // the text as written, for display
+    CHECK(Declare(kPluginA, "Ctrl+Alt+Wheel", "Other.") == Result::Added);
+    CHECK(DeclaredCount(kPluginA) == 2);
+    // The same combination from another plugin is its own entry.
+    CHECK(Declare(kPluginB, "Alt+Wheel", "Scrolls.") == Result::Added);
+    CHECK(DeclaredCount(kPluginB) == 1);
+    Clear(kPluginA);
+    Clear(kPluginB);
+}
+
+static void DeclaredKeysClearAndUnload()
+{
+    using namespace Hooks::Input::DeclaredKeys;
+    Clear(kPluginA);
+    Clear(kPluginB);
+    Declare(kPluginA, "R", "One.");
+    Declare(kPluginA, "Ctrl+Click", "Two.");
+    Declare(kPluginB, "R", "Three.");
+
+    Clear(kPluginA);
+    CHECK(DeclaredCount(kPluginA) == 0);
+    CHECK(DeclaredCount(kPluginB) == 1);
+
+    Declare(kPluginA, "R", "Again.");
+    const uint32_t rev = Revision();
+    Clear(kPluginA);
+    Declare(kPluginA, "R", "Again.");
+    Hooks::Input::ForgetModule(kPluginB);   // the unload path
+    CHECK(DeclaredCount(kPluginB) == 0);
+    CHECK(DeclaredCount(kPluginA) == 1);
+    CHECK(Revision() != rev);
+    Hooks::Input::ForgetModule(kPluginA);
+    CHECK(Snapshot().empty());
+    CHECK(Hooks::Input::EnumerateDeclaredKeys().empty());
+}
+
+static void DeclaredKeysLimits()
+{
+    using namespace Hooks::Input::DeclaredKeys;
+    Clear(kPluginA);
+    CHECK(Declare(kPluginA, nullptr, "x") == Result::RejectedFirst);   // null-safe, no throw
+    CHECK(Declare(kPluginA, "R", nullptr) == Result::Rejected);        // the warning comes once per plugin
+    CHECK(Declare(kPluginA, "", "x") == Result::Rejected);
+    CHECK(Declare(kPluginA, "R", "") == Result::Rejected);
+    CHECK(Declare(kPluginA, " + ", "x") == Result::Rejected);          // no key in it
+    CHECK(Declare(kPluginA, "Ctrl", "x") == Result::Rejected);         // modifiers alone are not a key
+    CHECK(Declare(kPluginA, "Shift+Alt", "x") == Result::Rejected);
+    CHECK(Declare(kPluginB, "R", nullptr) == Result::RejectedFirst);   // another plugin has its own warning
+    CHECK(Declare(nullptr, "R", "x") == Result::RejectedFirst);
+    CHECK(Declare(kPluginA, std::string(kMaxComboLength + 1, 'a').c_str(), "x") == Result::Rejected);
+    CHECK(Declare(kPluginA, "R", std::string(kMaxDescriptionLength + 1, 'a').c_str()) == Result::Rejected);
+    CHECK(DeclaredCount(kPluginA) == 0);
+    const std::string longestCombo = "R" + std::string(kMaxComboLength - 1, ' ');   // spaces are dropped
+    CHECK(Declare(kPluginA, longestCombo.c_str(), std::string(kMaxDescriptionLength, 'b').c_str()) == Result::Added);
+    Clear(kPluginA);
+
+    // 26 plain letters, 26 with Ctrl, 12 with Shift: 64 different combinations.
+    const auto combo = [](size_t i)
+    {
+        const char* prefix = i < 26 ? "" : i < 52 ? "Ctrl+" : "Shift+";
+        return std::string(prefix) + static_cast<char>('A' + i % 26);
+    };
+    for (size_t i = 0; i < kMaxPerPlugin; ++i)
+        CHECK(Declare(kPluginA, combo(i).c_str(), "x") == Result::Added);
+    CHECK(Declare(kPluginA, "Alt+A", "x") == Result::Rejected);
+    CHECK(Declare(kPluginA, "A", "Replaced at the limit.") == Result::Replaced);   // replacing is not adding
+    CHECK(DeclaredCount(kPluginA) == kMaxPerPlugin);
+    CHECK(Declare(kPluginB, "Alt+A", "x") == Result::Added);           // the limit is per plugin
+
+    Hooks::Input::ForgetModule(kPluginA);   // forgets the warning too
+    CHECK(Declare(kPluginA, "", "x") == Result::RejectedFirst);
+    Hooks::Input::ForgetModule(kPluginA);
+    Hooks::Input::ForgetModule(kPluginB);
+    CHECK(Snapshot().empty());
+}
+
+// Words the registry does not spell that way are refused, so a declaration
+// always compares equal to the registered key it means.
+static void DeclaredKeysNeedRegistryNames()
+{
+    using namespace Hooks::Input::DeclaredKeys;
+    Clear(kPluginA);
+    CHECK(Declare(kPluginA, "Space", "x") == Result::RejectedFirst);   // the registry says SpaceBar
+    CHECK(Declare(kPluginA, "Esc", "x") == Result::Rejected);          // Escape
+    CHECK(Declare(kPluginA, "1", "x") == Result::Rejected);            // One
+    CHECK(Declare(kPluginA, "Alt+Whel", "x") == Result::Rejected);
+    CHECK(DeclaredCount(kPluginA) == 0);
+    CHECK(Declare(kPluginA, "SpaceBar", "x") == Result::Added);
+    CHECK(Declare(kPluginA, "ctrl + escape", "x") == Result::Added);
+    CHECK(Declare(kPluginA, "Alt+Wheel", "x") == Result::Added);
+    CHECK(Declare(kPluginA, "Shift+RightClick", "x") == Result::Added);
+    CHECK(DeclaredCount(kPluginA) == 4);
+    Clear(kPluginA);
+}
+
+// Who owns a call: a tracked plugin's own address gives its module; the loader's
+// image (here the test program, once nothing is tracked) and any other module give none.
+static void DeclareOwnerIsATrackedPlugin()
+{
+    const HMODULE self = GetModuleHandleW(nullptr);
+    const void* const own = reinterpret_cast<const void*>(&DeclareOwnerIsATrackedPlugin);
+    const void* const other = reinterpret_cast<const void*>(&GetTickCount);   // a system DLL
+
+    CHECK(PluginGuard::TrackedModuleOf(own) == nullptr);            // nothing tracked: like the loader's own code
+    PluginGuard::Track(self, "A");
+    CHECK(PluginGuard::TrackedModuleOf(own) == self);
+    CHECK(PluginGuard::TrackedModuleOf(other) == nullptr);          // a module no plugin owns
+    CHECK(PluginGuard::TrackedModuleOf(nullptr) == nullptr);
+    PluginGuard::Untrack(self);
+    CHECK(PluginGuard::TrackedModuleOf(own) == nullptr);
+}
+
+// The "Blocks game" mark comes from the blocking map by combination, whichever
+// mod's registration it is on; and the declared list names an owner no plugin
+// list knows as "unknown".
+static void ListingReadsBlockingAndOwners()
+{
+    Reset();
+    Hooks::Input::RegisterKeybindByName("Ctrl+K", EModKeyEvent::Pressed, OnGate);
+    Hooks::Input::RegisterKeybindByName("L", EModKeyEvent::Pressed, OnGate);
+    SetComboBlocking("Other|Controls|Key", "Ctrl+K", true);   // another mod asked for it
+
+    std::vector<Hooks::Input::RegistrationInfo> list;
+    Hooks::Input::EnumerateRegistrations(list);
+    const auto find = [&list](const char* combo) -> const Hooks::Input::RegistrationInfo*
+    {
+        for (const auto& r : list)
+            if (r.combo == combo) return &r;
+        return nullptr;
+    };
+    CHECK(find("Ctrl+K") && find("Ctrl+K")->blocking);
+    CHECK(find("L") && !find("L")->blocking);
+
+    SetComboBlocking("Other|Controls|Key", "Ctrl+K", false);
+    Hooks::Input::EnumerateRegistrations(list);
+    CHECK(find("Ctrl+K") && !find("Ctrl+K")->blocking);
+
+    using namespace Hooks::Input::DeclaredKeys;
+    Clear(kPluginA);
+    CHECK(Declare(kPluginA, "F7", "Does a thing.") == Result::Added);   // a module that is no loaded plugin
+    const auto declared = Hooks::Input::EnumerateDeclaredKeys();
+    CHECK(declared.size() == 1 && declared[0].ownerPlugin == "unknown" && declared[0].combo == "F7");
+    Clear(kPluginA);
+    Hooks::Input::ForgetModule(GetModuleHandleW(nullptr));
+    Reset();
+}
+
+// The page refreshes on this number, so any change must move it, even one that
+// leaves every count where it was.
+static void RegistrationRevisionMoves()
+{
+    const uint32_t start = Hooks::Input::GetRegistrationRevision();
+    Hooks::Input::RegisterKeybindByName("F7", EModKeyEvent::Pressed, OnGate);
+    const uint32_t added = Hooks::Input::GetRegistrationRevision();
+    CHECK(added != start);
+    Hooks::Input::UnregisterKeybindByName("F7", EModKeyEvent::Pressed, OnGate);
+    Hooks::Input::RegisterKeybindByName("F8", EModKeyEvent::Pressed, OnGate);   // same count, other key
+    CHECK(Hooks::Input::GetRegistrationRevision() != added);
+    const uint32_t before = Hooks::Input::GetRegistrationRevision();
+    SetComboBlocking("Test|Controls|Key", "F8", true);
+    CHECK(Hooks::Input::GetRegistrationRevision() != before);
+    SetComboBlocking("Test|Controls|Key", "F8", false);
+    const uint32_t quiet = Hooks::Input::GetRegistrationRevision();
+    SetComboBlocking("Test|Controls|Key", "F8", false);                          // nothing to remove
+    CHECK(Hooks::Input::GetRegistrationRevision() == quiet);
+    Hooks::Input::UnregisterKeybindByName("F8", EModKeyEvent::Pressed, OnGate);
+    CHECK(Hooks::Input::GetRegistrationRevision() != quiet);
+}
+
+// ---------------------------------------------------------------------------
+// Key modes (v85): named on/off states a declared key is tied to.
+// ---------------------------------------------------------------------------
+static std::vector<std::string> g_modeCalls;
+static void OnMode(const char* mode, bool on, void*) { g_modeCalls.push_back(std::string(mode) + (on ? "+" : "-")); }
+static bool Heard(const char* call) { for (const auto& c : g_modeCalls) if (c == call) return true; return false; }
+
+static void KeyModeNames()
+{
+    using namespace Hooks::Input::KeyModes;
+    CHECK(IsValidName("camera.editor") && IsValidName("build-menu") && IsValidName("a_b.c1"));
+    CHECK(!IsValidName("") && !IsValidName("Editor") && !IsValidName("a..b") && !IsValidName(".a") && !IsValidName("a."));
+    CHECK(!IsValidName("a b") && !IsValidName(std::string(49, 'a')) && IsValidName(std::string(48, 'a')));
+    CHECK(ParentOf("building.replace.hold") == "building.replace" && ParentOf("world").empty());
+    CHECK(IsAncestor("building", "building.drag") && !IsAncestor("building", "buildings") && !IsAncestor("a", "a"));
+    CHECK(RootKindOf("menu.map") == RootKind::Loader && RootKindOf("drone.x") == RootKind::Shared && RootKindOf("editor") == RootKind::Mod);
+}
+
+static void KeyModeOwnership()
+{
+    using namespace Hooks::Input::KeyModes;
+    CHECK(Declare(kPluginA, "editor", "Editor") == Result::Ok);
+    CHECK(Declare(kPluginA, "editor", "The editor") == Result::Ok);            // same owner: the label changes
+    CHECK(Declare(kPluginB, "editor.child", "x") != Result::Ok);                // nobody declares under another's root
+    CHECK(Declare(kPluginB, "editor", "x") != Result::Ok);
+    CHECK(Declare(kPluginA, "world", "x") != Result::Ok);                       // the loader's names
+    CHECK(Declare(kPluginA, "menu.map", "x") != Result::Ok);
+    CHECK(Declare(kPluginA, "building", "x") != Result::Ok);                    // the shared roots exist already
+    CHECK(Declare(kPluginA, "Bad Name", "x") != Result::Ok);
+    CHECK(Declare(kPluginA, "building.hold", "Holding") == Result::Ok);         // any mod may declare children
+    CHECK(Declare(kPluginB, "building.drag", "Dragging") == Result::Ok);
+    CHECK(Declare(kPluginB, "building.hold", "x") != Result::Ok);               // but a child has one owner
+    CHECK(Set(kPluginB, "editor", true) != Result::Ok);                         // only the owner switches
+    CHECK(!IsActive("editor", nullptr));
+    CHECK(Set(kPluginA, "editor", true) == Result::Ok && IsActive("editor", nullptr));
+    CHECK(!IsActive("nothing.here", nullptr) && !IsActive("", nullptr) && !IsActive(nullptr, nullptr));
+    Hooks::Input::ForgetModule(kPluginA);
+    Hooks::Input::ForgetModule(kPluginB);
+    CHECK(!IsActive("editor", nullptr));
+    CHECK(Declare(kPluginB, "editor", "Now mine") == Result::Ok);               // freed with its owner
+    Hooks::Input::ForgetModule(kPluginB);
+}
+
+static void KeyModeParentsAndSiblings()
+{
+    using namespace Hooks::Input::KeyModes;
+    Declare(kPluginA, "cam.editor", "Editor");
+    Declare(kPluginA, "cam.playback", "Playback");
+    Declare(kPluginA, "other", "Other");
+    Declare(kPluginA, "second", "Second");
+    Set(kPluginA, "cam.editor", true);
+    CHECK(IsActive("cam", nullptr) && IsActive("cam.editor", nullptr));         // a mode on counts its parents on
+    Set(kPluginA, "cam.playback", true);
+    CHECK(IsActive("cam.playback", nullptr) && !IsActive("cam.editor", nullptr));   // siblings of one parent exclude
+    Set(kPluginA, "other", true);
+    Set(kPluginA, "second", true);
+    CHECK(IsActive("other", nullptr) && IsActive("second", nullptr) && IsActive("cam.playback", nullptr));   // root-level modes are not siblings
+    Set(kPluginA, "cam.playback", false);
+    CHECK(!IsActive("cam", nullptr));
+    Hooks::Input::ForgetModule(kPluginA);
+}
+
+static void KeyModeSharedRoots()
+{
+    using namespace Hooks::Input::KeyModes;
+    CHECK(!IsActive("building", nullptr) && !IsActive("drone", nullptr));
+    Set(kPluginA, "building", true);
+    Set(kPluginB, "building", true);
+    Set(kPluginA, "building", false);
+    CHECK(IsActive("building", nullptr));                                       // on while any reporter says on
+    Set(kPluginB, "building", false);
+    CHECK(!IsActive("building", nullptr));
+    Declare(kPluginA, "building.hold", "Holding");
+    Declare(kPluginA, "building.replace", "Replacing");
+    Set(kPluginA, "building.hold", true);
+    CHECK(IsActive("building", nullptr));                                       // or any child is
+    Set(kPluginA, "building.replace", true);
+    CHECK(!IsActive("building.hold", nullptr) && IsActive("building.replace", nullptr));
+    Hooks::Input::ForgetModule(kPluginA);
+    CHECK(!IsActive("building", nullptr));                                      // its vote and children go with it
+    Set(kPluginB, "drone", true);
+    Hooks::Input::ForgetModule(kPluginB);
+    CHECK(!IsActive("drone", nullptr));
+}
+
+static void KeyModeCallbacksAndUnload()
+{
+    using namespace Hooks::Input::KeyModes;
+    g_modeCalls.clear();
+    Declare(kPluginA, "ed", "Ed");
+    RegisterChanged("ed", OnMode, nullptr);
+    Tick();
+    CHECK(g_modeCalls.empty());
+    Set(kPluginA, "ed", true);
+    Set(kPluginA, "ed", false);
+    Set(kPluginA, "ed", true);
+    CHECK(g_modeCalls.empty());                                                 // nothing runs inside SetMode
+    Tick();
+    CHECK(g_modeCalls.size() == 1 && g_modeCalls[0] == "ed+");                  // the state the tick ended in, once
+    Tick();
+    CHECK(g_modeCalls.size() == 1);
+    Set(kPluginA, "ed", false);
+    Set(kPluginA, "ed", true);
+    Tick();
+    CHECK(g_modeCalls.size() == 1);                                             // flipped and back inside a tick: no change
+    Hooks::Input::ForgetModule(kPluginA);                                       // unload with the mode on
+    CHECK(!IsActive("ed", nullptr));
+    Tick();
+    CHECK(g_modeCalls.size() == 2 && g_modeCalls[1] == "ed-");                  // the "off" is delivered
+    UnregisterChanged(OnMode, nullptr);
+    g_modeCalls.clear();
+    RegisterChanged("*", OnMode, nullptr);
+    Declare(kPluginB, "x", "X");
+    Set(kPluginB, "x", true);
+    Tick();
+    CHECK(Heard("x+"));
+    UnregisterChanged(OnMode, nullptr);
+    Hooks::Input::ForgetModule(kPluginB);
+    Tick();
+}
+
+static void KeyModeLoaderState()
+{
+    using namespace Hooks::Input::KeyModes;
+    FeedLoaderState(PLUGIN_UI_IN_GAMEPLAY | PLUGIN_UI_MAP | PLUGIN_UI_ANY_MENU, false, false);
+    CHECK(IsActive("world", nullptr) && !IsActive("menu.map", nullptr) && !IsActive("menu", nullptr));   // no menu read: off
+    FeedLoaderState(PLUGIN_UI_IN_GAMEPLAY | PLUGIN_UI_MAP | PLUGIN_UI_ANY_MENU, true, true);
+    CHECK(IsActive("menu.map", nullptr) && IsActive("menu", nullptr) && IsActive("overlay", nullptr) && !IsActive("pause", nullptr));
+    FeedLoaderState(PLUGIN_UI_PAUSE_MENU | PLUGIN_UI_BUILD_MENU | PLUGIN_UI_ANY_MENU, true, false);
+    CHECK(!IsActive("world", nullptr) && IsActive("pause", nullptr) && IsActive("build-menu", nullptr) && !IsActive("menu.map", nullptr));
+    CHECK(Set(kPluginA, "world", true) != Result::Ok);                          // a plugin cannot set the loader's modes
+    FeedLoaderState(0, false, false);
+    CHECK(!IsActive("pause", nullptr));
+    // A menu name asked about, or used by a declared key, makes the loader read the menu layer.
+    CHECK(!MenuReadWanted());
+    IsActive("menu.map", kPluginA);
+    CHECK(MenuReadWanted());
+    Hooks::Input::ForgetModule(kPluginA);
+    CHECK(!MenuReadWanted());
+    CHECK(Hooks::Input::DeclaredKeys::Declare(kPluginB, "M", "Opens a thing.", "menu.map") == Hooks::Input::DeclaredKeys::Result::Added);
+    CHECK(MenuReadWanted());
+    Hooks::Input::ForgetModule(kPluginB);
+    CHECK(!MenuReadWanted());
+    IsActive("build-menu", kPluginA);                                           // the build menu comes from the same layer
+    CHECK(MenuReadWanted());
+    Hooks::Input::ForgetModule(kPluginA);
+    CHECK(!MenuReadWanted());
+}
+
+static void KeyModeDeclaredUse()
+{
+    using namespace Hooks::Input::DeclaredKeys;
+    Clear(kPluginA);
+    CHECK(Declare(kPluginA, "Ctrl+Wheel", "Cycles.", "building.hold") == Result::Added);
+    CHECK(Declare(kPluginA, "Ctrl+Wheel", "Swaps.", "building.replace") == Result::Added);      // one entry per combo and mode
+    CHECK(Declare(kPluginA, "ctrl + wheel", "Cycles tools.", "building.hold") == Result::Replaced);
+    CHECK(Declare(kPluginA, "Ctrl+Wheel", "Zooms.") == Result::Added);                          // no mode: always
+    CHECK(DeclaredCount(kPluginA) == 3);
+    CHECK(Declare(kPluginA, "F7", "x", "Bad Name") != Result::Added);                           // a bad name is refused
+    CHECK(Declare(kPluginA, "F7", "x", "not.declared.yet") == Result::Added);                  // an undeclared one is kept by name
+    size_t withMode = 0;
+    for (const auto& e : Hooks::Input::EnumerateDeclaredKeys()) withMode += !e.mode.empty();
+    CHECK(withMode == 3);
+    Clear(kPluginA);
+}
+
+static void KeyModeRules()
+{
+    using namespace Hooks::Input::KeyModes;
+    const std::string a = "PluginA", b = "PluginB";
+    CHECK(Relate("world", "", "", a) == Overlap::Clash);                         // two plain keys: a clash
+    CHECK(Relate("camera.editor", a, "", b) == Overlap::AWins);                 // a takeover wins over an always key
+    CHECK(Relate("", b, "camera.editor", a) == Overlap::BWins);
+    CHECK(Relate("camera.editor", a, "world", "") == Overlap::AWins);
+    CHECK(Relate("camera.editor", a, "camera.playback", a) == Overlap::Never);  // siblings of one owner never overlap
+    CHECK(Relate("editor", a, "playback", a) == Overlap::Clash);                // root-level modes are not siblings
+    CHECK(Relate("building.hold", a, "building.hold", b) == Overlap::Clash);
+    CHECK(Relate("building.drag", a, "building.hold", b) == Overlap::Clash);    // another owner's: they can both be on
+    CHECK(Relate("building.hold", a, "building", b) == Overlap::AWins);         // the child applies, no clash
+    CHECK(Relate("building", a, "building.hold", b) == Overlap::BWins);
+    CHECK(Relate("building", a, "drone", b) == Overlap::Clash);                // two takeovers at once
+    CHECK(Relate("menu.map", "", "menu.inventory", "") == Overlap::Clash);
+}
+
+// Hold-back decision table: a View is built by hand, as the loader's refresh builds it.
+static void KeyHoldRules()
+{
+    using namespace Hooks::Input::KeyHold;
+    constexpr uint64_t kDrone = 1, kCam = 2, kOther = 3, kEmpty = 4;   // PluginA..D
+    constexpr uint32_t kE = 10, kG = 11, kF7 = 12, kF8 = 13;
+    View v;
+    v.tracked = { kDrone, kCam, kOther, kEmpty };
+    v.modes = { {"drone", kDrone, false, true, false},             // 0
+                {"camera.editor", kCam, true, true, true},          // 1 full, on
+                {"world", 0, true, true, false},                    // 2
+                {"camera.playback", kCam, false, true, true} };     // 3 full, off
+    v.fullOn = { 1 };
+    v.uses = { {kDrone, kE, 0}, {kDrone, kG, 0}, {kCam, kE, 1}, {kCam, kG, 1}, {kCam, kF7, 2}, {kCam, kF8, 3} };
+    // 4: drone out + camera editor: the drone's own keys are held, the camera's are delivered
+    CHECK(Judge(v, kDrone, kE).held && Judge(v, kDrone, kG).held);
+    CHECK(Judge(v, kDrone, kE).reason == Reason::OwnModeOff);
+    CHECK(!Judge(v, kCam, kE).held && !Judge(v, kCam, kG).held);
+    // 6: the owner's world key delivers; its playback key is held while only the editor is on
+    CHECK(!Judge(v, kCam, kF7).held);
+    CHECK(Judge(v, kCam, kF8).held && Judge(v, kCam, kF8).reason == Reason::OwnModeOff);
+    // 5: a full takeover holds a mod that declares nothing, on a combo nobody declared
+    CHECK(Judge(v, kEmpty, 99).held && Judge(v, kEmpty, 99).reason == Reason::Takeover);
+    // 7: untracked and loader owners always deliver
+    CHECK(!Judge(v, 0, kE).held && !Judge(v, 77, kE).held);
+    // 12: shared, declared once, exempts both ways and from the full takeover; own mode off still holds
+    v.shared = { {kEmpty, kCam, 99}, {kDrone, kCam, kG} };
+    CHECK(!Judge(v, kEmpty, 99).held && !Judge(v, kCam, 99).held);
+    CHECK(Judge(v, kDrone, kG).held);
+    CHECK(Judge(v, kEmpty, 98).held);
+    v.shared.clear();
+    // 8: two full modes on: neither owner is held by the other
+    v.modes[3].on = true; v.fullOn.push_back(3);
+    CHECK(!Judge(v, kCam, 99).held);
+    v.modes.push_back({"scan.mode", kOther, true, true, true}); v.fullOn.push_back(4);
+    CHECK(!Judge(v, kOther, 99).held && !Judge(v, kCam, 99).held);
+    // 9: a denied takeover owner takes nothing
+    v.denied = { kCam, kOther };
+    CHECK(!Judge(v, kEmpty, 99).held);
+    v.denied.clear(); v.fullOn = { 1 }; v.modes.pop_back(); v.modes[3].on = false;
+    // 13: setting off, everything delivers
+    v.enabled = false;
+    CHECK(!Judge(v, kDrone, kE).held && !Judge(v, kEmpty, 99).held);
+    v.enabled = true;
+    // 2/3: declared but never set (not known) delivers; a second mode that is on delivers
+    v.fullOn.clear();   // the camera's full takeover is a different case (4, 5)
+    v.modes[0].known = false;
+    CHECK(!Judge(v, kDrone, kE).held);
+    v.modes[0].known = true;
+    v.modes.push_back({"drone.panel", kDrone, true, true, false});   // 4
+    v.uses.push_back({kDrone, kE, 4});
+    CHECK(!Judge(v, kDrone, kE).held);
+    // 10/11: an ordinary takeover holds always keys and plain-state keys of that combo, not another combo
+    View w; w.tracked = { kDrone, kOther };
+    w.modes = { {"building.rail", kOther, true, true, false}, {"building", 0, true, true, false}, {"world", 0, true, true, false} };
+    w.uses = { {kOther, kE, 0}, {kDrone, kE, -1}, {kDrone, kG, 2}, {kDrone, kF7, 1} };
+    CHECK(Judge(w, kDrone, kE).held && !Judge(w, kDrone, kF8).held);
+    w.uses.push_back({kDrone, kG, -1});   // an always use of the combo as well
+    CHECK(Judge(w, kOther, kG).held == false);
+    w.modes[0].on = false;
+    CHECK(!Judge(w, kDrone, kE).held);
+}
+
+// The declarations behind the hold-back: full takeover, shared keys, the reserved name, the live-input test.
+// Combination ids, and the published view: when it is rebuilt and when it is left alone.
+static void KeyHoldView()
+{
+    using namespace Hooks::Input;
+    CHECK(ComboId("F7") != 0 && ComboId("F7") == ComboId(EModKey::F7, EModKeyMod_None));
+    CHECK(ComboId("ctrl + f7") == ComboId(EModKey::F7, EModKeyMod_Ctrl));
+    CHECK(ComboId("Shift+Ctrl+G") == ComboId("ctrl+shift+g"));
+    CHECK(ComboId("F7") != ComboId("Ctrl+F7") && ComboId("F7") != ComboId("F8"));
+    CHECK(ComboId("Alt+Wheel") == WheelComboId(EModKeyMod_Alt));
+    CHECK(WheelComboId(EModKeyMod_None) != ComboId("F7"));
+    CHECK(ComboId("Nonsense") == 0 && ComboId("") == 0 && ComboId(nullptr) == 0);
+
+    TestDoubles::holdKeysBack = true;
+    KeyModes::Declare(kPluginA, "cam.editor", "Editor");
+    DeclaredKeys::Declare(kPluginA, "G", "Move", "cam.editor");
+    KeyHold::Refresh();
+    const auto first = KeyHold::Current();
+    CHECK(first && first->enabled && first->uses.size() == 1 && first->uses[0].mode >= 0);
+    CHECK(first && first->uses[0].comboId == ComboId("G") && first->uses[0].owner == KeyHold::IdOf(kPluginA));
+    KeyHold::Refresh();
+    CHECK(KeyHold::Current() == first);                                  // nothing moved: the same object
+
+    DeclaredKeys::Declare(kPluginA, "H", "Other", "cam.editor");         // a table moved
+    KeyHold::Refresh();
+    const auto second = KeyHold::Current();
+    CHECK(second != first && second && second->uses.size() == 2);
+
+    TestDoubles::holdKeysBack = false;                                   // the setting is a trigger too
+    KeyHold::Refresh();
+    CHECK(KeyHold::Current() != second && !KeyHold::Current()->enabled);
+    CHECK(!KeyHold::JudgeFor(KeyHold::Current().get(), kPluginA, ComboId("G")).held);
+    TestDoubles::holdKeysBack = true;
+    KeyHold::Refresh();
+
+    const auto beforeGuard = KeyHold::Current();
+    const uint32_t revision = PluginGuard::Revision();
+    HMODULE self = GetModuleHandleW(nullptr);
+    PluginGuard::Track(self, "A");
+    CHECK(PluginGuard::Revision() != revision);
+    KeyHold::Refresh();
+    CHECK(KeyHold::Current() != beforeGuard);                            // a plugin tracked: rebuilt
+    const auto beforeDeny = KeyHold::Current();
+    PluginGuard::SetDenied({ "A" });
+    KeyHold::Refresh();
+    CHECK(KeyHold::Current() != beforeDeny);                             // a denied change: rebuilt
+    PluginGuard::SetDenied({});
+    PluginGuard::Untrack(self);
+
+    const auto beforeGen = KeyHold::Current();
+    ++TestDoubles::pluginGeneration;                                     // a plugin loaded or reloaded
+    KeyHold::Refresh();
+    CHECK(KeyHold::Current() != beforeGen);
+
+    // A held-back line is logged once per (owner, combo, mode, reason), and forgotten with the plugin.
+    KeyHold::View v;
+    v.modes.push_back({ "cam.editor", 0, false, true, false });
+    v.tracked = { KeyHold::IdOf(kPluginA) };
+    v.names   = { "A" };
+    const Hooks::Input::KeyHold::Verdict held{ true, Hooks::Input::KeyHold::Reason::OwnModeOff, 0 };
+    const size_t logged = KeyHold::LoggedCount();
+    for (int i = 0; i < 10; ++i)
+        KeyHold::NoteHeld(v, kPluginA, ComboId("G"), "G", held);
+    CHECK(KeyHold::LoggedCount() == logged + 1);
+    KeyHold::NoteHeld(v, kPluginA, ComboId("H"), "H", held);
+    CHECK(KeyHold::LoggedCount() == logged + 2);
+    KeyHold::ForgetModule(kPluginA);
+    CHECK(KeyHold::LoggedCount() == logged);
+
+    KeyModes::ForgetModule(kPluginA);
+    DeclaredKeys::ForgetModule(kPluginA);
+    KeyHold::Refresh();
+}
+
+// The first "off" a mod reports must reach the view; before it the mode reads as never reported.
+static void KeyHoldFirstOffPublished()
+{
+    using namespace Hooks::Input;
+    TestDoubles::holdKeysBack = true;
+    const uint64_t id = KeyHold::IdOf(kPluginA);
+    KeyModes::Declare(kPluginA, "cam.editor", "Editor");
+    DeclaredKeys::Declare(kPluginA, "G", "Move", "cam.editor");
+    KeyHold::Refresh();
+    const auto before = KeyHold::Current();
+    CHECK(before && before->modes.size() > 0);
+    auto indexOf = [](const KeyHold::View& v, const char* name) {
+        for (size_t i = 0; i < v.modes.size(); ++i) if (v.modes[i].name == name) return static_cast<int>(i);
+        return -1;
+    };
+    const int at = before ? indexOf(*before, "cam.editor") : -1;
+    CHECK(at >= 0 && !before->modes[static_cast<size_t>(at)].known);
+
+    CHECK(KeyModes::Set(kPluginA, "cam.editor", false) == KeyModes::Result::Ok);   // the first report, and it says "off"
+    KeyHold::Refresh();
+    const auto after = KeyHold::Current();
+    CHECK(after != before);                                                         // rebuilt although nothing turned on or off
+    const int now = after ? indexOf(*after, "cam.editor") : -1;
+    CHECK(now >= 0 && after->modes[static_cast<size_t>(now)].known && !after->modes[static_cast<size_t>(now)].on);
+    if (after)
+    {
+        KeyHold::View judged = *after;           // the test doubles list no plugin, so name the owner
+        judged.tracked = { id };
+        CHECK(KeyHold::Judge(judged, id, ComboId("G")).held);
+    }
+    KeyHold::Refresh();
+    CHECK(KeyHold::Current() == after);          // a second "off" changes nothing
+
+    // A shared root: the first reporter is news even when it says "off".
+    KeyHold::Refresh();
+    const auto beforeShared = KeyHold::Current();
+    CHECK(KeyModes::Set(kPluginA, "drone", false) == KeyModes::Result::Ok);
+    KeyHold::Refresh();
+    CHECK(KeyHold::Current() != beforeShared);
+    const auto afterShared = KeyHold::Current();
+    CHECK(afterShared && indexOf(*afterShared, "drone") >= 0 && afterShared->modes[static_cast<size_t>(indexOf(*afterShared, "drone"))].known);
+
+    KeyModes::ForgetModule(kPluginA);
+    DeclaredKeys::ForgetModule(kPluginA);
+    KeyHold::Refresh();
+}
+
+static void KeyHoldDeclarations()
+{
+    using namespace Hooks::Input;
+    CHECK(sizeof(IPluginInputEvents) == 152 && offsetof(IPluginInputEvents, DeclareFullTakeover) == 128
+          && offsetof(IPluginInputEvents, DeclareSharedKey) == 136 && offsetof(IPluginInputEvents, IsKeyInputLive) == 144);
+    CHECK(KeyModes::IsActive("loader.holds-keys", nullptr));                  // answers on this loader
+    CHECK(KeyModes::Declare(kPluginA, "loader.holds-keys", "x") != KeyModes::Result::Ok);   // and nobody declares it
+    CHECK(KeyModes::Declare(kPluginA, "cam.editor", "Editor") == KeyModes::Result::Ok);
+    CHECK(KeyModes::DeclareFull(kPluginB, "cam.editor") != KeyModes::Result::Ok);   // not its owner
+    CHECK(KeyModes::DeclareFull(kPluginA, "nothing") != KeyModes::Result::Ok);
+    CHECK(KeyModes::DeclareFull(kPluginA, "building") != KeyModes::Result::Ok);
+    CHECK(KeyModes::DeclareFull(kPluginA, "cam.editor") == KeyModes::Result::Ok);
+    bool full = false, known = true;
+    for (const auto& m : KeyModes::Snapshot()) if (m.name == "cam.editor") { full = m.full; known = m.known; }
+    CHECK(full && !known);                                                     // full, and not known until set
+    CHECK(KeyModes::Set(kPluginA, "cam.editor", false) == KeyModes::Result::Ok);
+    for (const auto& m : KeyModes::Snapshot()) if (m.name == "cam.editor") known = m.known;
+    CHECK(known);
+    KeyModes::ForgetModule(kPluginA);
+    bool listed = false;
+    for (const auto& m : KeyModes::Snapshot()) if (m.name == "cam.editor") listed = true;
+    CHECK(!listed);                                                    // an unload clears both
+    using namespace DeclaredKeys;
+    CHECK(DeclareShared(kPluginA, "F10", "PluginB") == Result::Added);
+    CHECK(DeclareShared(kPluginA, "f10", "pluginb") == Result::Replaced);      // same combo, same plugin, any case
+    CHECK(DeclareShared(kPluginA, "NoSuchKeyName", "PluginB") != Result::Added);
+    CHECK(SnapshotShared().size() == 1);
+    Clear(kPluginA);
+    CHECK(SnapshotShared().empty());                                           // a rebind's Clear drops it too
+    TestDoubles::gameWindow = nullptr;
+    CHECK(!IsKeyInputLive());
+    TestDoubles::gameWindow = reinterpret_cast<HWND>(0x2000);
+    CHECK(IsKeyInputLive());
+    TestDoubles::gameWindow = nullptr;
+}
+
+// Press ledger and release pairing under the hold-back (A owns K and F7, B owns Ctrl+F7).
+// A's K sits behind its own mode "editor"; B's Ctrl+F7 behind "camb".
+static void PublishHold(HMODULE a, HMODULE b, bool editorOn, bool cambOn)
+{
+    using namespace Hooks::Input;
+    auto v = std::make_shared<KeyHold::View>();
+    v->tracked = { KeyHold::IdOf(a), KeyHold::IdOf(b) };
+    v->names   = { "A", "B" };
+    v->modes   = { {"editor", KeyHold::IdOf(a), editorOn, true, false}, {"camb", KeyHold::IdOf(b), cambOn, true, false} };
+    v->uses    = { {KeyHold::IdOf(a), ComboId("K"), 0}, {KeyHold::IdOf(a), ComboId(EModKey::LeftMouseButton, EModKeyMod_None), 0},
+                   {KeyHold::IdOf(b), ComboId("Ctrl+F7"), 1} };
+    std::sort(v->uses.begin(), v->uses.end(), [](const KeyHold::Use& x, const KeyHold::Use& y) { return x.comboId < y.comboId; });
+    KeyHold::Publish(v);
+}
+
+static void HoldPairing()
+{
+    using namespace Hooks::Input;
+    Reset();
+    ResetGate();
+    const bool settingBefore = TestDoubles::holdKeysBack.load();
+    TestDoubles::holdKeysBack = true;
+    const HMODULE self = GetModuleHandleW(nullptr);
+    const HMODULE b = GetModuleHandleW(L"kernel32.dll");
+    PluginGuard::Track(self, "A");
+    PluginGuard::Track(b, "B");
+    Hooks::Input::RegisterKeybind(EModKey::K, EModKeyEvent::Pressed, OnGate);
+    Hooks::Input::RegisterKeybind(EModKey::K, EModKeyEvent::Released, OnGate);
+    Hooks::Input::RegisterKeybind(EModKey::LeftMouseButton, EModKeyEvent::Pressed, OnGate);
+    Hooks::Input::RegisterKeybind(EModKey::LeftMouseButton, EModKeyEvent::Released, OnGate);
+    const auto inB = reinterpret_cast<PluginKeybindComboCallback>(GetProcAddress(b, "GetCurrentProcessId"));
+    Hooks::Input::RegisterKeybindCombo(EModKey::F7, EModKeyMod_Ctrl, EModKeyEvent::Pressed, inB);
+    Hooks::Input::RegisterKeybindCombo(EModKey::F7, EModKeyMod_Ctrl, EModKeyEvent::Released, inB);
+    Hooks::Input::RegisterKeybind(EModKey::F7, EModKeyEvent::Pressed, OnGate);
+    Hooks::Input::RegisterKeybind(EModKey::F7, EModKeyEvent::Released, OnGate);
+
+    // The mode goes off while the key is held: press and release both delivered.
+    PublishHold(self, b, true, true);
+    Press('K');
+    PublishHold(self, b, false, true);
+    Release('K');
+    CHECK(g_gatePressed.load() == 1 && g_gateReleased.load() == 1);
+
+    // A press that was held back gets no release, even after the mode comes on.
+    ResetGate();
+    Press('K');
+    CHECK(g_gatePressed.load() == 0);
+    PublishHold(self, b, true, true);
+    Release('K');
+    CHECK(g_gateReleased.load() == 0);
+    Press('K');                                   // the next press is judged anew
+    Release('K');
+    CHECK(g_gatePressed.load() == 1 && g_gateReleased.load() == 1);
+
+    // Focus lost while held: one release, and the real key-up adds nothing.
+    ResetGate();
+    Press('K');
+    ProcessWindowMessage(WM_KILLFOCUS, 0, 0);
+    CHECK(g_gatePressed.load() == 1 && g_gateReleased.load() == 1);
+    ProcessWindowMessage(WM_KILLFOCUS, 0, 0);     // nothing is down any more
+    Release('K');
+    CHECK(g_gateReleased.load() == 1);
+    Press('K');                                   // the next key-down starts over
+    Release('K');
+    CHECK(g_gatePressed.load() == 2 && g_gateReleased.load() == 2);
+
+    // Focus lost after a held press: no release at all.
+    ResetGate();
+    PublishHold(self, b, false, true);
+    Press('K');
+    ProcessWindowMessage(WM_KILLFOCUS, 0, 0);
+    Release('K');
+    CHECK(g_gatePressed.load() == 0 && g_gateReleased.load() == 0);
+
+    // The setting goes off between a held press and its release: still no release.
+    PublishHold(self, b, false, true);
+    Press('K');
+    TestDoubles::holdKeysBack = false;
+    Release('K');
+    CHECK(g_gateReleased.load() == 0);
+
+    // Setting off is dev.2: the press is delivered, a focus loss sends nothing, the key-up does.
+    Press('K');
+    ProcessWindowMessage(WM_KILLFOCUS, 0, 0);
+    CHECK(g_gatePressed.load() == 1 && g_gateReleased.load() == 0);
+    Release('K');
+    CHECK(g_gateReleased.load() == 1);
+    TestDoubles::holdKeysBack = true;
+
+    // The second click of a double click is not sent; its verdict governs the release after it.
+    ResetGate();
+    PublishHold(self, b, true, true);
+    ProcessWindowMessage(WM_LBUTTONDOWN, MK_LBUTTON, 0);
+    ProcessWindowMessage(WM_LBUTTONUP, 0, 0);
+    CHECK(g_gatePressed.load() == 1 && g_gateReleased.load() == 1);
+    PublishHold(self, b, false, true);
+    ProcessWindowMessage(WM_LBUTTONDBLCLK, MK_LBUTTON, 0);
+    ProcessWindowMessage(WM_LBUTTONUP, 0, 0);
+    CHECK(g_gatePressed.load() == 1 && g_gateReleased.load() == 1);
+
+    // Ctrl+F7 held back from B must not silence A's plain F7, on the press or the release.
+    ResetGate();
+    PublishHold(self, b, true, false);            // camb off: B's Ctrl+F7 is held back
+    SetKeyDown(VK_LCONTROL, true);
+    Press(VK_F7);
+    Release(VK_F7);
+    CHECK(g_gatePressed.load() == 1 && g_gateReleased.load() == 1);
+    // With camb on, B's exact bind claims the key again and A's plain F7 stands down.
+    ResetGate();                                  // (it also lets go of every key)
+    SetKeyDown(VK_LCONTROL, true);
+    PublishHold(self, b, true, true);
+    Press(VK_F7);
+    Release(VK_F7);
+    CHECK(g_gatePressed.load() == 0 && g_gateReleased.load() == 0);
+    // The ledger decides the release: B's bind held at the press keeps A's release too.
+    ResetGate();
+    SetKeyDown(VK_LCONTROL, true);
+    PublishHold(self, b, true, false);
+    Press(VK_F7);
+    PublishHold(self, b, true, true);
+    Release(VK_F7);
+    CHECK(g_gatePressed.load() == 1 && g_gateReleased.load() == 1);
+    SetKeyDown(VK_LCONTROL, false);
+
+    KeyHold::Publish(nullptr);
+    Hooks::Input::ForgetModule(self);
+    Hooks::Input::ForgetModule(b);
+    PluginGuard::Untrack(b);
+    PluginGuard::Untrack(self);
+    TestDoubles::holdKeysBack = settingBefore;
+}
+
+// Blocking, the polled key and the wheel under the hold-back. A owns K, E, G and Ctrl+Wheel behind
+// its mode "drone"; B owns a full takeover "editor" (so its own keys are never held).
+static std::shared_ptr<Hooks::Input::KeyHold::View> BlockView(HMODULE a, HMODULE b, bool droneOn, bool editorOn)
+{
+    using namespace Hooks::Input;
+    auto v = std::make_shared<KeyHold::View>();
+    v->tracked = { KeyHold::IdOf(a), KeyHold::IdOf(b) };
+    v->names   = { "A", "B" };
+    v->modes   = { {"drone", KeyHold::IdOf(a), droneOn, true, false}, {"editor", KeyHold::IdOf(b), editorOn, true, true} };
+    v->uses    = { {KeyHold::IdOf(a), ComboId("K"), 0}, {KeyHold::IdOf(a), ComboId("E"), 0}, {KeyHold::IdOf(a), ComboId("G"), 0},
+                   {KeyHold::IdOf(a), ComboId("Ctrl+Wheel"), 0} };
+    std::sort(v->uses.begin(), v->uses.end(), [](const KeyHold::Use& x, const KeyHold::Use& y) { return x.comboId < y.comboId; });
+    if (editorOn) v->fullOn = { 1 };
+    return v;
+}
+
+static void HoldBlockingPollWheel()
+{
+    using namespace Hooks::Input;
+    Reset();
+    const bool settingBefore = TestDoubles::holdKeysBack.load();
+    TestDoubles::holdKeysBack = true;
+    const HMODULE a = GetModuleHandleW(nullptr);
+    const HMODULE b = GetModuleHandleW(L"kernel32.dll");
+    const HMODULE c = GetModuleHandleW(L"user32.dll");   // a module no view names
+
+    // Decision rows: E and G of A with the drone out, then with B's full takeover on.
+    {
+        const auto v = BlockView(a, b, false, false);
+        CHECK(KeyHold::Judge(*v, KeyHold::IdOf(a), ComboId("E")).held);
+        CHECK(KeyHold::Judge(*v, KeyHold::IdOf(a), ComboId("G")).held);
+        CHECK(!KeyHold::Judge(*v, KeyHold::IdOf(b), ComboId("E")).held);
+        const auto w = BlockView(a, b, true, true);
+        CHECK(KeyHold::Judge(*w, KeyHold::IdOf(a), ComboId("E")).reason == KeyHold::Reason::Takeover);   // A's keys go to the editor
+        CHECK(KeyHold::Judge(*w, KeyHold::IdOf(a), ComboId("G")).held);
+        CHECK(!KeyHold::Judge(*w, KeyHold::IdOf(b), ComboId("E")).held);                                // the editor keeps its own
+    }
+
+    // ShouldBlock: A asks for K. Its owner string reads "<plugin>|<section>|<key>".
+    Hooks::Input::SetComboBlocking("A|Controls|Take", "K", true);
+    KeyHold::Publish(BlockView(a, b, true, false));
+    CHECK(InputKeyBlocked("K"));                                          // delivered, so the game does not get it
+    KeyHold::Publish(BlockView(a, b, false, false));
+    CHECK(!InputKeyBlocked("K"));                                         // held back from A: the game gets the key
+    CHECK(!Hooks::Input::ShouldBlock(EModKey::K, EModKeyMod_None, KeyHold::Current().get()));
+    Hooks::Input::SetComboBlocking("B|Controls|Take", "K", true);
+    CHECK(InputKeyBlocked("K"));                                          // B has no hold on it: still blocks
+    Hooks::Input::SetComboBlocking("B|Controls|Take", "K", false);
+    CHECK(!InputKeyBlocked("K"));
+    TestDoubles::holdKeysBack = false;
+    CHECK(InputKeyBlocked("K"));                                          // setting off: blocking as before
+    TestDoubles::holdKeysBack = true;
+    KeyHold::Publish(nullptr);
+    CHECK(InputKeyBlocked("K"));                                          // no view yet: deliver, so block
+    KeyHold::Publish(BlockView(a, b, true, true));
+    Hooks::Input::SetComboBlocking("A|Controls|Take", "K", false);
+    Hooks::Input::SetComboBlocking("C|Controls|Take", "K", true);        // a plugin the view does not name
+    CHECK(InputKeyBlocked("K"));
+    Hooks::Input::ForgetPluginBlocking("C");
+
+    // IsKeyHeldFor: true while delivered, false the moment a mode takes the key.
+    SetKeyDown('K', true);
+    KeyHold::Publish(BlockView(a, b, true, false));
+    CHECK(IsKeyHeldFor("K", a));
+    KeyHold::Publish(BlockView(a, b, false, false));
+    CHECK(!IsKeyHeldFor("K", a));                                        // follows the state at once
+    KeyHold::Publish(BlockView(a, b, true, false));
+    CHECK(IsKeyHeldFor("K", a));
+    KeyHold::Publish(BlockView(a, b, true, true));                       // B's takeover is on
+    CHECK(!IsKeyHeldFor("K", a));
+    CHECK(IsKeyHeldFor("K", b));                                         // B's own keys stay
+    CHECK(IsKeyHeldFor("K", c));                                         // a caller the view does not know
+    CHECK(IsKeyHeldFor("K", nullptr));                                   // no caller known
+    CHECK(IsKeyHeld("K"));
+    TestDoubles::holdKeysBack = false;
+    CHECK(IsKeyHeldFor("K", a));
+    TestDoubles::holdKeysBack = true;
+    SetKeyDown('K', false);
+    CHECK(!IsKeyHeldFor("K", b));                                        // physical state still decides first
+
+    // The wheel: sided modifiers fold together; the sideways wheel only yields to a full takeover.
+    {
+        const auto off = BlockView(a, b, false, false);
+        const uint32_t ctrlR = PluginWheelMod_RightCtrl;
+        CHECK(KeyHold::JudgeWheel(*off, KeyHold::IdOf(a), WheelComboId(EModKeyMod_Ctrl), false).held);
+        CHECK(!KeyHold::JudgeWheel(*BlockView(a, b, true, false), KeyHold::IdOf(b), WheelComboId(EModKeyMod_Ctrl), false).held);   // B never declared it: an ordinary mode holds nothing
+        CHECK(KeyHold::FoldWheelMods(ctrlR) == EModKeyMod_Ctrl && KeyHold::FoldWheelMods(PluginWheelMod_LeftCtrl) == EModKeyMod_Ctrl);
+        CHECK(KeyHold::FoldWheelMods(PluginWheelMod_Alt | PluginWheelMod_LeftWin) == EModKeyMod_Alt);
+        KeyHold::Publish(off);
+        CHECK(KeyHold::JudgeWheelFor(off.get(), a, PluginWheelMod_RightCtrl, false).held);
+        CHECK(KeyHold::JudgeWheelFor(off.get(), a, PluginWheelMod_LeftCtrl, false).held);
+        CHECK(!KeyHold::JudgeWheelFor(off.get(), a, PluginWheelMod_LeftShift, false).held);   // another combination
+        CHECK(!KeyHold::JudgeWheelFor(off.get(), a, PluginWheelMod_LeftCtrl, true).held);     // sideways: own mode does not hold it
+        CHECK(!KeyHold::JudgeWheelFor(off.get(), c, PluginWheelMod_LeftCtrl, false).held);
+        const auto full = BlockView(a, b, true, true);
+        CHECK(KeyHold::JudgeWheelFor(full.get(), a, PluginWheelMod_LeftCtrl, true).held);     // a full takeover holds it
+        CHECK(KeyHold::JudgeWheelFor(full.get(), a, PluginWheelMod_None, false).held);
+        CHECK(!KeyHold::JudgeWheelFor(full.get(), b, PluginWheelMod_LeftCtrl, true).held);
+        // A's own mode is off and B's takeover is on: the sideways wheel still yields to the takeover,
+        // the ordinary wheel is reported as A's own mode being off.
+        const auto both = BlockView(a, b, false, true);
+        CHECK(KeyHold::JudgeWheelFor(both.get(), a, PluginWheelMod_LeftCtrl, true).held);
+        CHECK(KeyHold::JudgeWheelFor(both.get(), a, PluginWheelMod_LeftCtrl, true).reason == KeyHold::Reason::Takeover);
+        CHECK(KeyHold::JudgeWheelFor(both.get(), a, PluginWheelMod_LeftCtrl, false).reason == KeyHold::Reason::OwnModeOff);
+        CHECK(!KeyHold::JudgeWheelFor(both.get(), b, PluginWheelMod_LeftCtrl, true).held);
+        TestDoubles::holdKeysBack = false;
+        CHECK(!KeyHold::JudgeWheelFor(off.get(), a, PluginWheelMod_LeftCtrl, false).held);   // setting off delivers
+        TestDoubles::holdKeysBack = true;
+    }
+
+    Hooks::Input::ForgetPluginBlocking("A");
+    Hooks::Input::ForgetPluginBlocking("B");
+    KeyHold::Publish(nullptr);
+    TestDoubles::holdKeysBack = settingBefore;
+}
+
+// A mode that is not a full takeover holds a key only from a mod that declared that same key.
+// PluginA's mode "drone" is on and declares Escape, Q, LeftShift and LeftControl; PluginB declares
+// nothing; PluginC declares Escape in a live mode of its own and Q for always; PluginD owns a full takeover.
+static Hooks::Input::KeyHold::View HoldUndeclaredView(bool fullOn)
+{
+    using namespace Hooks::Input;
+    constexpr uint64_t kA = 1, kB = 2, kC = 3, kD = 4;
+    KeyHold::View v;
+    v.tracked = { kA, kB, kC, kD };
+    v.modes = { {"drone", kA, true, true, false},                   // 0 ordinary, on
+                {"panel", kC, true, true, false},                   // 1 PluginC's own live mode
+                {"editor", kD, fullOn, true, true} };               // 2 a full takeover
+    v.uses = { {kA, ComboId("Escape"), 0}, {kA, ComboId("Q"), 0}, {kA, ComboId("LeftShift"), 0}, {kA, ComboId("LeftControl"), 0},
+               {kC, ComboId("Escape"), 1}, {kC, ComboId("Q"), -1} };
+    std::sort(v.uses.begin(), v.uses.end(), [](const KeyHold::Use& x, const KeyHold::Use& y) { return x.comboId < y.comboId; });
+    if (fullOn) v.fullOn = { 2 };
+    return v;
+}
+
+static void HoldUndeclaredRules()
+{
+    using namespace Hooks::Input;
+    constexpr uint64_t kB = 2, kC = 3;
+    const KeyHold::View v = HoldUndeclaredView(false);
+    // PluginB never declared these keys: the drone mode takes none of them from it.
+    CHECK(!KeyHold::Judge(v, kB, ComboId("Escape")).held);
+    CHECK(!KeyHold::Judge(v, kB, ComboId("Q")).held);
+    CHECK(!KeyHold::Judge(v, kB, ComboId("LeftShift")).held);
+    CHECK(!KeyHold::Judge(v, kB, ComboId("LeftControl")).held);
+    // PluginC declared Q for always: the drone mode still holds it (a declared key behaves as before).
+    CHECK(KeyHold::Judge(v, kC, ComboId("Q")).held && KeyHold::Judge(v, kC, ComboId("Q")).reason == KeyHold::Reason::Takeover);
+    // PluginC's Escape sits in a live mode of its own that the drone mode does not beat: delivered.
+    CHECK(!KeyHold::Judge(v, kC, ComboId("Escape")).held);
+    // A key PluginC never declared still reaches it.
+    CHECK(!KeyHold::Judge(v, kC, ComboId("LeftShift")).held);
+}
+
+static void HoldUndeclaredFullTakeover()
+{
+    using namespace Hooks::Input;
+    constexpr uint64_t kA = 1, kB = 2, kD = 4;
+    const KeyHold::View v = HoldUndeclaredView(true);
+    // A full takeover still holds keys from a mod that declared nothing, whatever the combination.
+    CHECK(KeyHold::Judge(v, kB, ComboId("Escape")).held && KeyHold::Judge(v, kB, ComboId("Escape")).reason == KeyHold::Reason::Takeover);
+    CHECK(KeyHold::Judge(v, kB, ComboId("LeftShift")).held);
+    CHECK(KeyHold::Judge(v, kB, ComboId("F9")).held);
+    CHECK(KeyHold::Judge(v, kA, ComboId("Q")).held);
+    CHECK(!KeyHold::Judge(v, kD, ComboId("Escape")).held);              // its owner keeps its keys
+}
+
+static void HoldUndeclaredDelivered()
+{
+    using namespace Hooks::Input;
+    Reset();
+    ResetGate();
+    const bool settingBefore = TestDoubles::holdKeysBack.load();
+    TestDoubles::holdKeysBack = true;
+    const HMODULE a = GetModuleHandleW(L"kernel32.dll");     // owns the drone mode
+    const HMODULE b = GetModuleHandleW(nullptr);             // never declared a key
+    constexpr uint64_t kC = 3, kD = 4;
+    PluginGuard::Track(b, "B");                              // the callbacks below belong to it
+    auto publish = [&](bool fullOn, bool droneOn)
+    {
+        KeyHold::View v;
+        v.tracked = { KeyHold::IdOf(a), KeyHold::IdOf(b), kC, kD };
+        v.names   = { "A", "B", "C", "D" };
+        v.modes   = { {"drone", KeyHold::IdOf(a), droneOn, true, false}, {"editor", kD, fullOn, true, true} };
+        v.uses    = { {KeyHold::IdOf(a), ComboId("Escape"), 0}, {KeyHold::IdOf(a), ComboId("LeftShift"), 0},
+                      {KeyHold::IdOf(a), ComboId("LeftControl"), 0} };
+        std::sort(v.uses.begin(), v.uses.end(), [](const KeyHold::Use& x, const KeyHold::Use& y) { return x.comboId < y.comboId; });
+        if (fullOn) v.fullOn = { 1 };
+        KeyHold::Publish(std::make_shared<KeyHold::View>(std::move(v)));
+    };
+    Hooks::Input::RegisterKeybind(EModKey::Escape, EModKeyEvent::Pressed, OnGate);
+    Hooks::Input::RegisterKeybind(EModKey::Escape, EModKeyEvent::Released, OnGate);
+
+    // The press path: Escape reaches the mod that never declared it, press and release.
+    publish(false, true);
+    Press(VK_ESCAPE);
+    Release(VK_ESCAPE);
+    CHECK(g_gatePressed.load() == 1 && g_gateReleased.load() == 1);
+
+    // The blocking path: its Escape bind still stops the game's Escape.
+    Hooks::Input::SetComboBlocking("B|Controls|Close", "Escape", true);
+    CHECK(InputKeyBlocked("Escape"));
+    Hooks::Input::SetComboBlocking("B|Controls|Close", "Escape", false);
+
+    // The held-key path: the drone declares LeftShift and LeftControl, the mod reading them did not.
+    SetKeyDown(VK_LSHIFT, true);
+    SetKeyDown(VK_LCONTROL, true);
+    CHECK(IsKeyHeldFor("LeftShift", b));
+    CHECK(IsKeyHeldFor("LeftControl", b));
+    CHECK(IsKeyHeld("LeftShift"));                                       // no caller known
+    SetKeyDown(VK_LSHIFT, false);
+    SetKeyDown(VK_LCONTROL, false);
+    CHECK(!IsKeyHeldFor("LeftShift", b));                                // physical state still decides first
+
+    // A full takeover still holds the press and the held-key read from it.
+    ResetGate();
+    publish(true, true);
+    Press(VK_ESCAPE);
+    Release(VK_ESCAPE);
+    CHECK(g_gatePressed.load() == 0 && g_gateReleased.load() == 0);
+    SetKeyDown(VK_LSHIFT, true);
+    CHECK(!IsKeyHeldFor("LeftShift", b));
+    SetKeyDown(VK_LSHIFT, false);
+
+    // The drone's own mode off still holds the drone's own keys.
+    publish(false, false);
+    SetKeyDown(VK_LSHIFT, true);
+    CHECK(!IsKeyHeldFor("LeftShift", a));
+    CHECK(IsKeyHeldFor("LeftShift", b));
+    SetKeyDown(VK_LSHIFT, false);
+
+    Hooks::Input::ForgetModule(b);
+    PluginGuard::Untrack(b);
+    KeyHold::Publish(nullptr);
+    TestDoubles::holdKeysBack = settingBefore;
+}
+
+// Callbacks that act on the table from inside a delivery.
+struct ModeCtx { bool called = false; bool freed = false; };
+static void OnModeKillsB(const char*, bool, void* ctx)
+{
+    // Unregisters the other callback and frees what it would have been given.
+    ModeCtx* other = static_cast<ModeCtx*>(ctx);
+    Hooks::Input::KeyModes::UnregisterChanged(&OnMode, other);
+    other->freed = true;
+}
+static void OnModeProbe(const char*, bool, void* ctx)
+{
+    ModeCtx* c = static_cast<ModeCtx*>(ctx);
+    if (c->freed) ++g_failed;   // ran on a freed userData
+    c->called = true;
+}
+static void OnModeReenters(const char*, bool, void*)
+{
+    using namespace Hooks::Input::KeyModes;
+    Set(kPluginA, "re2", true);                   // queued for the next tick
+    Declare(kPluginA, "re3", "Third");
+    UnregisterChanged(&OnModeReenters, nullptr);  // itself
+    Tick();                                       // inside a delivery: does nothing
+    g_modeCalls.push_back("reentered");
+}
+static void OnModeFaults(const char*, bool, void*) { *static_cast<volatile int*>(nullptr) = 1; }   // a hardware fault, which the guard contains (a C++ throw is swallowed by the delivery)
+static std::vector<std::string> g_starCalls;
+static void OnModeStar(const char* mode, bool on, void*) { g_starCalls.push_back(std::string(mode) + (on ? "+" : "-")); }
+
+// A callback registered while its mode is already on hears it once, on the next tick.
+static void KeyModeLateSubscriber()
+{
+    using namespace Hooks::Input::KeyModes;
+    Declare(kPluginA, "late", "Late");
+    Declare(kPluginA, "late.off", "Off one");
+    Set(kPluginA, "late", true);
+    Tick();
+    g_modeCalls.clear();
+    g_starCalls.clear();
+    RegisterChanged("late", OnMode, nullptr);
+    RegisterChanged("late.off", OnMode, nullptr);       // not on: nothing to tell
+    RegisterChanged("*", OnModeStar, nullptr);          // "*" hears changes only
+    CHECK(g_modeCalls.empty());
+    Tick();
+    CHECK(g_modeCalls.size() == 1 && g_modeCalls[0] == "late+");
+    CHECK(g_starCalls.empty());
+    Tick();
+    CHECK(g_modeCalls.size() == 1);                     // once
+    Set(kPluginA, "late", false);
+    Tick();
+    CHECK(g_modeCalls.size() == 2 && g_modeCalls[1] == "late-" && Heard("late-"));
+    CHECK(g_starCalls.size() == 1 && g_starCalls[0] == "late-");
+    // Registered in the same tick the mode flips on: told once, not twice.
+    g_modeCalls.clear();
+    UnregisterChanged(&OnMode, nullptr);
+    RegisterChanged("late", OnMode, nullptr);
+    Set(kPluginA, "late", true);
+    Tick();
+    CHECK(g_modeCalls.size() == 1 && g_modeCalls[0] == "late+");
+    UnregisterChanged(&OnMode, nullptr);
+    UnregisterChanged(&OnModeStar, nullptr);
+    Hooks::Input::ForgetModule(kPluginA);
+    Tick();
+}
+
+// One callback unregisters another in the same batch and frees its data: the other is not called.
+static void KeyModeUnregisterInsideCallback()
+{
+    using namespace Hooks::Input::KeyModes;
+    Declare(kPluginA, "u1", "One");
+    Declare(kPluginA, "u2", "Two");
+    ModeCtx second;
+    RegisterChanged("u1", &OnModeKillsB, &second);      // runs first: modes go in name order
+    RegisterChanged("u2", &OnMode, &second);            // the one that is unregistered
+    ModeCtx probe;
+    RegisterChanged("u2", &OnModeProbe, &probe);        // still registered: runs
+    Set(kPluginA, "u1", true);
+    Set(kPluginA, "u2", true);
+    g_modeCalls.clear();
+    Tick();
+    CHECK(second.freed && g_modeCalls.empty());         // OnMode on u2 never ran
+    CHECK(probe.called);
+    UnregisterChanged(&OnModeKillsB, &second);
+    UnregisterChanged(&OnModeProbe, &probe);
+    Hooks::Input::ForgetModule(kPluginA);
+    Tick();
+}
+
+// A callback may set modes, declare, unregister itself and ask for a tick.
+static void KeyModeReentrantCallback()
+{
+    using namespace Hooks::Input::KeyModes;
+    Declare(kPluginA, "re1", "R1");
+    Declare(kPluginA, "re2", "R2");
+    RegisterChanged("re1", &OnModeReenters, nullptr);
+    g_modeCalls.clear();
+    Set(kPluginA, "re1", true);
+    Tick();
+    CHECK(g_modeCalls.size() == 1 && g_modeCalls[0] == "reentered");
+    CHECK(IsActive("re2", nullptr));                    // the Set inside the callback took
+    Tick();
+    CHECK(g_modeCalls.size() == 1);                     // and it unregistered itself
+    Set(kPluginA, "re1", false);
+    Tick();
+    CHECK(g_modeCalls.size() == 1);
+    Hooks::Input::ForgetModule(kPluginA);
+    Tick();
+}
+
+// A plugin's callbacks go when its module leaves; a menu callback stops asking for the menu read.
+static void KeyModeForgetModuleDropsCallbacks()
+{
+    using namespace Hooks::Input::KeyModes;
+    const HMODULE self = GetModuleHandleW(nullptr);       // OnMode lives in the test program
+    Declare(kPluginA, "fg", "Forgotten");
+    PluginGuard::Track(self, "T");
+    RegisterChanged("fg", &OnMode, nullptr);
+    RegisterChanged("menu.map", &OnMode, nullptr);
+    CHECK(MenuReadWanted());
+    g_modeCalls.clear();
+    Hooks::Input::ForgetModule(self);
+    CHECK(!MenuReadWanted());
+    Set(kPluginA, "fg", true);
+    Tick();
+    CHECK(g_modeCalls.empty());                            // the callback is gone
+    PluginGuard::Untrack(self);
+    Hooks::Input::ForgetModule(kPluginA);
+    Tick();
+}
+
+// A plugin switched off after a fault loses its modes on the next tick.
+static void KeyModeFaultedPluginDropped()
+{
+    using namespace Hooks::Input::KeyModes;
+    const HMODULE self = GetModuleHandleW(nullptr);
+    PluginGuard::Track(self, "T");
+    CHECK(Declare(self, "flt", "Faulty") == Result::Ok && Set(self, "flt", true) == Result::Ok);
+    RegisterChanged("flt", &OnModeFaults, nullptr);
+    Tick();                                                // delivers "on": the callback faults and the plugin is switched off
+    CHECK(PluginGuard::IsOff(self));
+    CHECK(IsActive("flt", nullptr));
+    Tick();                                                // the next tick drops its state
+    CHECK(!IsActive("flt", nullptr));
+    UnregisterChanged(&OnModeFaults, nullptr);
+    PluginGuard::Untrack(self);
+    Hooks::Input::ForgetModule(self);
+    Tick();
+}
+
+// Two threads switch a mode, readers ask and take snapshots, the game thread ticks:
+// nothing faults and the last state delivered is the one the table ends in.
+static void KeyModeAnyThread()
+{
+    using namespace Hooks::Input::KeyModes;
+    Declare(kPluginA, "th", "Threads");
+    g_modeCalls.clear();
+    RegisterChanged("th", &OnMode, nullptr);
+    std::atomic<bool> stop{ false };
+    std::atomic<long> reads{ 0 };
+    std::thread writer([&] { for (int i = 0; i < 4000; ++i) Set(kPluginA, "th", (i & 1) != 0); });
+    std::thread readers[2];
+    for (auto& t : readers)
+        t = std::thread([&] {
+            do { IsActive("th", nullptr); Snapshot(); Revision(); ++reads; } while (!stop.load());
+        });
+    for (int i = 0; i < 400; ++i) Tick();
+    writer.join();
+    stop = true;
+    for (auto& t : readers) t.join();
+    Set(kPluginA, "th", true);
+    Tick();
+    CHECK(reads.load() > 0);
+    CHECK(!g_modeCalls.empty() && g_modeCalls.back() == "th+" && IsActive("th", nullptr));
+    Set(kPluginA, "th", false);
+    Tick();
+    CHECK(g_modeCalls.back() == "th-");
+    UnregisterChanged(&OnMode, nullptr);
+    Hooks::Input::ForgetModule(kPluginA);
+    Tick();
+}
+
+// A bare re-declare keeps the label and does not move the revision; a changed label does.
+static void KeyModeRedeclare()
+{
+    using namespace Hooks::Input::KeyModes;
+    const auto label = [](const char* name) { for (const auto& m : Snapshot()) if (m.name == name) return m.label; return std::string("?"); };
+    Declare(kPluginA, "rd.child", "Child");
+    CHECK(label("rd") == "rd");                          // the implicit parent has no label
+    CHECK(Declare(kPluginA, "rd", "Parent") == Result::Ok && label("rd") == "Parent");
+    const uint32_t rev = Revision();
+    CHECK(Declare(kPluginA, "rd", nullptr) == Result::Ok && label("rd") == "Parent" && Revision() == rev);
+    CHECK(Declare(kPluginA, "rd", "Parent") == Result::Ok && Revision() == rev);
+    CHECK(Declare(kPluginA, "rd", "Renamed") == Result::Ok && label("rd") == "Renamed" && Revision() != rev);
+    Hooks::Input::ForgetModule(kPluginA);
+    // Another plugin that takes the same root name after the first left does not inherit its labels.
+    CHECK(Declare(kPluginB, "rd.child", "Mine") == Result::Ok && label("rd") == "rd");
+    Hooks::Input::ForgetModule(kPluginB);
+}
+
+// ---------------------------------------------------------------------------
+// The loader's own keys (the window and the console): read from the settings
+// file, registered once, rebound live, written once.
+// ---------------------------------------------------------------------------
+namespace LK = Hooks::Input::LoaderKeys;
+
+static int g_windowKey  = 0;
+static int g_consoleKey = 0;
+static std::string g_heardWindow;
+static void OnWindowKey(EModKey, EModKeyEvent)  { ++g_windowKey; }
+static void OnConsoleKey(EModKey, EModKeyEvent) { ++g_consoleKey; }
+static void HearWindow(const char* combo)       { g_heardWindow = combo; }
+
+// A settings file the test makes in the temp folder: `window` and `console` are
+// the text of the two OpenKey values, null for a setting left out.
+static std::wstring MakeIni(const char* window, const char* console)
+{
+    wchar_t dir[MAX_PATH] = {};
+    GetTempPathW(MAX_PATH, dir);
+    std::wstring path = std::wstring(dir) + L"loader_keys_test_" + std::to_wstring(GetCurrentProcessId()) + L".ini";
+    DeleteFileW(path.c_str());
+    WritePrivateProfileStringW(L"Other", L"Value", L"1", path.c_str());
+    auto put = [&](const wchar_t* section, const char* text)
+    {
+        if (text)
+            WritePrivateProfileStringW(section, L"OpenKey", std::wstring(text, text + strlen(text)).c_str(), path.c_str());
+    };
+    put(L"UI", window);
+    put(L"Console", console);
+    return path;
+}
+
+static std::string IniValue(const std::wstring& path, const wchar_t* section)
+{
+    wchar_t buf[64] = {};
+    GetPrivateProfileStringW(section, L"OpenKey", L"(none)", buf, 64, path.c_str());
+    return std::string(buf, buf + wcslen(buf));
+}
+
+static void Fire(int vk)
+{
+    Reset();
+    Press(vk);
+    Release(vk);
+}
+
+static void LoaderKeysDefaults()
+{
+    // A settings file without the two settings behaves as it always did.
+    const std::wstring ini = MakeIni(nullptr, nullptr);
+    const int warns = TestDoubles::warnCount;
+    g_windowKey = g_consoleKey = 0;
+    LK::Init(LK::Which::Overlay, ini.c_str(), OnWindowKey, nullptr);
+    LK::Init(LK::Which::Console, ini.c_str(), OnConsoleKey, nullptr);
+    CHECK(LK::Current(LK::Which::Overlay) == "F2");
+    CHECK(LK::Current(LK::Which::Console) == "Tilde");
+    CHECK(LK::CurrentKey(LK::Which::Overlay) == EModKey::F2);
+    CHECK(TestDoubles::warnCount == warns);               // a missing setting is no warning
+    Fire(VK_F2);
+    CHECK(g_windowKey == 1 && g_consoleKey == 0);
+    Fire(VK_OEM_3);
+    CHECK(g_consoleKey == 1);
+    CHECK(IniValue(ini, L"UI") == "(none)");             // nothing is written just by starting
+    DeleteFileW(ini.c_str());
+}
+
+static void LoaderKeysReadSettings()
+{
+    // The names the loader has always read; any spelling the registry reads.
+    const std::wstring ini = MakeIni("f6", "ctrl + f1");
+    g_heardWindow.clear();
+    LK::Init(LK::Which::Overlay, ini.c_str(), OnWindowKey, &HearWindow);
+    LK::Init(LK::Which::Console, ini.c_str(), OnConsoleKey, nullptr);
+    CHECK(LK::Current(LK::Which::Overlay) == "F6");
+    CHECK(LK::Current(LK::Which::Console) == "Ctrl+F1");
+    CHECK(LK::CurrentKey(LK::Which::Console) == EModKey::F1);
+    CHECK(g_heardWindow == "F6");                         // the consumer hears the key it starts with
+    g_windowKey = 0;
+    Fire(VK_F2);
+    CHECK(g_windowKey == 0);                              // F2 no longer opens the window
+    Fire(VK_F6);
+    CHECK(g_windowKey == 1);
+    DeleteFileW(ini.c_str());
+}
+
+static void LoaderKeysInvalidFallsBack()
+{
+    const std::wstring ini = MakeIni("Banana", "Ctrl+");
+    const int warns = TestDoubles::warnCount;
+    LK::Init(LK::Which::Overlay, ini.c_str(), OnWindowKey, nullptr);
+    CHECK(TestDoubles::warnCount == warns + 1);           // one line for the one bad value
+    CHECK(LK::Current(LK::Which::Overlay) == "F2");
+    LK::Init(LK::Which::Console, ini.c_str(), OnConsoleKey, nullptr);
+    CHECK(TestDoubles::warnCount == warns + 2);
+    CHECK(LK::Current(LK::Which::Console) == "Tilde");
+    g_windowKey = 0;
+    Fire(VK_F2);
+    CHECK(g_windowKey == 1);                              // the default still works
+    CHECK(IniValue(ini, L"UI") == "Banana");              // the file is left as the player wrote it
+    DeleteFileW(ini.c_str());
+}
+
+static void LoaderKeysRebindMovesTheKey()
+{
+    const std::wstring ini = MakeIni(nullptr, nullptr);
+    g_heardWindow.clear();
+    LK::Init(LK::Which::Overlay, ini.c_str(), OnWindowKey, &HearWindow);
+    const int warns = TestDoubles::warnCount;
+
+    CHECK(!LK::Rebind(LK::Which::Overlay, "Banana"));    // not a key: nothing changes
+    CHECK(LK::Current(LK::Which::Overlay) == "F2" && IniValue(ini, L"UI") == "(none)");
+
+    const uint32_t before = Hooks::Input::GetRegistrationRevision();
+    CHECK(LK::Rebind(LK::Which::Overlay, "shift+f6"));
+    CHECK(Hooks::Input::GetRegistrationRevision() != before);   // the page sees it change
+    CHECK(LK::Current(LK::Which::Overlay) == "Shift+F6");
+    CHECK(g_heardWindow == "Shift+F6");
+    CHECK(IniValue(ini, L"UI") == "Shift+F6");            // written once, in the registry's spelling
+
+    std::vector<Hooks::Input::RegistrationInfo> list;
+    Hooks::Input::EnumerateRegistrations(list);
+    int mine = 0;
+    for (const auto& r : list)
+        if (r.callbackId == reinterpret_cast<uintptr_t>(&OnWindowKey))
+        {
+            ++mine;
+            CHECK(r.combo == "Shift+F6" && r.ownerPlugin.empty());   // one registration, the loader's own
+        }
+    CHECK(mine == 1);
+
+    g_windowKey = 0;
+    Fire(VK_F2);
+    CHECK(g_windowKey == 0);                              // the old key is free
+    Reset();
+    SetKeyDown(VK_LSHIFT, true);
+    Press(VK_F6);
+    Release(VK_F6);
+    SetKeyDown(VK_LSHIFT, false);
+    CHECK(g_windowKey == 1);                              // the new one works at once
+
+    const uint32_t same = Hooks::Input::GetRegistrationRevision();
+    CHECK(LK::Rebind(LK::Which::Overlay, "Shift+F6"));    // the same key again changes nothing
+    CHECK(Hooks::Input::GetRegistrationRevision() == same);
+    CHECK(TestDoubles::warnCount == warns);
+
+    // A click is no key for the window: one stray click in the capture box would make every click toggle it.
+    CHECK(!LK::Rebind(LK::Which::Overlay, "LeftMouseButton") && !LK::Rebind(LK::Which::Overlay, "Ctrl+RightMouseButton"));
+    CHECK(LK::Current(LK::Which::Overlay) == "Shift+F6" && IniValue(ini, L"UI") == "Shift+F6");
+
+    // And a later start reads what was saved.
+    LK::Init(LK::Which::Overlay, ini.c_str(), OnWindowKey, nullptr);
+    CHECK(LK::Current(LK::Which::Overlay) == "Shift+F6");
+
+    // The two settings are found by their section and key, nothing else.
+    LK::Which which = LK::Which::Overlay;
+    CHECK(LK::Find("Console", "OpenKey", &which) && which == LK::Which::Console);
+    CHECK(LK::Find("UI", "OpenKey", &which) && which == LK::Which::Overlay);
+    CHECK(!LK::Find("UI", "Enabled", &which) && !LK::Find("Other", "OpenKey", &which));
+
+    // Let go of the registrations so later tests see an empty registry.
+    LK::Init(LK::Which::Overlay, nullptr, nullptr, nullptr);
+    LK::Init(LK::Which::Console, nullptr, nullptr, nullptr);
+    DeleteFileW(ini.c_str());
+}
+
 int main()
 {
     RunTest("IsGameThread: false on every thread before the first tick", GameThreadBeforeFirstTick);
@@ -1421,6 +2758,37 @@ int main()
     RunTest("UELog: percent signs reach the engine escaped", UELogEscapesPercent);
     RunTest("ForgetModule: an unloading plugin's keybinds go",ForgetModuleDropsItsKeybinds);
     RunTest("ForgetModule: an unloading plugin's game-thread tasks go", ForgetModuleDropsItsGameThreadTasks);
+    RunTest("DeclaredKeys: the same combination in other spellings is one entry", DeclaredKeysCollapse);
+    RunTest("DeclaredKeys: Clear and unload take only that plugin's entries", DeclaredKeysClearAndUnload);
+    RunTest("DeclaredKeys: empty, long and too many are refused, warned once", DeclaredKeysLimits);
+    RunTest("DeclaredKeys: only the registry's key names, wheel and click words", DeclaredKeysNeedRegistryNames);
+    RunTest("DeclaredKeys: the owner is the tracked plugin the call came from", DeclareOwnerIsATrackedPlugin);
+    RunTest("Keys listing: blocking by combination, unknown declared owner", ListingReadsBlockingAndOwners);
+    RunTest("Keys listing: the revision moves on every change", RegistrationRevisionMoves);
+    RunTest("KeyModes: names, parents, root kinds", KeyModeNames);
+    RunTest("KeyModes: owners, shared and loader names", KeyModeOwnership);
+    RunTest("KeyModes: parents count on, siblings exclude", KeyModeParentsAndSiblings);
+    RunTest("KeyModes: shared roots are on while any reporter or child is", KeyModeSharedRoots);
+    RunTest("KeyModes: changes arrive on the tick, unload clears", KeyModeCallbacksAndUnload);
+    RunTest("KeyModes: the loader's own modes from the UI bits", KeyModeLoaderState);
+    RunTest("KeyModes: a declared use carries its mode", KeyModeDeclaredUse);
+    RunTest("KeyModes: which uses of one combo can overlap and who wins", KeyModeRules);
+    RunTest("KeyHold: the hold-back decision table", KeyHoldRules);
+    RunTest("KeyHold: full takeover, shared keys, reserved name, live input", KeyHoldDeclarations);
+    RunTest("KeyHold: combination ids, the view is rebuilt only on a change", KeyHoldView);
+    RunTest("KeyHold: the first mode report off reaches the view", KeyHoldFirstOffPublished);
+    RunTest("KeyHold: the ledger pairs releases with presses, focus loss releases once", HoldPairing);
+    RunTest("KeyHold: blocking, polled keys and the wheel follow the verdict", HoldBlockingPollWheel);
+    RunTest("KeyHold: an ordinary mode holds nothing from a mod that never declared the key", HoldUndeclaredRules);
+    RunTest("KeyHold: a full takeover still holds keys a mod never declared", HoldUndeclaredFullTakeover);
+    RunTest("KeyHold: undeclared keys are delivered, blocked and read as held", HoldUndeclaredDelivered);
+    RunTest("KeyModes: a callback registered while its mode is on hears it once", KeyModeLateSubscriber);
+    RunTest("KeyModes: a callback unregistered by an earlier one is not called", KeyModeUnregisterInsideCallback);
+    RunTest("KeyModes: a callback may set, declare, unregister and tick", KeyModeReentrantCallback);
+    RunTest("KeyModes: an unloading plugin's callbacks go", KeyModeForgetModuleDropsCallbacks);
+    RunTest("KeyModes: a faulted plugin loses its modes", KeyModeFaultedPluginDropped);
+    RunTest("KeyModes: any thread", KeyModeAnyThread);
+    RunTest("KeyModes: a bare re-declare keeps the label", KeyModeRedeclare);
     RunTest("UIState: mask filter, once per change", UIStateMaskAndOncePerChange);
     RunTest("UIState: first comparison is against 0", UIStateFirstComparisonIsAgainstZero);
     RunTest("UIState: duplicate registration ignored", UIStateDuplicateIgnored);
@@ -1431,6 +2799,10 @@ int main()
     RunTest("UIState: build menu open needs the cursor flag", UIStateBuildMenuOpen);
     RunTest("UIState: a throwing callback does not stop the rest", UIStateThrowingCallback);
     RunTest("PluginTiming: per-frame average, max, reset on load and unload", PluginTimingMath);
+    RunTest("LoaderKeys: no settings means F2 and Tilde, as before", LoaderKeysDefaults);
+    RunTest("LoaderKeys: the loader's own settings are read", LoaderKeysReadSettings);
+    RunTest("LoaderKeys: a value that is not a key falls back and warns once", LoaderKeysInvalidFallsBack);
+    RunTest("LoaderKeys: a rebind moves the key at once and writes once", LoaderKeysRebindMovesTheKey);
     // Last: DisableMenuRead lasts for the process.
     RunTest("UIState: DisableMenuRead stops the menu read", UIStateMenuReadDisabled);
 

@@ -183,7 +183,25 @@
     <ClInclude Include="hooks\input\keybind_registry.h">
       <Filter>Source Files\hooks\input</Filter>
     </ClInclude>
+    <ClInclude Include="hooks\input\loader_keys.h">
+      <Filter>Source Files\hooks\input</Filter>
+    </ClInclude>
     <ClInclude Include="hooks\input\mouse_wheel_registry.h">
+      <Filter>Source Files\hooks\input</Filter>
+    </ClInclude>
+    <ClInclude Include="hooks\input\declared_keys.h">
+      <Filter>Source Files\hooks\input</Filter>
+    </ClInclude>
+    <ClInclude Include="hooks\input\key_hold.h">
+      <Filter>Source Files\hooks\input</Filter>
+    </ClInclude>
+    <ClInclude Include="hooks\input\key_hold_rules.h">
+      <Filter>Source Files\hooks\input</Filter>
+    </ClInclude>
+    <ClInclude Include="hooks\input\key_modes.h">
+      <Filter>Source Files\hooks\input</Filter>
+    </ClInclude>
+    <ClInclude Include="hooks\input\key_modes_rules.h">
       <Filter>Source Files\hooks\input</Filter>
     </ClInclude>
     <ClInclude Include="hooks\input\input_processor.h">
@@ -196,6 +214,9 @@
       <Filter>Source Files\UI\modloader</Filter>
     </ClInclude>
     <ClInclude Include="UI\modloader_window.h">
+      <Filter>Source Files\UI\modloader</Filter>
+    </ClInclude>
+    <ClInclude Include="UI\keys_tab.h">
       <Filter>Source Files\UI\modloader</Filter>
     </ClInclude>
     <ClInclude Include="UI\logging_tab.h">
@@ -654,6 +675,9 @@
     <ClInclude Include="UI\hud_bar_layout.h">
       <Filter>Source Files\UI</Filter>
     </ClInclude>
+    <ClInclude Include="UI\keys_page_model.h">
+      <Filter>Source Files\UI</Filter>
+    </ClInclude>
     <ClInclude Include="UI\theme.h">
       <Filter>Source Files\UI</Filter>
     </ClInclude>
@@ -767,7 +791,19 @@
     <ClCompile Include="hooks\input\keybind_registry.cpp">
       <Filter>Source Files\hooks\input</Filter>
     </ClCompile>
+    <ClCompile Include="hooks\input\loader_keys.cpp">
+      <Filter>Source Files\hooks\input</Filter>
+    </ClCompile>
     <ClCompile Include="hooks\input\mouse_wheel_registry.cpp">
+      <Filter>Source Files\hooks\input</Filter>
+    </ClCompile>
+    <ClCompile Include="hooks\input\declared_keys.cpp">
+      <Filter>Source Files\hooks\input</Filter>
+    </ClCompile>
+    <ClCompile Include="hooks\input\key_hold.cpp">
+      <Filter>Source Files\hooks\input</Filter>
+    </ClCompile>
+    <ClCompile Include="hooks\input\key_modes.cpp">
       <Filter>Source Files\hooks\input</Filter>
     </ClCompile>
     <ClCompile Include="hooks\input\input_processor.cpp">
@@ -789,6 +825,9 @@
       <Filter>Source Files\UI\modloader</Filter>
     </ClCompile>
     <ClCompile Include="UI\modloader_window.cpp">
+      <Filter>Source Files\UI\modloader</Filter>
+    </ClCompile>
+    <ClCompile Include="UI\keys_tab.cpp">
       <Filter>Source Files\UI\modloader</Filter>
     </ClCompile>
     <ClCompile Include="UI\logging_tab.cpp">
