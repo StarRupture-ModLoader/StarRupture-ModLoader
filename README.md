@@ -273,6 +273,8 @@ key. When a key does more than one thing, the row says "N actions" (or an orange
 a line for each action with its mod, what it does, when it works and any clash note. A dot in the When column
 is filled when the action works right now and empty when it does not. Type in the search box to filter by key,
 mod, description or when, and turn on **Clashes only** (it shows how many keys clash) to see just those.
+Type a key and a space, such as `n ` or `f7 `, to see only the rows for that key (`n ` shows N, Shift+N and Ctrl+N).
+Type a combination and a space, such as `ctrl+n `, to see only that exact combination. If nothing uses it, the page says so.
 Click **Mod** to group the page by mod, **Key** to go back (click it again to turn the order around), or
 **Clash** to put the clashing keys first.
 
