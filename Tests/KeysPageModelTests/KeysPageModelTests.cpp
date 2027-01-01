@@ -4,6 +4,7 @@
 #include "keys_page_model.h"
 
 #include <cstdio>
+#include <initializer_list>
 #include <string>
 #include <vector>
 
@@ -304,6 +305,56 @@ int main()
     {
         std::vector<KeyRow> rows = { Row("F7", "PluginA") };
         Check(FilterRows(rows, "desc").empty() && FilterRows(rows, "").size() == 1, "a row with no description is matched by key and mod only");
+    }
+
+    std::printf("filter by key name and a space\n");
+    {
+        const auto isKey = [](const std::string& name)
+        {
+            for (const char* known : { "n", "f7", "f9", "tab", "insert", "end", "x" })
+                if (Detail::EqualNoCase(name, known))
+                    return true;
+            return false;
+        };
+        std::vector<KeyRow> rows = {
+            Row("N", "ModA"), Row("Shift+N", "ModB"), Row("Ctrl+N", "ModC"), Row("Ctrl+Shift+N", "ModD"),
+            Row("Insert", "ModE"), Row("End", "ModF"), Row("F7", "ModG"), Row("Tab", "ModH") };
+        rows[4].description = "Spawns an item";
+
+        const auto same = [](const std::vector<size_t>& got, std::initializer_list<size_t> want)
+        {
+            return got == std::vector<size_t>(want);
+        };
+        Check(same(FilterRows(rows, "n ", isKey), { 0, 1, 2, 3 }), "a key and a space shows that key with or without modifiers, not Insert or End");
+        Check(same(FilterRows(rows, "n"), { 0, 1, 2, 3, 4, 5 }) && same(FilterRows(rows, "n", isKey), { 0, 1, 2, 3, 4, 5 }),
+              "a key with no space is still the substring search");
+        Check(same(FilterRows(rows, "f7 ", isKey), { 6 }), "a named key and a space shows only that key");
+        Check(same(FilterRows(rows, "tab ", isKey), { 7 }), "tab and a space shows only Tab");
+        Check(same(FilterRows(rows, "ctrl+n ", isKey), { 2 }), "a combination and a space shows exactly that combination");
+        Check(same(FilterRows(rows, "shift+ctrl+n ", isKey), { 3 }), "the modifiers may come in any order");
+        Check(same(FilterRows(rows, "N ", isKey), FilterRows(rows, "n ", isKey)) && same(FilterRows(rows, "CTRL+N ", isKey), { 2 }),
+              "the key and modifier spelling ignore case");
+        Check(same(FilterRows(rows, "control+n ", isKey), { 2 }), "control is accepted for ctrl");
+        Check(same(FilterRows(rows, "  n   ", isKey), { 0, 1, 2, 3 }), "leading spaces and several trailing spaces are fine");
+        Check(same(FilterRows(rows, "  ctrl+n    ", isKey), { 2 }), "the same for a combination");
+        Check(same(FilterRows(rows, "spawns ", isKey), { 4 }), "text that is not a key searches as before, trailing space or not");
+        Check(same(FilterRows(rows, "mode ", isKey), { 4 }), "a mod name and a space searches as before");
+        Check(same(FilterRows(rows, "n", NoKeyNames()), FilterRows(rows, "n ", NoKeyNames())), "without a key table a trailing space changes nothing");
+        Check(same(FilterRows(rows, "ctrl ", isKey), { 2, 3 }), "modifiers alone are not a key: the plain search runs");
+        Check(same(FilterRows(rows, "nothing ", isKey), {}), "unknown text with a space and no match gives nothing");
+
+        Analysis analysis = Analyze(rows);
+        const std::vector<KeyGroup> groups = GroupRows(rows, analysis, GroupBy::Key, false, "n ", isKey);
+        Check(groups.size() == 4 && groups[0].title == "N", "the page shows only the groups of that key");
+        Check(GroupRows(rows, analysis, GroupBy::Mod, false, "ctrl+n ", isKey).size() == 1, "by mod only the matching mod line stays");
+
+        Check(EmptyText(rows, false, "x ", isKey) == "Nothing uses X", "a key nobody uses gives Nothing uses X");
+        Check(EmptyText(rows, false, "ctrl+x ", isKey) == "Nothing uses Ctrl+X", "a combination nobody uses names the combination");
+        Check(EmptyText(rows, false, "Ctrl+F9 ", isKey) == "Nothing uses Ctrl+F9", "the key is named as the page shows it");
+        Check(EmptyText(rows, false, "zzz ", isKey) == "Nothing found.", "other text keeps Nothing found.");
+        Check(EmptyText(rows, true, "zzz", isKey) == "No clashes.", "the clashes only wording is kept");
+        Check(EmptyText(rows, false, "x", isKey) == "Nothing found.", "a key with no space keeps Nothing found.");
+        Check(EmptyText(rows, false, "n ", isKey) == "Nothing found.", "a key that is used never says Nothing uses");
     }
 
     std::printf("modes\n");

@@ -956,15 +956,81 @@ namespace UI::KeysPageModel
         rows = std::move(sorted);
     }
 
-    // The positions of the rows whose combo, mod, description or mode label contain the
-    // query, ignoring case. An empty query (or only spaces) matches every row.
-    inline std::vector<size_t> FilterRows(const std::vector<KeyRow>& rows, std::string_view query)
+    // A search that names a key: a key or combination followed by a space ("n ",
+    // "ctrl+n "). It shows only the rows of that key (any modifiers) or, when the
+    // text has modifiers, of exactly that combination.
+    struct KeyQuery
     {
+        bool        active = false;
+        bool        exact  = false;   // the text has modifiers: the combination must match
+        std::string normalized;       // NormalizeCombo of the text
+        std::string display;          // as the page shows it: "N", "Ctrl+N", "F7"
+    };
+
+    // For the models that have no key table of their own.
+    struct NoKeyNames
+    {
+        bool operator()(const std::string&) const { return false; }
+    };
+
+    // `isKeyName` is the registry's own lookup, as for UsesKnownWords. Text with no
+    // trailing space, or with words that are not keys, is not a key query.
+    template <class IsKeyName>
+    inline KeyQuery ParseKeyQuery(std::string_view query, IsKeyName isKeyName)
+    {
+        KeyQuery out;
+        while (!query.empty() && query.front() == ' ')
+            query.remove_prefix(1);
+        if (query.empty() || query.back() != ' ')
+            return out;
+        const std::string_view text = Detail::TrimSpaces(query);
+        if (text.empty() || !UsesKnownWords(text, isKeyName))
+            return out;
+
+        out.normalized = NormalizeCombo(text);
+        unsigned         mods = 0;
+        std::string_view base;
+        Detail::SplitNormalized(out.normalized, mods, base);
+        out.exact  = mods != 0;
+        out.active = !base.empty();
+        bool upper = true;
+        for (char c : out.normalized)
+        {
+            out.display += upper ? ((c >= 'a' && c <= 'z') ? static_cast<char>(c - 'a' + 'A') : c) : c;
+            upper = c == '+';
+        }
+        return out;
+    }
+
+    inline bool RowUsesKey(const KeyRow& row, const KeyQuery& key)
+    {
+        if (key.exact)
+            return row.normalized == key.normalized;
+        unsigned         mods = 0;
+        std::string_view base;
+        Detail::SplitNormalized(row.normalized, mods, base);
+        return base == key.normalized;
+    }
+
+    // The positions of the rows whose combo, mod, description or mode label contain the
+    // query, ignoring case. An empty query (or only spaces) matches every row. With
+    // `isKeyName`, a key or combination followed by a space matches the rows of that
+    // key only (see KeyQuery).
+    template <class IsKeyName>
+    inline std::vector<size_t> FilterRows(const std::vector<KeyRow>& rows, std::string_view query, IsKeyName isKeyName)
+    {
+        const KeyQuery key = ParseKeyQuery(query, isKeyName);
         query = Detail::TrimSpaces(query);
         std::vector<size_t> hits;
         for (size_t i = 0; i < rows.size(); ++i)
         {
             const KeyRow& r = rows[i];
+            if (key.active)
+            {
+                if (RowUsesKey(r, key))
+                    hits.push_back(i);
+                continue;
+            }
             if (Detail::ContainsNoCase(r.combo, query) ||
                 Detail::ContainsNoCase(r.mod, query) ||
                 Detail::ContainsNoCase(r.description, query) ||
@@ -972,6 +1038,11 @@ namespace UI::KeysPageModel
                 hits.push_back(i);
         }
         return hits;
+    }
+
+    inline std::vector<size_t> FilterRows(const std::vector<KeyRow>& rows, std::string_view query)
+    {
+        return FilterRows(rows, query, NoKeyNames());
     }
 
     // --- The page: one group per key (or per mod), with a line per action ---
@@ -995,11 +1066,13 @@ namespace UI::KeysPageModel
     //    matches the query (all of them when the query is empty) and, with
     //    `clashesOnly`, when the group has a clash.
     //  - Mod: only the lines that match and, with `clashesOnly`, are in a clash.
+    //  - `isKeyName` makes a key followed by a space show only that key (KeyQuery).
+    template <class IsKeyName>
     inline std::vector<KeyGroup> GroupRows(const std::vector<KeyRow>& rows, const Analysis& analysis,
-                                           GroupBy by, bool clashesOnly, std::string_view query)
+                                           GroupBy by, bool clashesOnly, std::string_view query, IsKeyName isKeyName)
     {
         std::vector<char> matches(rows.size(), 0);
-        for (size_t i : FilterRows(rows, query))
+        for (size_t i : FilterRows(rows, query, isKeyName))
             matches[i] = 1;
 
         std::vector<KeyGroup>    groups;
@@ -1048,6 +1121,24 @@ namespace UI::KeysPageModel
         if (by == GroupBy::Clash)
             std::stable_partition(out.begin(), out.end(), [](const KeyGroup& g) { return g.clash; });
         return out;
+    }
+
+    inline std::vector<KeyGroup> GroupRows(const std::vector<KeyRow>& rows, const Analysis& analysis,
+                                           GroupBy by, bool clashesOnly, std::string_view query)
+    {
+        return GroupRows(rows, analysis, by, clashesOnly, query, NoKeyNames());
+    }
+
+    // The line shown when no group is left. "Nothing uses N" when the search names
+    // a key no row uses (whatever the Clashes only switch says), else "No clashes."
+    // with the switch on, else "Nothing found.".
+    template <class IsKeyName>
+    inline std::string EmptyText(const std::vector<KeyRow>& rows, bool clashesOnly, std::string_view query, IsKeyName isKeyName)
+    {
+        const KeyQuery key = ParseKeyQuery(query, isKeyName);
+        if (key.active && !std::any_of(rows.begin(), rows.end(), [&](const KeyRow& r) { return RowUsesKey(r, key); }))
+            return "Nothing uses " + key.display;
+        return clashesOnly ? "No clashes." : "Nothing found.";
     }
 
     // The numbers at the top of the page and on the "Clashes only" switch.

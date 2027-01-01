@@ -5,6 +5,7 @@
 
 #include "imgui/imgui.h"
 #include "theme.h"
+#include "../hooks/input/keybind_registry.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -44,6 +45,7 @@ namespace UI::KeysTab
             std::vector<std::string> takeoverFooters;  // one line per mod with a full takeover mode
             bool                    holdsBack = true;
             std::vector<KeyGroup>   groups;     // what the page draws
+            std::string             emptyText;  // the line shown when `groups` is empty
 
             uint64_t stamp     = 0;
             bool     built     = false;
@@ -87,9 +89,16 @@ namespace UI::KeysTab
             s.regroup   = true;
         }
 
+        // The registry's own key names, so "n " or "ctrl+n " is taken for a key.
+        bool IsKeyName(const std::string& name)
+        {
+            return Hooks::Input::NameToModKey(name.c_str()) != EModKey::Unknown;
+        }
+
         void Regroup()
         {
-            s.groups  = KeysPageModel::GroupRows(s.rows, s.analysis, s.groupBy, s.clashesOnly, s.query);
+            s.groups    = KeysPageModel::GroupRows(s.rows, s.analysis, s.groupBy, s.clashesOnly, s.query, IsKeyName);
+            s.emptyText = KeysPageModel::EmptyText(s.rows, s.clashesOnly, s.query, IsKeyName);
             s.regroup = false;
         }
 
@@ -262,6 +271,8 @@ namespace UI::KeysTab
             ImGui::SetNextItemWidth(-FLT_MIN);
             if (ImGui::InputTextWithHint("##keys_search", "Search by key, mod, description or when", s.query, sizeof(s.query)))
                 s.regroup = true;
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Type a key and a space, such as \"n \" or \"ctrl+n \", to show only that key.");
             ImGui::TableNextColumn();
             char onlyLabel[48];
             snprintf(onlyLabel, sizeof(onlyLabel), "Clashes only (%d)###keys_only", s.summary.clashKeys);
@@ -278,7 +289,7 @@ namespace UI::KeysTab
 
         if (s.groups.empty())
         {
-            ImGui::TextDisabled("%s", s.clashesOnly ? "No clashes." : "Nothing found.");
+            ImGui::TextDisabled("%s", s.emptyText.c_str());
         }
         else
         {
