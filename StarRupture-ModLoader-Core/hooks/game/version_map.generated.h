@@ -23,7 +23,7 @@ inline constexpr std::array<Build, 5> kBuilds = {{
 	{ 131596, 0x6DEEC2A7, 0x0F52E000, "steam_build 27251815" },
 }};
 
-inline constexpr std::array<FunctionRow, 1227> kFunctionRows = {{
+inline constexpr std::array<FunctionRow, 1249> kFunctionRows = {{
 	// AAbstractMassEnemySpawner::ActivateSpawner
 	{ 127004, 0xE8972298, 0x0F35C000, 1, 0x00000000, false, "48 89 5C 24 ?? 57 48 83 EC ?? 48 8B 81 ?? ?? ?? ?? 48 8B D9 33 D2", 0, -1, -1, 0x08C4AF80, nullptr },
 	{ 128786, 0xCF8579A6, 0x0F47D000, 1, 0x00000000, false, "48 89 5C 24 ?? 57 48 83 EC ?? 48 8B 81 ?? ?? ?? ?? 48 8B D9 33 D2", 0, -1, -1, 0x08CDACC0, nullptr },
@@ -1500,9 +1500,38 @@ inline constexpr std::array<FunctionRow, 1227> kFunctionRows = {{
 	{ 129402, 0x6499F129, 0x0F482000, 1, 0x00000000, false, "4C 8B DC 55 56 57 41 55 41 57 48 81 EC 80 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 60 01 00 00 4D 89 63 D0 45 0F B6 E0 4D 89 73 C8 4D 8B F9 44 0F B6 EA 48 8B E9", 0, -1, -1, 0x053B05B0, nullptr },
 	{ 130045, 0xCCBFE20D, 0x0F47F000, 1, 0x00000000, false, "4C 8B DC 55 56 57 41 55 41 57 48 81 EC 80 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 60 01 00 00 4D 89 63 D0 45 0F B6 E0 4D 89 73 C8 4D 8B F9 44 0F B6 EA 48 8B E9", 0, -1, -1, 0x053B0040, nullptr },
 	{ 131596, 0x6DEEC2A7, 0x0F52E000, 1, 0x00000000, false, "4C 8B DC 55 56 57 41 55 41 57 48 81 EC 80 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 60 01 00 00 4D 89 63 D0 45 0F B6 E0 4D 89 73 C8 4D 8B F9 44 0F B6 EA 48 8B E9", 0, -1, -1, 0x053B07A0, nullptr },
+	// ACrAPHelper::MoveToPlacementLocation
+	{ 128786, 0xCF8579A6, 0x0F47D000, 1, 0x00000000, false, "48 8B C4 48 89 58 08 48 89 70 10 57 48 81 EC 90 00 00 00 0F 29 70 E8 48 8D B9 70 06 00 00", 0, -1, -1, 0x0752CC00, nullptr },
+	{ 129402, 0x6499F129, 0x0F482000, 1, 0x00000000, false, "48 8B C4 48 89 58 08 48 89 70 10 57 48 81 EC 90 00 00 00 0F 29 70 E8 48 8D B9 70 06 00 00", 0, -1, -1, 0x0752D940, nullptr },
+	{ 130045, 0xCCBFE20D, 0x0F47F000, 1, 0x00000000, false, "48 8B C4 48 89 58 08 48 89 70 10 57 48 81 EC 90 00 00 00 0F 29 70 E8 48 8D B9 70 06 00 00", 0, -1, -1, 0x0752FA60, nullptr },
+	{ 131596, 0x6DEEC2A7, 0x0F52E000, 1, 0x00000000, false, "48 8B C4 48 89 58 08 48 89 70 10 57 48 81 EC 90 00 00 00 0F 29 70 E8 48 8D B9 70 06 00 00", 0, -1, -1, 0x07533DB0, nullptr },
+	// ACrAPHelper::UpdatePlacementConditionResult
+	{ 127004, 0xE8972298, 0x0F35C000, 1, 0x00000000, false, "40 57 48 81 EC ?? ?? 00 00 48 8B F9 E8 ?? ?? ?? ?? 48 85 C0 0F 84 ?? ?? ?? ?? 48 89 AC 24 ?? ?? 00 00 48 8B CF", 0, -1, -1, 0x0750A4C0, nullptr },
+	{ 128786, 0xCF8579A6, 0x0F47D000, 1, 0x00000000, false, "40 57 48 81 EC ?? ?? 00 00 48 8B F9 E8 ?? ?? ?? ?? 48 85 C0 0F 84 ?? ?? ?? ?? 48 89 AC 24 ?? ?? 00 00 48 8B CF", 0, -1, -1, 0x075475F0, nullptr },
+	{ 129402, 0x6499F129, 0x0F482000, 1, 0x00000000, false, "40 57 48 81 EC ?? ?? 00 00 48 8B F9 E8 ?? ?? ?? ?? 48 85 C0 0F 84 ?? ?? ?? ?? 48 89 AC 24 ?? ?? 00 00 48 8B CF", 0, -1, -1, 0x07548340, nullptr },
+	{ 130045, 0xCCBFE20D, 0x0F47F000, 1, 0x00000000, false, "40 57 48 81 EC ?? ?? 00 00 48 8B F9 E8 ?? ?? ?? ?? 48 85 C0 0F 84 ?? ?? ?? ?? 48 89 AC 24 ?? ?? 00 00 48 8B CF", 0, -1, -1, 0x07549950, nullptr },
+	{ 131596, 0x6DEEC2A7, 0x0F52E000, 1, 0x00000000, false, "40 57 48 81 EC ?? ?? 00 00 48 8B F9 E8 ?? ?? ?? ?? 48 85 C0 0F 84 ?? ?? ?? ?? 48 89 AC 24 ?? ?? 00 00 48 8B CF", 0, -1, -1, 0x0754DCA0, nullptr },
+	// ACrRifleTurretBase::CosmeticHit
+	{ 129402, 0x6499F129, 0x0F482000, 1, 0x00000000, false, "48 89 5C 24 08 57 48 81 EC 20 01 00 00 48 8B F9 48 8B DA 48 8D 4C 24 20 E8 ?? ?? ?? ?? 48 8D 44 24 20 BA 02 00 00 00 66 0F 1F 84 00 00 00 00 00 48 8D 80 80 00 00 00 0F 10 03 0F 10 4B 10", 0, -1, -1, 0x0736C160, nullptr },
+	{ 131596, 0x6DEEC2A7, 0x0F52E000, 1, 0x00000000, false, "48 89 5C 24 08 57 48 81 EC 20 01 00 00 48 8B F9 48 8B DA 48 8D 4C 24 20 E8 ?? ?? ?? ?? 48 8D 44 24 20 BA 02 00 00 00 66 0F 1F 84 00 00 00 00 00 48 8D 80 80 00 00 00 0F 10 03 0F 10 4B 10", 0, -1, -1, 0x0736FE50, nullptr },
+	// CrTurretHelpers::CosmeticShoot
+	{ 129402, 0x6499F129, 0x0F482000, 1, 0x00000000, false, "48 8B C4 55 48 8D A8 38 FF FF FF 48 81 EC C0 01 00 00 48 89 58 08 49 8B D9 48 89 70 18 49 8B F0 48 89 78 20 48 8B F9 4C 89 70 E0 48 8B CA 4C 8B F2 E8 ?? ?? ?? ?? 48 85 C0 0F 84 ?? ?? ?? ??", 0, -1, -1, 0x0751C8F0, nullptr },
+	{ 131596, 0x6DEEC2A7, 0x0F52E000, 1, 0x00000000, false, "48 8B C4 55 48 8D A8 38 FF FF FF 48 81 EC C0 01 00 00 48 89 58 08 49 8B D9 48 89 70 18 49 8B F0 48 89 78 20 48 8B F9 4C 89 70 E0 48 8B CA 4C 8B F2 E8 ?? ?? ?? ?? 48 85 C0 0F 84 ?? ?? ?? ??", 0, -1, -1, 0x07522620, nullptr },
+	// UCrBuildingComponent::GetActorPlacementLocation
+	{ 129402, 0x6499F129, 0x0F482000, 1, 0x00000000, false, "48 89 5C 24 20 48 89 54 24 10 55 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 D9 48 81 EC D0 00 00 00 48 8B F2 48 8B F9 48 8D 55 CF 45 33 F6 E8 ?? ?? ?? ?? 4C 39 B7 ?? ?? 00 00 0F 84", 0, -1, -1, 0x07481B40, nullptr },
+	{ 130045, 0xCCBFE20D, 0x0F47F000, 1, 0x00000000, false, "48 89 5C 24 20 48 89 54 24 10 55 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 D9 48 81 EC D0 00 00 00 48 8B F2 48 8B F9 48 8D 55 CF 45 33 F6 E8 ?? ?? ?? ?? 4C 39 B7 ?? ?? 00 00 0F 84", 0, -1, -1, 0x074823F0, nullptr },
+	{ 131596, 0x6DEEC2A7, 0x0F52E000, 1, 0x00000000, false, "48 89 5C 24 20 48 89 54 24 10 55 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 D9 48 81 EC D0 00 00 00 48 8B F2 48 8B F9 48 8D 55 CF 45 33 F6 E8 ?? ?? ?? ?? 4C 39 B7 ?? ?? 00 00 0F 84", 0, -1, -1, 0x07486570, nullptr },
+	// UCrBuildingComponent::TogglePillarsVisibility
+	{ 128786, 0xCF8579A6, 0x0F47D000, 1, 0x00000000, false, "48 89 5C 24 18 57 48 81 EC 40 01 00 00 80 B9 C2 01 00 00 00 48 8B D9 0F 94 C0 33 D2 88 81 C2 01 00 00 E8 ?? ?? ?? ?? 48 8B 8B C8 00 00 00 48 85 C9 0F 84 4A 01 00 00 48 8B 01 FF 90 A8 07 00 00", 0, -1, -1, 0x074A6D60, nullptr },
+	{ 129402, 0x6499F129, 0x0F482000, 1, 0x00000000, false, "48 89 5C 24 18 57 48 81 EC 40 01 00 00 80 B9 C2 01 00 00 00 48 8B D9 0F 94 C0 33 D2 88 81 C2 01 00 00 E8 ?? ?? ?? ?? 48 8B 8B C8 00 00 00 48 85 C9 0F 84 4A 01 00 00 48 8B 01 FF 90 A8 07 00 00", 0, -1, -1, 0x074A7A70, nullptr },
+	{ 130045, 0xCCBFE20D, 0x0F47F000, 1, 0x00000000, false, "48 89 5C 24 18 57 48 81 EC 40 01 00 00 80 B9 C2 01 00 00 00 48 8B D9 0F 94 C0 33 D2 88 81 C2 01 00 00 E8 ?? ?? ?? ?? 48 8B 8B C8 00 00 00 48 85 C9 0F 84 4A 01 00 00 48 8B 01 FF 90 A8 07 00 00", 0, -1, -1, 0x074A8320, nullptr },
+	{ 131596, 0x6DEEC2A7, 0x0F52E000, 1, 0x00000000, false, "48 89 5C 24 18 57 48 81 EC 40 01 00 00 80 B9 C2 01 00 00 00 48 8B D9 0F 94 C0 33 D2 88 81 C2 01 00 00 E8 ?? ?? ?? ?? 48 8B 8B C8 00 00 00 48 85 C9 0F 84 4A 01 00 00 48 8B 01 FF 90 A8 07 00 00", 0, -1, -1, 0x074AC660, nullptr },
+	// UMassEnemyFXEventsProcessor::PlayOneShotAudioForEntity
+	{ 129402, 0x6499F129, 0x0F482000, 1, 0x00000000, false, "4D 85 C0 0F 84 ?? ?? ?? ?? 48 8B C4 56 41 54 41 55 41 56 48 81 EC ?? ?? ?? ?? 48 89 58 08 48 8B F1 48 89 68 10 4D 8B E1 48 8B AC 24 ?? ?? ?? ?? 4D 8B F0 48 89 78 18 4C 8B EA 4C 89 78 D8 4C 8B BC 24 ?? ?? ?? ?? 48 8B 5D 10", 0, -1, -1, 0x08D896A0, nullptr },
+	{ 131596, 0x6DEEC2A7, 0x0F52E000, 1, 0x00000000, false, "4D 85 C0 0F 84 ?? ?? ?? ?? 48 8B C4 56 41 54 41 55 41 56 48 81 EC ?? ?? ?? ?? 48 89 58 08 48 8B F1 48 89 68 10 4D 8B E1 48 8B AC 24 ?? ?? ?? ?? 4D 8B F0 48 89 78 18 4C 8B EA 4C 89 78 D8 4C 8B BC 24 ?? ?? ?? ?? 48 8B 5D 10", 0, -1, -1, 0x08D9CCC0, nullptr },
 }};
 
-inline constexpr std::array<FieldRow, 1401> kFieldRows = {{
+inline constexpr std::array<FieldRow, 1427> kFieldRows = {{
 	// AActor
 	{ 127004, 0x0, 0x2A8, 0x00, nullptr },
 	{ 129402, 0x0, 0x2A8, 0x00, nullptr },
@@ -3514,9 +3543,49 @@ inline constexpr std::array<FieldRow, 1401> kFieldRows = {{
 	{ 129402, 0x0, 0x10, 0x00, nullptr },
 	{ 130045, 0x0, 0x10, 0x00, nullptr },
 	{ 131596, 0x0, 0x10, 0x00, nullptr },
+	// ACrAPHelper::HasMoveTarget
+	{ 131596, 0x6A4, 0x1, 0x00, nullptr },
+	// FActorInstanceHandle::InstanceIndex
+	{ 129402, 0x18, 0x4, 0x00, nullptr },
+	{ 130045, 0x18, 0x4, 0x00, nullptr },
+	{ 131596, 0x18, 0x4, 0x00, nullptr },
+	// FActorInstanceHandle::ManagerInterface
+	{ 129402, 0x8, 0x10, 0x00, nullptr },
+	{ 130045, 0x8, 0x10, 0x00, nullptr },
+	{ 131596, 0x8, 0x10, 0x00, nullptr },
+	// FAuAPPayloadDataHandle::Data
+	{ 129402, 0x0, 0x8, 0x00, nullptr },
+	{ 130045, 0x0, 0x8, 0x00, nullptr },
+	{ 131596, 0x0, 0x8, 0x00, nullptr },
+	// FHitResult::HitObjectHandle
+	{ 129402, 0xB8, 0x20, 0x00, nullptr },
+	{ 130045, 0xB8, 0x20, 0x00, nullptr },
+	{ 131596, 0xB8, 0x20, 0x00, nullptr },
+	// UCrBuildingComponent::HelperLocation
+	{ 129402, 0x6C0, 0x18, 0x00, nullptr },
+	{ 130045, 0x6C0, 0x18, 0x00, nullptr },
+	{ 131596, 0x6C0, 0x18, 0x00, nullptr },
+	// UCrBuildingComponent::HelperRotation
+	{ 131596, 0x728, 0x18, 0x00, nullptr },
+	// UCrBuildingComponent::LockedLevel
+	{ 131596, 0x1BC, 0x4, 0x00, nullptr },
+	// UCrBuildingComponent::PillarsVisible
+	{ 131596, 0x1C2, 0x1, 0x00, nullptr },
+	// UCrBuildingComponent::PlacementHit
+	{ 129402, 0x1C8, 0x100, 0x00, nullptr },
+	{ 130045, 0x1C8, 0x100, 0x00, nullptr },
+	{ 131596, 0x1C8, 0x100, 0x00, nullptr },
+	// UCrBuildingComponent::PlacementMode
+	{ 131596, 0x1C3, 0x1, 0x00, nullptr },
+	// UCrBuildingComponent::PositionLocked
+	{ 131596, 0x1B8, 0x1, 0x00, nullptr },
+	// UCrBuildingComponent::VerticalSnap
+	{ 131596, 0x1C0, 0x1, 0x00, nullptr },
+	// UCrBuildingComponent::WheelHeight
+	{ 131596, 0x7A8, 0x8, 0x00, nullptr },
 }};
 
-inline constexpr std::array<Index, 249> kFunctions = {{
+inline constexpr std::array<Index, 256> kFunctions = {{
 	{ "AAbstractMassEnemySpawner::ActivateSpawner", 0, 5 },
 	{ "AAbstractMassEnemySpawner::DeactivateSpawner", 5, 5 },
 	{ "AActor::BeginPlay", 10, 5 },
@@ -3766,9 +3835,16 @@ inline constexpr std::array<Index, 249> kFunctions = {{
 	{ "UWorld::InitWorld", 1212, 5 },
 	{ "UWorld::IsVisibilityRequestPending", 1217, 5 },
 	{ "UWorld::UpdateWorldComponents", 1222, 5 },
+	{ "ACrAPHelper::MoveToPlacementLocation", 1227, 4 },
+	{ "ACrAPHelper::UpdatePlacementConditionResult", 1231, 5 },
+	{ "ACrRifleTurretBase::CosmeticHit", 1236, 2 },
+	{ "CrTurretHelpers::CosmeticShoot", 1238, 2 },
+	{ "UCrBuildingComponent::GetActorPlacementLocation", 1240, 3 },
+	{ "UCrBuildingComponent::TogglePillarsVisibility", 1243, 4 },
+	{ "UMassEnemyFXEventsProcessor::PlayOneShotAudioForEntity", 1247, 2 },
 }};
 
-inline constexpr std::array<Index, 610> kFields = {{
+inline constexpr std::array<Index, 624> kFields = {{
 	{ "AActor", 0, 4 },
 	{ "AActor::ActorHasBegunPlay", 4, 4 },
 	{ "AActor::Owner", 8, 3 },
@@ -4379,6 +4455,20 @@ inline constexpr std::array<Index, 610> kFields = {{
 	{ "WidgetBlueprintLibrary_Create", 1389, 4 },
 	{ "WidgetBlueprintLibrary_SetInputMode_GameAndUIEx", 1393, 4 },
 	{ "WidgetBlueprintLibrary_SetInputMode_GameOnly", 1397, 4 },
+	{ "ACrAPHelper::HasMoveTarget", 1401, 1 },
+	{ "FActorInstanceHandle::InstanceIndex", 1402, 3 },
+	{ "FActorInstanceHandle::ManagerInterface", 1405, 3 },
+	{ "FAuAPPayloadDataHandle::Data", 1408, 3 },
+	{ "FHitResult::HitObjectHandle", 1411, 3 },
+	{ "UCrBuildingComponent::HelperLocation", 1414, 3 },
+	{ "UCrBuildingComponent::HelperRotation", 1417, 1 },
+	{ "UCrBuildingComponent::LockedLevel", 1418, 1 },
+	{ "UCrBuildingComponent::PillarsVisible", 1419, 1 },
+	{ "UCrBuildingComponent::PlacementHit", 1420, 3 },
+	{ "UCrBuildingComponent::PlacementMode", 1423, 1 },
+	{ "UCrBuildingComponent::PositionLocked", 1424, 1 },
+	{ "UCrBuildingComponent::VerticalSnap", 1425, 1 },
+	{ "UCrBuildingComponent::WheelHeight", 1426, 1 },
 }};
 
 inline constexpr std::array<AbsentField, 9> kAbsentFields = {{
