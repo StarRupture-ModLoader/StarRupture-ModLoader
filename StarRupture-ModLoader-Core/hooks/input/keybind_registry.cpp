@@ -719,16 +719,16 @@ namespace Hooks::Input
 		}
 	}
 
-	void UpdateKeybindByName(const char* pluginName, const char* oldCombo, const char* newCombo)
+	KeybindUpdate UpdateKeybindByName(const char* pluginName, const char* oldCombo, const char* newCombo)
 	{
-		if (!oldCombo || !newCombo || !*newCombo) return;
+		if (!oldCombo || !newCombo || !*newCombo) return KeybindUpdate::NoMatch;
 
 		EModKeyModifiers newMods = EModKeyMod_None;
 		EModKey newKey = ParseComboString(newCombo, newMods);
 		if (newKey == EModKey::Unknown)
 		{
 			ModLoaderLogger::LogWarn(L"[KeybindRegistry] UpdateKeybindByName: could not parse new combo '%S'", newCombo);
-			return;
+			return KeybindUpdate::NoMatch;
 		}
 
 		// Only rebind registrations whose callback lives in this plugin's DLL.
@@ -744,7 +744,7 @@ namespace Hooks::Input
 		{
 			ModLoaderLogger::LogWarn(L"[KeybindRegistry] UpdateKeybindByName: no loaded plugin '%S' -- "
 			                         L"not rebinding %S -> %S", pluginName ? pluginName : "?", oldCombo, newCombo);
-			return;
+			return KeybindUpdate::NoMatch;
 		}
 		const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(owner);
 		const auto* nt  = reinterpret_cast<const IMAGE_NT_HEADERS*>(
@@ -752,15 +752,41 @@ namespace Hooks::Input
 		const uintptr_t ownerBegin = reinterpret_cast<uintptr_t>(owner);
 		const uintptr_t ownerEnd   = ownerBegin + nt->OptionalHeader.SizeOfImage;
 
+		// A registration stores no setting name, so two different callbacks of a
+		// plugin on the same combo cannot be told apart: moving either could be the
+		// wrong one. Rebind only when the matches share one callback (a key
+		// registered for both press and release is one setting, so both move);
+		// with more, leave them all on the old key until the plugin reloads and
+		// registers again.
 		std::lock_guard<std::mutex> lock(s_mutex);
+		auto matches = [&](const NamedComboEntry& e)
+		{
+			if (strcmp(e.comboStr, oldCombo) != 0) return false;
+			const uintptr_t cb = reinterpret_cast<uintptr_t>(e.callback);
+			return cb >= ownerBegin && cb < ownerEnd;
+		};
+
+		PluginKeybindCallback first = nullptr;
+		int callbacks = 0;
+		for (const auto& e : s_namedCombos)
+		{
+			if (!matches(e)) continue;
+			if (!first) { first = e.callback; callbacks = 1; }
+			else if (e.callback != first) ++callbacks;
+		}
+
+		if (callbacks > 1)
+		{
+			ModLoaderLogger::LogWarn(L"[KeybindRegistry] Plugin '%S' has %d keys on %S, so the loader cannot tell "
+			                         L"which one moved to %S; it left them as they are. Reload the plugin to apply it.",
+			                         pluginName ? pluginName : "?", callbacks, oldCombo, newCombo);
+			return KeybindUpdate::Ambiguous;
+		}
+
 		int updated = 0;
 		for (auto& e : s_namedCombos)
 		{
-			if (strcmp(e.comboStr, oldCombo) != 0) continue;
-
-			const uintptr_t cb = reinterpret_cast<uintptr_t>(e.callback);
-			if (cb < ownerBegin || cb >= ownerEnd) continue;
-
+			if (!matches(e)) continue;
 			e.key  = newKey;
 			e.mods = newMods;
 			strncpy_s(e.comboStr, newCombo, _TRUNCATE);
@@ -773,6 +799,7 @@ namespace Hooks::Input
 			ModLoaderLogger::LogDebug(L"[KeybindRegistry] Live-rebound %d registration(s) for plugin=%S: %S -> %S",
 			                          updated, pluginName ? pluginName : "?", oldCombo, newCombo);
 		}
+		return updated > 0 ? KeybindUpdate::Moved : KeybindUpdate::NoMatch;
 	}
 
 	// -----------------------------------------------------------------------

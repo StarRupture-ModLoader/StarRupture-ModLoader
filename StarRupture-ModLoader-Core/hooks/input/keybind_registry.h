@@ -40,8 +40,15 @@ namespace Hooks::Input
 	// Called by the config UI when a Keybind config entry changes value.
 	// Finds the by-name registrations whose stored combo matches oldCombo AND
 	// whose callback lives in pluginName's DLL, and re-registers them with
-	// newCombo in-place. Other plugins on the same combo are left alone.
-	void UpdateKeybindByName(const char* pluginName, const char* oldCombo, const char* newCombo);
+	// newCombo in-place. Other plugins on the same combo are left alone. When
+	// two different callbacks of the plugin match, nothing moves and a warning
+	// is logged: a registration does not say which setting it came from.
+	// Moved: at least one registration moved. NoMatch: none matched (or the new
+	// combo did not parse, or the plugin is not loaded), so nothing was moved
+	// and nothing is ambiguous. Ambiguous: two callbacks matched and none moved,
+	// so a registration still sits on the old combo.
+	enum class KeybindUpdate { Moved, NoMatch, Ambiguous };
+	KeybindUpdate UpdateKeybindByName(const char* pluginName, const char* oldCombo, const char* newCombo);
 
 	// --- Advanced combo registration (v28) ---
 	// Register by enum + modifier mask; callback receives the mods at fire time.

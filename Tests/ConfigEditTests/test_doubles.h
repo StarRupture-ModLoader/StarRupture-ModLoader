@@ -1,5 +1,6 @@
 #pragma once
 
+#include "hooks/input/keybind_registry.h"
 #include "plugins/plugin_interface.h"
 #include <string>
 #include <vector>
@@ -24,6 +25,7 @@ namespace TestDoubles
 
     extern std::vector<BlockingCall> blockingCalls;
     extern std::vector<RebindCall>   rebindCalls;
+    extern Hooks::Input::KeybindUpdate rebindResult; // what UpdateKeybindByName reports; Moved after a reset
 
     void ResetRecordedCalls();
 

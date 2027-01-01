@@ -67,10 +67,17 @@ namespace Hooks::TextInputFocus
     }
 }
 
-// UpdateKeybindByName resolves a plugin through here; no test rebinds.
+// UpdateKeybindByName resolves a plugin through here: PluginA is this
+// executable, PluginB is kernel32, any other name is not loaded.
 namespace PluginManager
 {
-    HMODULE GetPluginModule(const char*) { return nullptr; }
+    HMODULE GetPluginModule(const char* name)
+    {
+        if (!name) return nullptr;
+        if (strcmp(name, "PluginA") == 0) return GetModuleHandleW(nullptr);
+        if (strcmp(name, "PluginB") == 0) return GetModuleHandleW(L"kernel32.dll");
+        return nullptr;
+    }
     int GetLoadedPluginInfos(const PluginInfo**, int) { return 0; }
     unsigned GetPluginGeneration() { return TestDoubles::pluginGeneration.load(); }
 }

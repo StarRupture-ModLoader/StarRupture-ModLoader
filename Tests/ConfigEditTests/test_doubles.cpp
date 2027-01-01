@@ -18,6 +18,7 @@ namespace TestDoubles
 {
     std::vector<BlockingCall> blockingCalls;
     std::vector<RebindCall>   rebindCalls;
+    Hooks::Input::KeybindUpdate rebindResult = Hooks::Input::KeybindUpdate::Moved;
 
     static const IPluginSelf* s_selves[2] = {};
 
@@ -25,6 +26,7 @@ namespace TestDoubles
     {
         blockingCalls.clear();
         rebindCalls.clear();
+        rebindResult = Hooks::Input::KeybindUpdate::Moved;
     }
 
     void SetPluginSelves(const IPluginSelf* a, const IPluginSelf* b)
@@ -50,9 +52,10 @@ namespace Hooks::Input
         TestDoubles::blockingCalls.push_back({ owner, comboStr, blocking });
     }
 
-    void UpdateKeybindByName(const char* pluginName, const char* oldCombo, const char* newCombo)
+    KeybindUpdate UpdateKeybindByName(const char* pluginName, const char* oldCombo, const char* newCombo)
     {
         TestDoubles::rebindCalls.push_back({ pluginName, oldCombo, newCombo });
+        return TestDoubles::rebindResult;
     }
 }
 
