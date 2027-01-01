@@ -186,7 +186,9 @@ namespace FeedFetch
 			options.deadlineMs = kDeadlineMs;
 			options.maxBytes = VersionFeed::kMaxFileBytes;
 			options.allowPlainHttp = cfg.allowPlainHttp;
-			options.optionalFile = true;
+			// A catalog that was never published is no fault. One that answered before and now
+			// says 404 is, and stays a Warn.
+			options.optionalFile = GetFileAttributesW(cfg.catalogCachePath.c_str()) == INVALID_FILE_ATTRIBUTES;
 
 			const std::string file = HttpGet(cfg.catalogUrl.c_str(), "plugin catalog", options);
 			if (file.empty())

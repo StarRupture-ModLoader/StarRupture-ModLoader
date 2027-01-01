@@ -12,6 +12,7 @@
 #include "auto_update/plugin_dll_version.h"
 #include "auto_update/version_compare.h"
 #include "core/quiet_load.h"
+#include "logging/log.h"
 #include "memory_scanner/version_feed.h"
 #include "memory_scanner/version_map.h"
 #include "plugins/plugin_catalog.h"
@@ -189,6 +190,7 @@ namespace
 	//   /redirect  302 to /ok
 //   /signed?q  302 to /asset?q
 	//   /missing   404
+	//   /unavailable 503
 	//   /hang      reads the request and says nothing
 	//   /stall     200 with a length, then no body
 	//   /trickle   200 with a length, then one byte every 400 ms
@@ -354,6 +356,11 @@ namespace
 			else if (path == "/missing")
 			{
 				const std::string h = Head(404, "Not Found", 0);
+				SendAll(c, h.data(), h.size());
+			}
+			else if (path == "/unavailable")
+			{
+				const std::string h = Head(503, "Service Unavailable", 0);
 				SendAll(c, h.data(), h.size());
 			}
 			else if (path == "/hang")
@@ -1114,9 +1121,59 @@ int main()
 		Check(FeedFetch::RefreshCatalog(cfg) == FeedFetch::Result::Failed && Slurp(catCache) == at5,
 			"catalog: a file that fails its signature leaves the cache as it was");
 
+		// The request's own log lines go to the loader's log file: read them back from a scratch one.
+		LogToFile::Info("[test] log ready");
+		FILE* const realLog = LogToFile::g_file;
+		FILE* scratchLog = nullptr;
+		tmpfile_s(&scratchLog);
+		LogToFile::g_file = scratchLog;
+		const auto LogText = [&]
+		{
+			std::string text;
+			if (scratchLog)
+			{
+				fflush(scratchLog);
+				fseek(scratchLog, 0, SEEK_SET);
+				char buf[512];
+				while (size_t n = fread(buf, 1, sizeof buf, scratchLog))
+					text.append(buf, n);
+				fseek(scratchLog, 0, SEEK_END);
+			}
+			return text;
+		};
+
 		cfg.catalogUrl = srv.Url("/missing");
 		Check(FeedFetch::RefreshCatalog(cfg) == FeedFetch::Result::Failed && Slurp(catCache) == at5,
 			"catalog: a 404 leaves the cache as it was");
+		{
+			const std::string text = LogText();
+			Check(text.find("[WARN ]") != std::string::npos && text.find("server returned HTTP 404") != std::string::npos
+				&& text.find("not published") == std::string::npos, "catalog: a 404 with a cached catalog is a Warn");
+		}
+
+		cfg.catalogUrl = srv.Url("/unavailable");
+		Check(FeedFetch::RefreshCatalog(cfg) == FeedFetch::Result::Failed && Slurp(catCache) == at5
+			&& LogText().find("server returned HTTP 503") != std::string::npos, "catalog: a non-404 failure is a Warn and keeps the cache");
+
+		{
+			const std::wstring noCache = TempPath(L"catalog.none");
+			DeleteFileW(noCache.c_str());
+			FeedFetch::Config fresh = cfg;
+			fresh.catalogCachePath = noCache;
+			fresh.catalogUrl = srv.Url("/missing");
+			fclose(scratchLog);
+			scratchLog = nullptr;
+			tmpfile_s(&scratchLog);
+			LogToFile::g_file = scratchLog;
+			Check(FeedFetch::RefreshCatalog(fresh) == FeedFetch::Result::Failed && GetFileAttributesW(noCache.c_str()) == INVALID_FILE_ATTRIBUTES,
+				"catalog: a 404 with no cached catalog fails and creates none");
+			const std::string text = LogText();
+			Check(text.find("not published") != std::string::npos && text.find("[WARN ]") == std::string::npos,
+				"catalog: a 404 with no cached catalog is an Info");
+		}
+		LogToFile::g_file = realLog;
+		if (scratchLog)
+			fclose(scratchLog);
 		cfg.catalogUrl = srv.Url("/catalog");
 
 		srv.catalog = SignedCatalog(sk, 7, "1.2.0");

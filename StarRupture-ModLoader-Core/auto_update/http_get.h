@@ -48,7 +48,8 @@ struct HttpGetOptions
 	std::string* location   = nullptr;
 
 	// For a file that may not be published: a 404 answer is logged at Info, not
-	// Warn. Any other failure is still a Warn.
+	// Warn. Any other failure is still a Warn. A caller that has the file cached
+	// leaves this off, so a 404 then is a Warn.
 	bool optionalFile = false;
 
 	// With status set, the answer's HTTP status; 0 when no answer arrived.
