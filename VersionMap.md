@@ -49,7 +49,7 @@ found unsafe on that build. A verified row replaces an `absent` row; nothing els
 
 An absent key is a member or a function the game build does not have, for example a class that
 arrives in a later build, or a function that build lacks. A request for it on that build, by
-`ResolveField` or by `Resolve` with that key as the hook name, is answered "not in this game
+`ResolveField` or by any function resolve call (`Resolve` and the `ResolveRequired`, `ResolveOptional` and `ResolveUnique` calls) with that key as the hook name, is answered "not in this game
 version" and nothing else is tried, not even a row or a pattern the plugin brings. That answer is not a failure: see
 [Features](#features). The list is compiled into the loader (`kAbsentFields`); the version map
 file cannot carry it.
