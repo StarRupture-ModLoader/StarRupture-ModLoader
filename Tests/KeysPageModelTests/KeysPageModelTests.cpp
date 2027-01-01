@@ -321,9 +321,9 @@ int main()
             Row("Insert", "ModE"), Row("End", "ModF"), Row("F7", "ModG"), Row("Tab", "ModH") };
         rows[4].description = "Spawns an item";
 
-        const auto same = [](const std::vector<size_t>& got, std::initializer_list<size_t> want)
+        const auto same = [](const std::vector<size_t>& got, const std::vector<size_t>& want)
         {
-            return got == std::vector<size_t>(want);
+            return got == want;
         };
         Check(same(FilterRows(rows, "n ", isKey), { 0, 1, 2, 3 }), "a key and a space shows that key with or without modifiers, not Insert or End");
         Check(same(FilterRows(rows, "n"), { 0, 1, 2, 3, 4, 5 }) && same(FilterRows(rows, "n", isKey), { 0, 1, 2, 3, 4, 5 }),
