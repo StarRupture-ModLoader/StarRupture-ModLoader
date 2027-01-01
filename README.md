@@ -853,7 +853,7 @@ stored, and the text can change while the game runs. It can be older than the pl
 `GetDeclaredFeatures`: the full length comes back, the text is cut to `size` and ends in a NUL, and a null `buf` with
 a `size` of 0 only measures (a cut can fall inside a character, so measure first). It returns -1 when the mod loader
 holds no verified catalog: until a catalog is published, on a first launch that could not fetch it, and
-always on a dedicated server for now. Call it from `Tick`, not from a render callback.
+always on a dedicated server for now. A missing catalog (a 404) is logged at INFO, not as a warning. Call it from `Tick`, not from a render callback.
 
 ```
 format	1
@@ -1245,6 +1245,7 @@ these for you.
 | `[UI]` | `Enabled` | `1` | `0` turns the overlay off |
 | | `OffAfterDeviceLoss` | none | The loader sets it to `1` after the GPU device is lost: the overlay stays off for the next launch only, and the loader removes the key then. Don't set it yourself. Older loader versions set `Enabled=0` instead, which stays off until you set `Enabled=1` |
 | | `OpenKey` | `F2` | Opens this window. Set by **Rebind** on the Keys tab or in Settings, which writes it. Any key name, with Ctrl, Shift or Alt in front if you like. Anything else is ignored and F2 is used |
+| | `HoldKeysBack` | `1` | `0` lets every key reach every mod. Set by **Hold keys back** on the Settings tab. See [Key modes](#key-modes) |
 | | `GameMenuEntry` | `1` | `0` removes the **MOD LOADER** menu row |
 | | `FontScale` | `1.00` | 0.75 to 5.00. Set by **Text Size** |
 | | `FontFamily` | `Arial` | `Default` if Arial is not installed. Set by **Font Family** |
