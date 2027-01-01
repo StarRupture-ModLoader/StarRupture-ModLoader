@@ -21,6 +21,8 @@
 #include <string>
 #include <vector>
 #include <algorithm>
+#include <vector>
+#include <algorithm>
 #include <cstring>
 #include <cctype>
 
@@ -766,14 +768,14 @@ namespace Hooks::Input
 			return cb >= ownerBegin && cb < ownerEnd;
 		};
 
-		PluginKeybindCallback first = nullptr;
-		int callbacks = 0;
+		std::vector<PluginKeybindCallback> seen;
 		for (const auto& e : s_namedCombos)
 		{
 			if (!matches(e)) continue;
-			if (!first) { first = e.callback; callbacks = 1; }
-			else if (e.callback != first) ++callbacks;
+			if (std::find(seen.begin(), seen.end(), e.callback) == seen.end())
+				seen.push_back(e.callback);
 		}
+		const int callbacks = static_cast<int>(seen.size());
 
 		if (callbacks > 1)
 		{
