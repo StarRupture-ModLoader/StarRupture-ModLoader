@@ -877,7 +877,7 @@ namespace PluginHookReport
         return out;
     }
 
-    void RecordAbsent(const IPluginSelf* self, const char* key, const char* detail)
+    void RecordAbsent(const IPluginSelf* self, const char* key, const char* detail, bool required)
     {
         std::unique_lock<std::mutex> lock(s_mutex);
 
@@ -920,7 +920,7 @@ namespace PluginHookReport
         // plugin cannot do without it, as for any other miss.
         lock.unlock();
         RecordFailure(self, name.c_str(),
-            (std::string(detail ? detail : "") + " (no feature lists this key, so the plugin cannot do without it)").c_str(), true);
+            (std::string(detail ? detail : "") + " (no feature lists this key, so the plugin cannot do without it)").c_str(), required);
     }
 
     bool DeclareFeature(const IPluginSelf* self, const char* id, const char* title,

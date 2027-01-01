@@ -75,12 +75,12 @@ namespace ModLoaderLogger
 		// has no such function. It is recorded as absent, not as a miss, and nothing
 		// is scanned: a feature that lists the name goes off, and a name no feature
 		// lists refuses the plugin, as a miss does.
-		bool RecordIfAbsent(const IPluginSelf* self, const char* hookName)
+		bool RecordIfAbsent(const IPluginSelf* self, const char* hookName, bool required)
 		{
 			std::string detail;
 			if (!VersionMap::SelectAbsentKey(self->name, hookName, VersionMap::RunningExe(), detail))
 				return false;
-			PluginHookReport::RecordAbsent(self, hookName, detail.c_str());
+			PluginHookReport::RecordAbsent(self, hookName, detail.c_str(), required);
 			return true;
 		}
 
@@ -112,7 +112,7 @@ namespace ModLoaderLogger
 					PluginHookReport::Cause::Request);
 				return 0;
 			}
-			if (RecordIfAbsent(self, hookName))
+			if (RecordIfAbsent(self, hookName, required))
 				return 0;
 
 			ScanValidation::Request request;
@@ -137,7 +137,7 @@ namespace ModLoaderLogger
 					PluginHookReport::Cause::Request);
 				return 0;
 			}
-			if (RecordIfAbsent(self, hookName))
+			if (RecordIfAbsent(self, hookName, required))
 				return 0;
 
 			// Each candidate gets the full uniqueness treatment, and the first
@@ -277,7 +277,7 @@ namespace ModLoaderLogger
 					PluginHookReport::Cause::Request);
 				return 0;
 			}
-			if (RecordIfAbsent(self, local.hookName))
+			if (RecordIfAbsent(self, local.hookName, required))
 				return 0;
 
 			ScanValidation::Request validation;

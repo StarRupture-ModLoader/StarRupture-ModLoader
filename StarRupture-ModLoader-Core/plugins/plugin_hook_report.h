@@ -192,7 +192,8 @@ namespace PluginHookReport
     // lists the key goes off (*enabled = false, its config entries greyed) and
     // is kept as an AbsentKey; the plugin is not refused. A key no feature
     // lists cannot go off: that is a core failure, as RecordFailure.
-    void RecordAbsent(const IPluginSelf* self, const char* key, const char* detail);
+    // required is the label a key no feature lists carries in the report.
+    void RecordAbsent(const IPluginSelf* self, const char* key, const char* detail, bool required = true);
 
     // v72. Declare a feature for the open session. keys are the names later
     // passed to RecordFailure; configKeys are "Section.Key" or "Section.*".
