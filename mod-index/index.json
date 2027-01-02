@@ -259,5 +259,21 @@
     "download_size": 3205632,
     "install_files": ["Replay.dll", "Replay.json"],
     "update_manifest_url": "https://github.com/LetMeInside/StarRupture-Plugin-Replay/releases/latest/download/Replay-client-manifest.json"
+  },
+  {
+    "id": "bestbuilder",
+    "name": "Best Builder",
+    "author": "msantoro12",
+    "version": "0.1.0",
+    "summary": "Full control over Multirails: drag all lanes at once, move where the rails start and end, and change junctions with shortcut keys. Also splits rails, swaps supports for bigger pieces and lifts some building limits.",
+    "page_url": "https://github.com/StarRupture-ModLoader/StarRupture-Plugin-BestBuilder",
+    "interface_version_min": 73,
+    "tested_loader": "1.29.0",
+    "readme_url": "https://raw.githubusercontent.com/StarRupture-ModLoader/StarRupture-Plugin-BestBuilder/main/README.md",
+    "download_url": "https://github.com/StarRupture-ModLoader/StarRupture-Plugin-BestBuilder/releases/download/v0.1.0/BestBuilder-Client.dll",
+    "download_sha256": "1a5642dd62ef5cacd6cf448981a0561d6305190d2aaa5016b0199cc585d918a5",
+    "download_size": 978432,
+    "install_files": ["BestBuilder-Client.dll", "BestBuilder-Client.json"],
+    "update_manifest_url": "https://github.com/StarRupture-ModLoader/StarRupture-Plugin-BestBuilder/releases/latest/download/BestBuilder-client-manifest.json"
   }
 ]
