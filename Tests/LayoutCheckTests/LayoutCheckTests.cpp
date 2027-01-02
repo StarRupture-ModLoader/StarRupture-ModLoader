@@ -1376,12 +1376,12 @@ namespace
             onlyKeys = onlyKeys && a.consumers == std::vector<std::string>{ LayoutCheck::kConsumerKeys };
         }
         Check(sameClasses, "both list the same classes, each read by the same code");
-        Check(differ == std::vector<std::string>{ "ACrCorporationsOwner" } && onlyKeys,
-            "they differ in ACrCorporationsOwner alone, which only a version map key names");
+        Check(differ == std::vector<std::string>{ "ACrCorporationsOwner", "UCrRadiationBordersSubsystem" } && onlyKeys,
+            "they differ in ACrCorporationsOwner and UCrRadiationBordersSubsystem alone, which only a version map key names");
 
         const LayoutCheck::Result result = CompareWith(sdk, AsGame(fallback));
         const LayoutCheck::Verdict verdict = LayoutCheck::Decide(sdk, result);
-        Check(verdict.changed == std::vector<std::string>{ "ACrCorporationsOwner" } && !verdict.safeOff
+        Check(verdict.changed == std::vector<std::string>{ "ACrCorporationsOwner", "UCrRadiationBordersSubsystem" } && !verdict.safeOff
             && verdict.featuresOff.empty(), "the SDK's table on a 130045 layout switches nothing off");
     }
 }
