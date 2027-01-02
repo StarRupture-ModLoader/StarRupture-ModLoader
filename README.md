@@ -332,7 +332,7 @@ Some keys only work in one state of a mod: an editor, a playback, the full map. 
 - a key a mod never declared, unless a full takeover is on (a mode such as a drone mode holds a key only from a mod that declared that same key),
 - a key whose mode it cannot tell. Older mods send no modes, so their keys go through.
 
-A press that was delivered always gets its release. If the game loses focus, each delivered press gets one release. The player can turn all of this off with **Hold keys back** on the Settings tab, under Keyboard. It is on by default. When it is off, keys behave as before.
+A key held back from a mod also reads as released to that mod's `IsKeyHeld`, and a wheel notch held back is not delivered to it. A press that was delivered always gets its release. If the game loses focus, each delivered press gets one release. The player can turn all of this off with **Hold keys back** on the Settings tab, under Keyboard. It is on by default. When it is off, keys behave as before.
 
 For authors: three calls, `DeclareFullTakeover`, `DeclareSharedKey` and `IsKeyInputLive`, are added to interface 85 and are append-only. A mod that shares a key on purpose says so, for example PluginA shares F10 with PluginB, and neither holds the other's key back. See "Key modes" in the SDK's `PluginDevelopment.md` for the calls and how to use them.
 
