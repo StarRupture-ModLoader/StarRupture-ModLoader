@@ -45,11 +45,15 @@
 // names the generated property record, and the record in the exe names the
 // struct. Without that record the register's size stands.
 //
+// A key that resolves to a parameter struct also reports "parmsEnd" in the JSON:
+// where its last data member ends, as the size is padded past it.
+//
 // Output is the keys as given and numbers only. Type and member names are read
 // from the PDB to find the keys and are never printed: the PDB is not ours to
 // publish.
 #include "layout.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -148,6 +152,15 @@ namespace
 		uint64_t    size     = 0;
 		uint32_t    boolMask = 0;
 		DWORD       type     = 0;  // the member's PDB type
+		bool        parms    = false;  // the class is a parameter struct found by its function's name
+		uint64_t    parmsEnd = 0;      // where its last data member ends, before the padding
+	};
+
+	// FindClass's answer: the matching class records, and whether they are UHT's parameter struct.
+	struct ClassMatch
+	{
+		std::vector<DWORD> ids;
+		bool               parms = false;
 	};
 
 	std::wstring Widen(const std::string& s)
@@ -348,6 +361,22 @@ namespace
 			return seen ? "OK" : "NOMEMBER";
 		}
 
+		// Where the last data member of the class ends. The class's size is padded past it.
+		uint64_t DataEnd(DWORD udt) const
+		{
+			uint64_t end = 0;
+			for (DWORD child : Children(udt))
+			{
+				DWORD kind = 0, offset = 0, type = 0;
+				if (Tag(child) != kSymTagData || !Get(child, TI_GET_DATAKIND, &kind) || kind != kDataIsMember)
+					continue;
+				Get(child, TI_GET_OFFSET, &offset);
+				Get(child, TI_GET_TYPEID, &type);
+				end = std::max<uint64_t>(end, offset + Length(type));
+			}
+			return end;
+		}
+
 		// Finds member in the class or its bases, by the name rules above; offset is
 		// from the start of the class.
 		bool Member(DWORD udt, const std::wstring& member, Answer& out, bool exact = false) const
@@ -497,7 +526,7 @@ namespace
 	}
 
 	// The class for a Dumper-7 name, or UHT's parameter struct for "Owner_Function".
-	std::vector<DWORD> FindClass(const Types& types, const std::string& name)
+	ClassMatch FindClass(const Types& types, const std::string& name)
 	{
 		std::vector<DWORD> found = types.Classes(Widen(name));
 		if (found.empty() && name.find('<') != std::string::npos)
@@ -519,8 +548,10 @@ namespace
 			found = types.Classes(parms);
 			if (found.empty())
 				found = types.NestedParms(parms);
+			if (!found.empty())
+				return { std::move(found), true };
 		}
-		return found;
+		return { std::move(found), false };
 	}
 
 	Answer ResolveFlagBit(const Types& types, DWORD udt, const FlagBit& flag)
@@ -550,7 +581,7 @@ namespace
 
 	// byName: FindClass's answers so far. A lookup by name walks the PDB's type records.
 	// exactMember: the member rule of a plugin's field request (above).
-	Answer Resolve(const Types& types, const Key& key, std::map<std::string, std::vector<DWORD>>& byName,
+	Answer Resolve(const Types& types, const Key& key, std::map<std::string, ClassMatch>& byName,
 		bool exactMember = false)
 	{
 		Answer answer;
@@ -559,7 +590,7 @@ namespace
 		auto cached = byName.find(key.className);
 		if (cached == byName.end())
 			cached = byName.emplace(key.className, FindClass(types, key.className)).first;
-		const std::vector<DWORD>& classes = cached->second;
+		const std::vector<DWORD>& classes = cached->second.ids;
 		if (classes.empty())
 		{
 			answer.result = "NOTYPE";
@@ -574,6 +605,11 @@ namespace
 		{
 			answer.result = "OK";
 			answer.size   = types.Length(classes[0]);
+			if (cached->second.parms)
+			{
+				answer.parms    = true;
+				answer.parmsEnd = types.DataEnd(classes[0]);
+			}
 			return answer;
 		}
 		if (!types.Member(classes[0], Widen(key.member), answer, exactMember))
@@ -590,7 +626,7 @@ namespace
 			uint64_t reflectedSize = 0;
 			if (!reflected.empty())
 			{
-				const std::vector<DWORD> found = FindClass(types, reflected);
+				const std::vector<DWORD> found = FindClass(types, reflected).ids;
 				if (found.size() == 1)
 					reflectedSize = types.Length(found[0]);
 			}
@@ -626,7 +662,7 @@ namespace AobScan
 		const Types types(session, kModuleBase, exePath);
 		std::vector<Answer> answers;
 		answers.reserve(keys.size());
-		std::map<std::string, std::vector<DWORD>> classes;
+		std::map<std::string, ClassMatch> classes;
 		size_t ok = 0;
 		for (const Key& key : keys)
 		{
@@ -653,6 +689,8 @@ namespace AobScan
 					if (!keys[i].member.empty())
 						printf(", \"offset\": %llu", static_cast<unsigned long long>(a.offset));
 					printf(", \"size\": %llu", static_cast<unsigned long long>(a.size));
+					if (a.parms)
+						printf(", \"parmsEnd\": %llu", static_cast<unsigned long long>(a.parmsEnd));
 					if (!keys[i].member.empty())
 						printf(", \"boolMask\": %u", a.boolMask);
 				}
@@ -692,7 +730,7 @@ namespace
 		HANDLE session = reinterpret_cast<HANDLE>(static_cast<uintptr_t>(0x5355));
 		bool   loaded  = false;
 		std::unique_ptr<Types> types;
-		std::map<std::string, std::vector<DWORD>> classes;
+		std::map<std::string, ClassMatch> classes;
 	};
 
 	FieldSession* OpenFieldSession()

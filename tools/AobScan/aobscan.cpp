@@ -44,6 +44,8 @@
 // --layout reads the offset, size and bool mask of each listed class member
 // from the PDB next to the exe (layout.cpp). Exit code 0 when every key
 // resolved, 1 when one did not, 2 when there is no matching PDB or no key.
+// With --json, a key that names a parameter struct also reports parmsEnd, where its last
+// data member ends (its size is padded past that).
 //
 // --carry lists, as JSON, every function key of the --map that has no row for the
 // exe's build, resolved the way the loader does at run time (carry.cpp): the
