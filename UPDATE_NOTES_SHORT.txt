@@ -1,8 +1,6 @@
 New: Keys tab lists every key, including ones mods declare, and marks clashes between mods
+New: type a key and a space in the Keys search box to see only that key's rows
 New: the keys that open the loader window and the console can be rebound on the Keys tab and in Settings
-Fixed a crash that could happen on some PCs when a mod hooks a game function
-Fixed a cause of crashes when a mod searches for game objects
-Faster start: mod updates are checked four at a time
-New: frame time per plugin on the Plugins tab, and the loader bar can be hidden or moved
-Dedicated server: ServerUtility's gatherable respawn fix works again
-Plugins are switched off with a message if the game changed in a way that would break them
+New: Hold keys back (Settings, on by default) lets two mods share a key in different states
+Fixed: rebinding one of two keys that share a combo no longer moves the wrong one
+Fixed: a mod catalog that is not published yet no longer logs a warning at every start
